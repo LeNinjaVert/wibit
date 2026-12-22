@@ -11,7 +11,7 @@ import { openModuleSheet } from '../ui/moduleSheet';
 
 /*
  * Catalogue 2D / 3D : pour chaque module, le rendu produit officiel (wibitsports.com) à côté de
- * sa version 3D dans l'outil (reconstruction GLB si elle existe, sinon modèle procédural),
+ * sa version 3D dans l'outil (modélisée à la main, ou reconstruction GLB),
  * avec les dimensions officielles et celles du catalogue. Un clic ouvre la fiche du module, 3D manipulable.
  */
 

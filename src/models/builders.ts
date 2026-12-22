@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { ModuleSpec } from '../core/types';
 import { HANDMADE } from './handmade';
@@ -761,6 +762,35 @@ function fallback(g: G, s: ModuleSpec) {
 
 const cache = new Map<string, THREE.Group>();
 
+/** Regroupe les pièces d'un modèle par matière : quelques objets à dessiner au lieu de dizaines. */
+function mergeByMaterial(g: THREE.Group): THREE.Group {
+  g.updateMatrixWorld(true);
+  const lots = new Map<string, { mat: THREE.Material; decal: boolean; geos: THREE.BufferGeometry[] }>();
+  const out = new THREE.Group();
+  g.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = mesh.material as THREE.Material;
+    const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+    const n = geo.getAttribute('position').count;
+    if (!geo.index) geo.setIndex(Array.from({ length: n }, (_, i) => i));
+    if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+    geo.clearGroups();
+    const decal = !!mesh.userData.decal;
+    const key = `${mat.uuid}:${decal}`;
+    const lot = lots.get(key) ?? { mat, decal, geos: [] };
+    lot.geos.push(geo);
+    lots.set(key, lot);
+  });
+  for (const { mat, decal, geos } of lots.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(geos)!, mat);
+    if (decal) mesh.userData.decal = true;
+    out.add(mesh);
+  }
+  return out;
+}
+
 /** Modèle 3D d'un module (mis en cache ; chaque appel renvoie un clone partageant les géométries). */
 export function buildModel(s: ModuleSpec): THREE.Group {
   let proto = cache.get(s.id);
@@ -771,6 +801,7 @@ export function buildModel(s: ModuleSpec): THREE.Group {
     if (HANDMADE[s.id]) HANDMADE[s.id](proto, s);
     else if (build) build(proto, s, s.model);
     else fallback(proto, s);
+    proto = mergeByMaterial(proto);
     proto.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.decal) {
         o.castShadow = true;

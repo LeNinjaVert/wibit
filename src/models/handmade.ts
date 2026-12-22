@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { ModuleSpec } from '../core/types';
 import { flatShape, profile, rbox, tube } from './builders';
+import { TOP, Y0, arrowTex, decalMesh, extrudeX, frogTex, logoTex, mats, put, slopeDecal, stdBase, textTex, wallDecal, type G } from './kit';
+import { CONNECTORS } from './connectors';
+import { OBSTACLES } from './obstacles';
+import { STANDALONE } from './standalone';
+import { TOWERS } from './towers';
 
 /*
  * Modules modélisés à la main d'après leur rendu officiel (catalogue Wibit) : vraie géométrie
@@ -9,125 +14,6 @@ import { flatShape, profile, rbox, tube } from './builders';
  *
  * Repère : x = longueur, z = largeur, y = hauteur ; ligne d'eau en y = 0, dessous de la base à −0,12 m.
  */
-
-type G = THREE.Group;
-const pvc = (color: number) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.35 });
-let M: Record<'yellow' | 'green' | 'greenDark' | 'blue' | 'white' | 'red' | 'dark', THREE.Material> | null = null;
-function mats() {
-  M ??= { yellow: pvc(0xf4cc00), green: pvc(0x61ae2b), greenDark: pvc(0x3f8f1e), blue: pvc(0x2f6fc2), white: pvc(0xf4f4f0), red: pvc(0xd6262e), dark: pvc(0x2b2f33) };
-  return M;
-}
-const Y0 = -0.12; // dessous de la base
-const TOP = 0.18; // dessus de la base (30 cm d'épaisseur)
-
-function put(g: G, o: THREE.Object3D, x = 0, y = 0, z = 0) {
-  o.position.set(x, y, z);
-  g.add(o);
-  return o;
-}
-
-/** Profil (z, y) extrudé le long de x sur `len`, centré en x. */
-function extrudeX(pts: [number, number][], len: number, m: THREE.Material, bevel = 0.05): THREE.Mesh {
-  const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
-  const depth = Math.max(0.01, len - 2 * bevel);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 16 });
-  geo.rotateY(Math.PI / 2);
-  geo.translate(-depth / 2, 0, 0);
-  return new THREE.Mesh(geo, m);
-}
-
-// ---------------------------------------------------------------- marquages (logo, flèche)
-
-function canvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-/** Main de grenouille Wibit (paume + 4 doigts à bouts ronds). */
-function frog(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, color: string) {
-  ctx.fillStyle = ctx.strokeStyle = color;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + s * 0.25, s * 0.2, s * 0.26, 0, 0, Math.PI * 2);
-  ctx.fill();
-  for (const a of [-62, -22, 18, 58]) {
-    const r = (a * Math.PI) / 180;
-    const tx = cx + Math.sin(r) * s * 0.55,
-      ty = cy + s * 0.2 - Math.cos(r) * s * 0.6;
-    ctx.lineWidth = s * 0.1;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + s * 0.2);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(tx, ty, s * 0.095, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-const logoTex = (color: string, frogColor: string) =>
-  canvasTex(512, 256, (ctx) => {
-    frog(ctx, 300, 70, 110, frogColor);
-    ctx.fillStyle = color;
-    ctx.font = '800 150px Karla, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('wibit', 256, 235);
-  });
-const frogTex = (color: string) => canvasTex(256, 256, (ctx) => frog(ctx, 128, 110, 190, color));
-const arrowTex = () =>
-  canvasTex(128, 384, (ctx) => {
-    ctx.fillStyle = '#f4f4f0';
-    ctx.fillRect(48, 10, 32, 260);
-    ctx.beginPath();
-    ctx.moveTo(10, 250);
-    ctx.lineTo(118, 250);
-    ctx.lineTo(64, 374);
-    ctx.fill();
-  });
-const textTex = (text: string, color: string) =>
-  canvasTex(512, 96, (ctx) => {
-    ctx.fillStyle = color;
-    ctx.font = '800 64px Karla, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(text, 256, 70);
-  });
-
-function decalMesh(tex: THREE.Texture, w: number, h: number) {
-  const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: true });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-  mesh.userData.decal = true;
-  return mesh;
-}
-/** Marquage sur une pente qui monte vers −x (angle theta) ; se lit depuis le bas de la pente. `theta` = 0 : à plat. */
-function slopeDecal(g: G, tex: THREE.Texture, w: number, h: number, x: number, y: number, z: number, theta = 0) {
-  const d = decalMesh(tex, w, h);
-  d.geometry.rotateX(-Math.PI / 2);
-  d.geometry.rotateY(Math.PI / 2);
-  d.rotation.z = -theta;
-  put(g, d, x, y, z);
-}
-/** Marquage sur une face verticale tournée vers +x (ry = π/2) ou +z (ry = 0). */
-function wallDecal(g: G, tex: THREE.Texture, w: number, h: number, x: number, y: number, z: number, ry = Math.PI / 2) {
-  const d = decalMesh(tex, w, h);
-  d.rotation.y = ry;
-  put(g, d, x, y, z);
-}
-
-// ---------------------------------------------------------------- éléments communs
-
-/** Base Wibit : centre vert, plots bleus aux deux bouts (jonctions), chants jaunes en bout. */
-function stdBase(g: G, L: number, W: number, pad = 0.55) {
-  const m = mats();
-  put(g, rbox(L - 2 * pad + 0.1, 0.3, W, m.green, 0.1), 0, Y0 + 0.15);
-  for (const s of [-1, 1]) {
-    put(g, rbox(pad, 0.3, W, m.blue, 0.12), (s * (L - pad)) / 2, Y0 + 0.15);
-    put(g, rbox(0.1, 0.15, W - 0.4, m.yellow, 0.04), s * (L / 2 - 0.035), Y0 + 0.1);
-  }
-}
 
 // ---------------------------------------------------------------- modules
 
@@ -324,5 +210,9 @@ export const HANDMADE: Record<string, (g: G, s: ModuleSpec) => void> = {
   cliff,
   'actiontower-xl': actionTowerXL,
   guardtower: guardTower,
+  ...CONNECTORS,
+  ...OBSTACLES,
+  ...TOWERS,
+  ...STANDALONE,
 };
 export const isHandmade = (id: string) => id in HANDMADE;
