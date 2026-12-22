@@ -1,33 +1,40 @@
-import { buildBeach } from './beach';
+import { buildBeach, type Standee } from './beach';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { spec } from '../catalog/modules';
 import { moduleOBB, obbCorners, rotate, worldPorts, type OBB } from '../core/geometry';
 import { buildGraph } from '../core/graph';
+import { pointInPolygon, siteOutline } from '../core/region';
 import type { ModuleSpec, Placed, Vec2, ZoneSpec } from '../core/types';
 import type { Store } from '../editor/store';
 import { makeRng, type Rng } from '../generator/rng';
+import { Actor, type Act, type Cue } from '../people/actor';
+import { Crowd, MAX_PEOPLE } from '../people/crowd';
+import { loadPeople, type PeopleData } from '../people/data';
+import { guardLook, makeLook, type Kind } from '../people/look';
+import { Director, type Subject } from './film/director';
+import { Film, filmSupported } from './film/film';
+import { buildHorizon } from './film/horizon';
+import { Spray } from './film/spray';
 import type { Viewport } from './viewport';
 
 /*
- * Mode Play : des baigneurs équipés de gilets de sauvetage évoluent sur le parc.
+ * Mode Play : le parc un jour d'été, filmé.
  *
- * - Personnages articulés (bassin, buste, tête, bras et jambes en deux segments), gilet avec col,
- *   sangles et bandes réfléchissantes ; adultes et enfants, maillots et cheveux variés.
+ * - Personnes réalistes (src/people) animées par des mouvements captés : marche, course, équilibre,
+ *   escalade, glissades, nage, conversations, fous rires. Groupes d'amis et familles restent ensemble.
  * - La hauteur des pieds est lue sur la géométrie réelle des modules (relevé par rayons sur le modèle
- *   3D affiché, y compris les modèles GLB) : on monte les rampes, on grimpe aux tours penché en avant,
- *   on redescend prudemment.
+ *   3D affiché, y compris les modèles GLB).
  * - Chacun suit le graphe des connexions en tenant sa droite, attend quand quelqu'un le précède, fait
  *   la queue en haut des toboggans (un seul à la fois), glisse assis le long de la pente réelle puis
  *   tombe dans la zone de réception, saute depuis les zones de saut, rebondit sur les trampolines,
- *   s'assoit au bord des plateformes, jambes dans le vide.
+ *   s'assoit au bord des plateformes, perd parfois l'équilibre sur les passages étroits.
  * - Aucun saut ni plongeon sur un module : les réceptions se font en eau libre. Dans l'eau, le gilet
- *   les maintient à la verticale ; ils nagent en contournant les modules jusqu'à un accès.
+ *   les maintient à la surface ; ils nagent en contournant les modules jusqu'à un accès.
  * - Les postes de surveillance sont occupés par un sauveteur ; les baigneurs n'y montent pas.
+ * - L'image passe par src/scene/film (eau, ciel, objectif, montage) ; la conception n'en dépend pas.
  */
 
-type State = 'walk' | 'idle' | 'sit' | 'queue' | 'bounce' | 'jump' | 'slide' | 'fall' | 'float' | 'swim' | 'climbout' | 'guard';
+type State = 'walk' | 'idle' | 'sit' | 'queue' | 'bounce' | 'jump' | 'slide' | 'fall' | 'float' | 'swim' | 'climbout' | 'guard' | 'wobble' | 'extra';
 type Gait = 'walk' | 'climb' | 'down';
 
 interface Agent {
@@ -64,9 +71,29 @@ interface Agent {
   style: number;
   phase: number;
   scale: number;
-  vest: boolean;
   delay: number;
-  c: { suit: THREE.Color; top: THREE.Color; thigh: THREE.Color; skin: THREE.Color; hair: THREE.Color; vest: THREE.Color };
+  actor: Actor;
+  slot: number;
+  /** Amis ou famille : même numéro. */
+  group: number;
+  child: boolean;
+  /** Occupation pendant une pause ou dans l'eau. */
+  mood: Act;
+  moodT: number;
+  /** Point regardé et temps restant. */
+  gaze: THREE.Vector3;
+  gazeT: number;
+  /** Vitesse réelle, pente, course en cours, enfoncement après un plongeon. */
+  v: number;
+  slope: number;
+  rush: number;
+  vy: number;
+  emit: number;
+  careful: boolean;
+  /** Écart pris pour ne pas se marcher dessus. */
+  ox: number;
+  oz: number;
+  gone: boolean;
 }
 
 interface WPort {
@@ -96,14 +123,6 @@ interface HMap {
   W: number;
   h: Float32Array;
 }
-
-const col = (c: number) => new THREE.Color(c);
-const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd8a47f, 0x6b4226].map(col);
-const SUITS = [0x1f6feb, 0xe11d48, 0x16a34a, 0x7c3aed, 0x0ea5e9, 0xf59e0b, 0x111827, 0xec4899, 0x0f766e, 0x334155].map(col);
-const HAIR = [0x2b1b0e, 0x4a2f1b, 0x111111, 0x8a5a2b, 0xd9b26f, 0x6e3b1f, 0xb5651d, 0xffffff, 0x1d4ed8, 0xe11d48].map(col);
-const VESTS = [0xff5a1f, 0xff5a1f, 0xff5a1f, 0xff7a00, 0xffc400, 0xe63312].map(col);
-const RED = col(0xd7261e);
-const YELLOW = col(0xffd21f);
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
@@ -147,71 +166,6 @@ function surface(s: ModuleSpec, lx: number): number {
   }
 }
 
-// ------------------------------------------------------------ personnage
-
-/** Ajoute une couleur par sommet (pour fusionner des pièces de couleurs différentes). */
-function paint(g: THREE.BufferGeometry, c: number): THREE.BufferGeometry {
-  const geo = g.index ? g.toNonIndexed() : g;
-  const n = geo.attributes.position.count;
-  const k = new THREE.Color(c);
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) arr.set([k.r, k.g, k.b], i * 3);
-  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  geo.deleteAttribute('uv');
-  return geo;
-}
-const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => (g.deleteAttribute('uv'), g)))!;
-
-/** Pièces du corps (repère du personnage : pieds en 0, regard vers +z, gauche vers +x). */
-function bodyParts() {
-  const HIP_Y = 0.9;
-  const hips = new THREE.CylinderGeometry(0.155, 0.145, 0.2, 14).translate(0, 0.93, 0);
-  const torso = new THREE.CylinderGeometry(0.165, 0.15, 0.52, 14).scale(1, 1, 0.68).translate(0, 1.18, 0);
-  const head = merge([
-    new THREE.SphereGeometry(0.105, 16, 12).scale(1, 1.13, 1.05).translate(0, 1.6, 0),
-    new THREE.CylinderGeometry(0.05, 0.055, 0.12, 10).translate(0, 1.47, 0),
-    new THREE.SphereGeometry(0.022, 6, 5).translate(0, 1.6, 0.108), // nez
-    new THREE.SphereGeometry(0.02, 6, 5).scale(0.6, 1, 0.6).translate(0.1, 1.6, 0),
-    new THREE.SphereGeometry(0.02, 6, 5).scale(0.6, 1, 0.6).translate(-0.1, 1.6, 0),
-  ]);
-  const hair = new THREE.SphereGeometry(0.115, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(1, 1.1, 1.06).translate(0, 1.615, -0.012);
-  const thigh = new THREE.CylinderGeometry(0.078, 0.062, 0.44, 10).translate(0, -0.22, 0);
-  const shin = merge([new THREE.CylinderGeometry(0.058, 0.042, 0.42, 10).translate(0, -0.21, 0), new RoundedBoxGeometry(0.085, 0.055, 0.22, 2, 0.02).translate(0, -0.445, 0.05)]);
-  const uarm = new THREE.CylinderGeometry(0.052, 0.043, 0.29, 10).translate(0, -0.145, 0);
-  const farm = merge([new THREE.CylinderGeometry(0.041, 0.034, 0.25, 10).translate(0, -0.125, 0), new THREE.SphereGeometry(0.045, 8, 6).scale(0.8, 1.2, 0.5).translate(0, -0.285, 0)]);
-  // gilet : panneaux en mousse (teinte par baigneur), col relevé derrière la tête
-  const collar = new THREE.TorusGeometry(0.115, 0.05, 8, 18, Math.PI * 1.3).rotateX(-Math.PI / 2).rotateY(-0.15 * Math.PI).scale(1.15, 1, 1).translate(0, 1.43, -0.01);
-  const vest = merge([
-    new RoundedBoxGeometry(0.4, 0.44, 0.08, 2, 0.03).translate(0, 1.17, -0.105),
-    new RoundedBoxGeometry(0.18, 0.42, 0.11, 2, 0.045).translate(0.098, 1.16, 0.1),
-    new RoundedBoxGeometry(0.18, 0.42, 0.11, 2, 0.045).translate(-0.098, 1.16, 0.1),
-    new RoundedBoxGeometry(0.07, 0.38, 0.2, 2, 0.03).translate(0.19, 1.17, 0),
-    new RoundedBoxGeometry(0.07, 0.38, 0.2, 2, 0.03).translate(-0.19, 1.17, 0),
-    new RoundedBoxGeometry(0.1, 0.06, 0.24, 2, 0.025).translate(0.12, 1.4, 0),
-    new RoundedBoxGeometry(0.1, 0.06, 0.24, 2, 0.025).translate(-0.12, 1.4, 0),
-    collar,
-  ]);
-  // sangles noires, boucles et bandes réfléchissantes (couleurs fixes)
-  const trim = merge([
-    paint(new THREE.BoxGeometry(0.44, 0.035, 0.27).translate(0, 1.06, 0), 0x111111),
-    paint(new THREE.BoxGeometry(0.44, 0.035, 0.27).translate(0, 1.22, 0), 0x111111),
-    paint(new THREE.BoxGeometry(0.06, 0.05, 0.03).translate(0, 1.06, 0.16), 0x3a3a3a),
-    paint(new THREE.BoxGeometry(0.06, 0.05, 0.03).translate(0, 1.22, 0.16), 0x3a3a3a),
-    paint(new THREE.BoxGeometry(0.035, 0.3, 0.012).translate(0.13, 1.16, 0.158), 0xe8edf2),
-    paint(new THREE.BoxGeometry(0.035, 0.3, 0.012).translate(-0.13, 1.16, 0.158), 0xe8edf2),
-    paint(new THREE.BoxGeometry(0.3, 0.035, 0.012).translate(0, 1.3, -0.148), 0xe8edf2),
-  ]);
-  return { HIP_Y, hips, torso, head, hair, thigh, shin, uarm, farm, vest, trim };
-}
-
-interface Pose {
-  hip: [number, number, number, number]; // gauche x, gauche z, droite x, droite z
-  knee: [number, number];
-  sh: [number, number, number, number];
-  el: [number, number];
-  pitch: number;
-  dy: number;
-}
 
 /** Rapproche l'angle a de b d'au plus k (radians). */
 function turn(a: number, b: number, k: number): number {
@@ -220,12 +174,23 @@ function turn(a: number, b: number, k: number): number {
   while (d < -Math.PI) d += Math.PI * 2;
   return a + clamp(d, -k, k);
 }
-const M0 = new THREE.Matrix4().makeScale(0, 0, 0);
-const M1 = new THREE.Matrix4();
-const M2 = new THREE.Matrix4();
-const M3 = new THREE.Matrix4();
-const E = new THREE.Euler();
-const WHITE = new THREE.Color(1, 1, 1);
+/** Compositions de groupes : seuls, familles, bandes d'amis. */
+const CAST: Kind[][][] = [
+  [['homme'], ['femme'], ['ado'], ['adote']],
+  [
+    ['homme', 'fille', 'garcon', 'femme'],
+    ['femme', 'garcon', 'fille'],
+    ['homme', 'garcon'],
+    ['ado', 'ado', 'adote', 'ado'],
+    ['adote', 'adote', 'ado'],
+    ['homme', 'femme'],
+    ['homme', 'femme', 'homme', 'femme'],
+    ['garcon', 'ado', 'garcon', 'fille'],
+    ['fille', 'adote', 'fille'],
+  ],
+];
+/** Modules où l'on avance bras écartés, en cherchant son équilibre. */
+const NARROW = new Set(['beam', 'log', 'gapjump', 'roller', 'twist', 'bridge', 'roundabout']);
 
 export class PlayMode {
   active = false;
@@ -239,18 +204,24 @@ export class PlayMode {
   private slideBusy = new Map<string, number>();
   private time = 0;
   private group = new THREE.Group();
-  private parts: Record<'hips' | 'torso' | 'vest' | 'trim' | 'head' | 'hair' | 'thigh' | 'shin' | 'uarm' | 'farm', THREE.InstancedMesh> = {} as never;
-  private splashes: { mesh: THREE.Mesh; t: number }[] = [];
   private rng = makeRng(42);
-  private shot = 0;
+  private data: PeopleData | null = null;
+  private crowd: Crowd | null = null;
+  private slots: number[] = [];
+  private groups = 0;
+  private extras: Agent[] = [];
+  /** Rendu « caméra » (null si la carte graphique ne le permet pas). */
+  film: Film | null = null;
+  director: Director | null = null;
+  private spray = new Spray();
+  private leave: (() => void) | null = null;
+  private event = { x: 0, y: 0, z: 0, t: 99, big: false };
+  private hideUI = 0;
   /** Plage (ponton, caisse…) : point de berge et direction de la terre, pour le plan « arrivée ». */
   private beach: { shore: { x: number; z: number }; land: { x: number; z: number } } | null = null;
-  private shotT = 0;
-  private shotSeed = 0;
   private center = new THREE.Vector3();
   private radius = 30;
   private ui: HTMLElement | null = null;
-  private fade: HTMLElement | null = null;
   private savedCam: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private savedOpts: Viewport['opts'] | null = null;
   private grid = new Map<number, Agent[]>();
@@ -268,50 +239,134 @@ export class PlayMode {
   start() {
     if (this.active || !this.store.project.modules.length) return false;
     this.active = true;
+    this.savedCam = { pos: this.viewport.camera.position.clone(), target: this.viewport.controls.target.clone() };
+    this.mountUI();
+    document.body.classList.add('playing');
+    void this.open();
+    return true;
+  }
+
+  /** Charge les personnes puis lève le rideau ; sans elles, la visite ne démarre pas. */
+  private async open() {
+    const wait = document.createElement('div');
+    wait.className = 'play-wait';
+    wait.innerHTML = '<span>Préparation de la visite…</span>';
+    document.body.appendChild(wait);
+    try {
+      this.data = await loadPeople();
+      // laisse le voile s'afficher avant le calcul des surfaces
+      await new Promise((r) => setTimeout(r, 60));
+      if (!this.active) return;
+      this.begin(this.data);
+    } catch (e) {
+      console.error(e);
+      this.stop();
+      wait.classList.add('error');
+      wait.innerHTML = '<span>La visite n’a pas pu se charger. Vérifiez la connexion, puis réessayez.</span>';
+      setTimeout(() => wait.remove(), 4000);
+      return;
+    } finally {
+      if (!wait.classList.contains('error')) {
+        wait.classList.add('out');
+        setTimeout(() => wait.remove(), 900);
+      }
+    }
+  }
+
+  private begin(data: PeopleData) {
+    const { viewport, store } = this;
+    const site = store.project.site;
     this.time = 0;
     this.slideBusy.clear();
     this.buildWorld();
-    this.savedCam = { pos: this.viewport.camera.position.clone(), target: this.viewport.controls.target.clone() };
-    this.viewport.scene.add(this.group);
-    // ambiance de plage (lacs et sites réels) : ponton, caisse, file d'attente, glacier, palmiers
-    const beach = buildBeach(this.store.project.site, this.store.project.modules);
+    this.crowd = new Crowd(data);
+    this.slots = Array.from({ length: MAX_PEOPLE }, (_, i) => MAX_PEOPLE - 1 - i);
+    this.group.add(this.crowd.group);
+    viewport.scene.add(this.group);
+    // ambiance de plage (lacs et sites réels) : ponton, caisse, file d'attente, glacier, palmiers, familles
+    const beach = buildBeach(site, store.project.modules);
     this.beach = beach ? { shore: beach.shore, land: beach.land } : null;
     if (beach) this.group.add(beach.group);
     // pas de repères techniques pendant la lecture
-    this.savedOpts = { ...this.viewport.opts };
-    Object.assign(this.viewport.opts, { grid: false, ports: false, zones: false, anchors: false, buoys: false, decor: true });
-    this.viewport.refreshOverlays();
+    this.savedOpts = { ...viewport.opts };
+    Object.assign(viewport.opts, { grid: false, ports: false, zones: false, anchors: false, buoys: false, decor: true, watch: false });
+    viewport.refreshOverlays();
+    this.group.add(buildHorizon(site));
+    this.agents = [];
+    this.extras = [];
     this.spawnGuards();
+    for (const p of beach?.people ?? this.poolside()) this.addExtra(p);
     this.spawn(Math.max(1, Math.round(this.capacity * this.ratio)));
-    document.body.classList.add('playing');
-    this.mountUI();
+
+    const sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(51), THREE.MathUtils.degToRad(214));
+    if (filmSupported(viewport.renderer)) {
+      this.film = new Film(viewport.renderer, viewport.scene, viewport.camera, site, sun);
+      const show = viewport.enterShow(sun, this.film.env);
+      this.leave = show.restore;
+      this.film.hidden = show.hidden;
+      this.film.drops = this.spray.drops;
+      this.film.ripples = this.spray.ripples;
+      this.film.onLevel = (l) => l === 0 && show.plain();
+      this.film.fade = 0;
+      viewport.renderWith = (dt) => this.film!.render(dt);
+    }
+    this.director = new Director(viewport.camera, this.film, {
+      center: this.center,
+      radius: this.radius,
+      beach: this.beach,
+      sun,
+      subjects: () => this.subjects(),
+      height: (x, z) => this.topAt(x, z),
+      hides: (a, b) => this.hides(a, b),
+      floor: (x, z) => this.camFloor(x, z),
+    });
     this.setCinematic(true);
-    this.viewport.onFrame = (dt) => this.update(Math.min(dt, 0.05));
-    return true;
+    viewport.onFrame = (dt) => this.update(Math.min(dt, 0.05));
   }
 
   stop() {
     if (!this.active) return;
     this.active = false;
-    this.viewport.onFrame = undefined;
-    this.viewport.scene.remove(this.group);
+    const { viewport } = this;
+    viewport.onFrame = undefined;
+    this.leave?.();
+    this.leave = null;
+    this.film?.dispose();
+    this.film = null;
+    this.director = null;
+    viewport.scene.remove(this.group);
+    // arbres, plage : ressources propres à la visite
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const t of Array.isArray(m.material) ? m.material : [m.material]) {
+        (t as THREE.MeshStandardMaterial).map?.dispose();
+        t.dispose();
+      }
+    });
+    this.crowd?.dispose();
+    this.crowd = null;
     this.group.clear();
     this.agents = [];
     this.guards = [];
-    document.body.classList.remove('playing');
+    this.extras = [];
+    this.spray = new Spray();
+    document.body.classList.remove('playing', 'play-idle');
+    window.removeEventListener('pointermove', this.wake);
     this.ui?.remove();
-    this.fade?.remove();
-    this.ui = this.fade = null;
-    this.viewport.controls.enabled = true;
+    this.ui = null;
+    viewport.controls.enabled = true;
     if (this.savedOpts) {
-      Object.assign(this.viewport.opts, this.savedOpts);
-      this.viewport.refreshOverlays();
+      Object.assign(viewport.opts, this.savedOpts);
+      this.savedOpts = null;
+      viewport.refreshOverlays();
     }
     if (this.savedCam) {
-      this.viewport.camera.position.copy(this.savedCam.pos);
-      this.viewport.controls.target.copy(this.savedCam.target);
+      viewport.camera.position.copy(this.savedCam.pos);
+      viewport.controls.target.copy(this.savedCam.target);
     }
-    this.viewport.controls.update();
+    viewport.controls.update();
     this.onExit?.();
   }
 
@@ -358,7 +413,6 @@ export class PlayMode {
       }
     this.center.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
     this.radius = Math.max(12, Math.hypot(maxX - minX, maxZ - minZ) / 2);
-    this.buildMeshes();
   }
 
   /** Relevé des surfaces praticables : rayons verticaux sur le modèle 3D affiché de chaque module. */
@@ -400,6 +454,9 @@ export class PlayMode {
             break;
           }
         }
+      // paroi percée d'une cible : on passe par le trou, à quatre pattes
+      if (s.id === 'targetjump')
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (Math.abs(-s.W / 2 + j * step) < 0.5 && -s.L / 2 + i * step > 0.6) h[j * nx + i] = 0.4;
       const hm = { step, nx, nz, L: s.L, W: s.W, h };
       cache.set(key, hm);
       this.hmaps.set(p.uid, hm);
@@ -445,7 +502,17 @@ export class PlayMode {
       .intersectObject(obj, true)
       .filter((h) => (h.object as THREE.Mesh).isMesh && h.point.y > 0.03)
       .map((h) => h.point.y);
-    for (let i = 1; i < ys.length; i++) if (ys[i - 1] - ys[i] > 1.9 && ys[i] > 0.8) return ys[i];
+    // place libre autour du corps ? (le centre d'un poste peut être occupé par son mât)
+    const clear = (y: number) => {
+      for (let k = 0; k < 6; k++) {
+        const d = new THREE.Vector3(Math.cos(k * 1.047), 0, Math.sin(k * 1.047));
+        ray.set(new THREE.Vector3(x + d.x * 1.4, y + 1, z + d.z * 1.4), d.negate());
+        ray.far = 1.4;
+        if (ray.intersectObject(obj, true).some((h) => h.distance > 1.05)) return false;
+      }
+      return true;
+    };
+    for (let i = 1; i < ys.length; i++) if (ys[i - 1] - ys[i] > 1.9 && ys[i] > 0.8 && clear(ys[i])) return ys[i];
     return ys.length && ys[0] < mi.s.H + 0.45 ? ys[0] : this.ground(mi, x, z);
   }
 
@@ -460,48 +527,86 @@ export class PlayMode {
     return true;
   }
 
-  private buildMeshes() {
-    this.group.clear();
-    const max = 640;
-    const g = bodyParts();
-    const std = (o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ roughness: 0.62, ...o });
-    const mk = (geo: THREE.BufferGeometry, n: number, mat = std()) => {
-      const m = new THREE.InstancedMesh(geo, mat, n);
-      m.castShadow = true;
-      m.frustumCulled = false;
-      m.count = 0;
-      m.setColorAt(0, new THREE.Color(1, 1, 1));
-      this.group.add(m);
-      return m;
-    };
-    this.parts = {
-      hips: mk(g.hips, max, std({ roughness: 0.45 })),
-      torso: mk(g.torso, max),
-      vest: mk(g.vest, max, std({ roughness: 0.5 })),
-      trim: mk(g.trim, max, std({ vertexColors: true, roughness: 0.4, metalness: 0.05 })),
-      head: mk(g.head, max),
-      hair: mk(g.hair, max, std({ roughness: 0.8 })),
-      thigh: mk(g.thigh, max * 2),
-      shin: mk(g.shin, max * 2),
-      uarm: mk(g.uarm, max * 2),
-      farm: mk(g.farm, max * 2),
-    };
-    const ringGeo = new THREE.RingGeometry(0.2, 0.32, 24).rotateX(-Math.PI / 2);
-    this.splashes = [];
-    for (let i = 0; i < 40; i++) {
-      const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
-      mesh.visible = false;
-      this.group.add(mesh);
-      this.splashes.push({ mesh, t: 1 });
+  /** Point le plus haut à cet endroit : module, sinon l'eau (pour les lignes de visée). */
+  private topAt(x: number, z: number): number {
+    for (const mi of this.mods.values()) {
+      if (Math.hypot(x - mi.p.x, z - mi.p.z) > mi.r) continue;
+      const l = rotate(x - mi.p.x, z - mi.p.z, -mi.p.rot);
+      if (Math.abs(l.x) <= mi.s.L / 2 && Math.abs(l.z) <= mi.s.W / 2) return Math.max(this.ground(mi, x, z), mi.watch || mi.s.model.kind === 'bars' ? mi.s.H * 0.8 : 0);
     }
+    return 0;
+  }
+
+  private ray = new THREE.Raycaster();
+  private hides(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    const d = b.clone().sub(a);
+    const far = d.length();
+    this.ray.set(a, d.divideScalar(far));
+    this.ray.near = 0.2;
+    this.ray.far = far - 0.45;
+    for (const mi of this.mods.values()) {
+      // modules éloignés du segment : inutile de les tester
+      const t = clamp((mi.p.x - a.x) * d.x + (mi.p.z - a.z) * d.z, 0, far);
+      if (Math.hypot(a.x + d.x * t - mi.p.x, a.z + d.z * t - mi.p.z) > mi.r + 0.3) continue;
+      const m = this.viewport.moduleModel(mi.p.uid);
+      if (m && this.ray.intersectObject(m, true).length) return true;
+    }
+    // une personne au premier plan gêne autant qu'un module
+    for (const p of this.agents) {
+      const t = (p.pos.x - a.x) * d.x + (p.pos.z - a.z) * d.z;
+      if (t < 0.5 || t > far - 0.7 || Math.hypot(a.x + d.x * t - p.pos.x, a.z + d.z * t - p.pos.z) > 0.36) continue;
+      const y = a.y + d.y * t - p.pos.y;
+      if (y > 0 && y < p.actor.body.height + 0.1) return true;
+    }
+    return false;
+  }
+
+  /** Hauteur minimale de la caméra : au-dessus des aménagements d'une piscine, de la plage ou de l'eau. */
+  private camFloor(x: number, z: number): number {
+    const site = this.store.project.site;
+    if (site.kind === 'pool') {
+      if (site.outline && site.outline.length >= 3) return pointInPolygon({ x, z }, site.outline) ? 0.3 : 6;
+      return Math.abs(x) > site.length / 2 - 0.5 || Math.abs(z) > site.width / 2 - 0.5 ? 6 : 0.3;
+    }
+    const shore = site.shore && site.shore.length >= 3 ? site.shore : siteOutline(site);
+    return pointInPolygon({ x, z }, shore) ? 0.3 : 1.5;
+  }
+
+  /** Piscine : quelques personnes assises sur la margelle, les pieds dans l'eau. */
+  private poolside(): Standee[] {
+    const site = this.store.project.site;
+    if (site.kind !== 'pool') return [];
+    const P = siteOutline(site);
+    const out: Standee[] = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i],
+        b = P[(i + 1) % P.length];
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      let nx = -(b.z - a.z) / L,
+        nz = (b.x - a.x) / L;
+      const mid = { x: (a.x + b.x) / 2 + nx * 0.3, z: (a.z + b.z) / 2 + nz * 0.3 };
+      if (!pointInPolygon(mid, P)) [nx, nz] = [-nx, -nz];
+      for (let d = 3 + this.rng.next() * 3; d < L - 3 && out.length < 22; d += 3 + this.rng.next() * 9) {
+        const n = this.rng.int(1, 3);
+        for (let k = 0; k < n; k++) {
+          const t = (d + k * 0.75) / L;
+          if (t > 0.97) break;
+          const x = a.x + (b.x - a.x) * t,
+            z = a.z + (b.z - a.z) * t;
+          out.push({ x: x - nx * 0.02, y: 0.34, z: z - nz * 0.02, yaw: Math.atan2(nx, nz) + (this.rng.next() - 0.5) * 0.3, act: 'sit' });
+        }
+      }
+    }
+    return out;
   }
 
   // ------------------------------------------------------------ baigneurs
 
   setCount(n: number) {
     n = Math.max(0, Math.min(600, n));
+    if (!this.crowd) return;
     if (n > this.agents.length) this.spawn(n - this.agents.length);
-    else this.agents.length = n;
+    else for (const a of this.agents.splice(n)) this.free_(a);
   }
 
   setRatio(r: number) {
@@ -510,12 +615,21 @@ export class PlayMode {
     this.refreshUI();
   }
 
-  private newAgent(seed: number, k: number): Agent {
-    const kid = this.rng.next() < 0.28;
-    const suit = this.rng.pick(SUITS);
-    const skin = this.rng.pick(SKIN);
-    const onePiece = this.rng.next() < 0.3;
-    const shorts = !onePiece && this.rng.next() < 0.55;
+  private free_(a: Agent) {
+    a.gone = true;
+    this.slots.push(a.slot);
+  }
+
+  private newAgent(seed: number, k: number, kind?: Kind, guard = false): Agent {
+    const d = this.data!;
+    const r = () => this.rng.next();
+    const who: Kind = kind ?? this.rng.pick(['homme', 'femme', 'ado', 'adote', 'garcon', 'fille'] as Kind[]);
+    const child = who === 'garcon' || who === 'fille';
+    const look = guard ? guardLook(d, r) : makeLook(d, who, r);
+    const slot = this.slots.pop() ?? 0;
+    this.crowd!.setLook(slot, look);
+    const scale = 0.96 + r() * 0.075;
+    const actor = new Actor(d, look, scale, child, r() * 100);
     const rng = makeRng(seed);
     return {
       rng,
@@ -528,7 +642,7 @@ export class PlayMode {
       path: [],
       seg: 0,
       segT: 0,
-      speed: (kid ? 0.95 : 1.05) + this.rng.next() * 0.45,
+      speed: (child ? 1.05 : who.startsWith('ado') ? 1.15 : 0.95) + r() * 0.4,
       timer: 0,
       outPort: null,
       plan: null,
@@ -537,7 +651,7 @@ export class PlayMode {
       slideV: 0,
       landing: new THREE.Vector3(),
       swimTo: null,
-      lane: 0.3 + this.rng.next() * 0.25,
+      lane: 0.3 + r() * 0.25,
       wait: 0,
       from: new THREE.Vector3(),
       to: new THREE.Vector3(),
@@ -545,11 +659,26 @@ export class PlayMode {
       t: 0,
       arc: 0,
       style: 0,
-      phase: this.rng.next() * 6,
-      scale: kid ? 0.68 + this.rng.next() * 0.12 : 0.93 + this.rng.next() * 0.12,
-      vest: true,
-      delay: k * 0.6,
-      c: { suit, top: onePiece ? suit : skin, thigh: shorts ? suit : skin, skin, hair: this.rng.pick(HAIR), vest: this.rng.pick(VESTS) },
+      phase: r() * 6,
+      scale: actor.body.height / 1.72,
+      delay: k * (1 + r() * 0.8),
+      actor,
+      slot,
+      group: 0,
+      child,
+      mood: 'stand',
+      moodT: 0,
+      gaze: new THREE.Vector3(),
+      gazeT: 0,
+      v: 0,
+      slope: 0,
+      rush: 0,
+      vy: 0,
+      emit: r(),
+      careful: false,
+      ox: 0,
+      oz: 0,
+      gone: false,
     };
   }
 
@@ -558,12 +687,9 @@ export class PlayMode {
     this.guards = [];
     for (const mi of this.mods.values()) {
       if (!mi.watch) continue;
-      const a = this.newAgent(1, 0);
+      const a = this.newAgent(1, 0, undefined, true);
       a.state = 'guard';
-      a.vest = false;
-      a.scale = 1;
       a.delay = 0;
-      a.c = { ...a.c, suit: RED, top: RED, thigh: RED, vest: YELLOW };
       a.mod = mi;
       a.pos.set(mi.p.x, this.standHeight(mi, mi.p.x, mi.p.z), mi.p.z);
       a.yaw = Math.atan2(this.center.x - mi.p.x, this.center.z - mi.p.z);
@@ -572,30 +698,57 @@ export class PlayMode {
     }
   }
 
+  /** Figurant de plage ou de bord de bassin : sans gilet, il ne se baigne pas. */
+  private addExtra(p: Standee) {
+    if (!this.slots.length) return;
+    const kinds: Kind[] = p.act === 'rest' ? ['homme', 'femme', 'femme', 'ado', 'adote'] : ['homme', 'femme', 'homme', 'femme', 'ado', 'adote', 'garcon', 'fille'];
+    const a = this.newAgent(1, 0, this.rng.pick(kinds));
+    const P = this.data!.parts;
+    a.actor.look.parts = a.actor.look.parts.filter((x) => x !== P.vest && x !== P.trim);
+    if (a.actor.look.outfit === 3) a.actor.look.outfit = 2;
+    this.crowd!.setLook(a.slot, a.actor.look);
+    a.state = 'extra';
+    a.delay = 0;
+    a.pos.set(p.x, p.y, p.z);
+    a.yaw = p.yaw;
+    a.mood = p.act;
+    a.gaze.copy(this.center);
+    this.extras.push(a);
+  }
+
   private spawn(n: number) {
     const mods = [...this.mods.values()].filter((m) => !m.watch && m.s.role !== 'terminal' && (m.s.ports.length > 0 || m.s.role === 'standalone'));
     if (!mods.length) return;
     let made = 0;
     while (made < n) {
       // groupes de 1 à 4 amis (même graine = mêmes choix d'itinéraire)
-      const size = Math.min(n - made, this.rng.next() < 0.45 ? 1 : this.rng.int(2, 4));
+      const size = Math.min(n - made, this.slots.length, this.rng.next() < 0.22 ? 1 : this.rng.int(2, 4));
+      if (size < 1) return;
       const seed = Math.floor(this.rng.next() * 1e9);
+      const gid = ++this.groups;
+      const cast = this.rng.pick(size === 1 ? CAST[0] : CAST[1]);
       const start = this.rng.pick(mods);
       const inWater = this.rng.next() < 0.3 || !start.s.ports.length;
       const ang = this.rng.next() * Math.PI * 2;
       for (let k = 0; k < size; k++) {
-        const a = this.newAgent(seed, k);
+        const a = this.newAgent(seed, k, cast[k % cast.length]);
+        a.group = gid;
         if (inWater) {
           let x = 0,
             z = 0;
           for (let tries = 0; tries < 12; tries++) {
             const d = start.r + 1.5 + this.rng.next() * 4;
-            x = start.p.x + Math.cos(ang + tries * 0.5) * d + k * 0.7;
+            x = start.p.x + Math.cos(ang + tries * 0.5) * d + k * 0.9;
             z = start.p.z + Math.sin(ang + tries * 0.5) * d;
             if (this.free(x, z, 0.5)) break;
           }
           a.pos.set(x, -1.25, z);
+          a.yaw = this.rng.next() * 6;
           this.toSwim(a);
+          if (this.rng.next() < 0.5) {
+            a.state = 'float';
+            a.timer = 2 + this.rng.next() * 7;
+          }
         } else {
           const l = rotate((this.rng.next() - 0.5) * start.s.L * 0.5, (k - (size - 1) / 2) * 0.5, start.p.rot);
           a.pos.set(start.p.x + l.x, 0, start.p.z + l.z);
@@ -633,7 +786,7 @@ export class PlayMode {
       dz = target.z - mi.p.z;
     const d = Math.hypot(dx, dz) || 1;
     const lim = Math.max(0, Math.min(target.w / 2, mi.s.W / 2) - 0.3);
-    const lane = clamp(a.lane, -lim, lim);
+    const lane = mi.s.id === 'targetjump' ? 0 : clamp(a.lane, -lim, lim);
     // à droite dans le sens de la marche (regard vers d : droite = (−dz, dx) tourné)
     const px = (dz / d) * lane,
       pz = (-dx / d) * lane;
@@ -643,6 +796,9 @@ export class PlayMode {
     a.seg = 0;
     a.segT = 0;
     a.state = 'walk';
+    a.careful = NARROW.has(mi.s.model.kind) || (mi.s.W < 1.25 && mi.s.role !== 'connector');
+    // les enfants et les ados partent souvent en courant
+    a.rush = !a.careful && a.rng.next() < (a.child ? 0.4 : a.speed > 1.15 ? 0.2 : 0.06) ? 1 : 0;
   }
 
   /** Toboggan (module de fin) : on grimpe jusqu'au point le plus haut, puis on glisse assis sur la pente réelle. */
@@ -708,27 +864,35 @@ export class PlayMode {
     const near = [...this.access].sort((p, q) => Math.hypot(p.x - a.pos.x, p.z - a.pos.z) - Math.hypot(q.x - a.pos.x, q.z - a.pos.z)).slice(0, 4);
     a.swimTo = near.length ? a.rng.pick(near) : null;
     a.timer = 40;
-    a.speed = (a.scale < 0.85 ? 0.5 : 0.6) + a.rng.next() * 0.3;
+    a.mood = a.rng.next() < 0.24 ? 'back' : 'swim';
+    a.style = 0;
+    a.speed = a.speed > 0.92 || a.speed < 0.4 ? 0.45 + a.rng.next() * 0.35 : a.speed;
   }
 
   private jumpTo(a: Agent, to: THREE.Vector3, arc: number, dur: number, state: 'jump' | 'fall', style = 0) {
     a.state = state;
     a.from.copy(a.pos);
     a.to.copy(to);
+    // chute libre : la durée du vol découle de l'impulsion et de la hauteur
+    if (style !== 2 && style !== 3) {
+      const up = Math.min(arc, style === 4 ? 0.1 : style === 0 ? 0.28 : 0.4);
+      dur = Math.sqrt((2 * up) / 9.81) + Math.sqrt((2 * (up + Math.max(0.2, a.pos.y - to.y))) / 9.81);
+      arc = (9.81 * dur * dur) / 8;
+    }
     a.arc = arc;
     a.dur = dur;
-    a.t = 0;
+    // élan : on s'accroupit avant de sauter (temps négatif), sauf glissade ou chute
+    a.t = state === 'jump' && (style === 0 || style === 1 || style === 5) ? -0.5 / dur : 0;
     a.style = style;
   }
 
-  private splash(x: number, z: number, big = false) {
-    for (let k = 0; k < (big ? 2 : 1); k++) {
-      const s = this.splashes.find((q) => q.t >= 1);
-      if (!s) return;
-      s.t = -k * 0.25;
-      s.mesh.position.set(x, 0.03, z);
-      s.mesh.visible = k === 0;
-    }
+  private splash(a: Agent, force: number) {
+    this.spray.splash(a.pos.x, a.pos.z, force * (0.55 + 0.45 * a.scale), a.to.x - a.from.x, a.to.z - a.from.z);
+    this.event = { x: a.pos.x, y: 0.6, z: a.pos.z, t: 0, big: force > 1 };
+  }
+
+  private waterAt(x: number, z: number): number {
+    return this.film ? this.film.waveAt(x, z) : 0;
   }
 
   /** Saut depuis le module courant vers l'eau libre la plus proche sur le côté (jamais sur un autre module). */
@@ -745,7 +909,7 @@ export class PlayMode {
           z = a.pos.z + nz * (d + mi.s.W / 2 - Math.abs(a.lane));
         if (!this.free(x, z, 0.5)) continue;
         a.yaw = Math.atan2(nx, nz);
-        this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 0.9 + a.pos.y * 0.3, 0.75 + a.pos.y * 0.12, 'jump', a.rng.next() < 0.5 ? 0 : 1);
+        this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 0.9 + a.pos.y * 0.3, 0.75 + a.pos.y * 0.12, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
         return true;
       }
     }
@@ -784,9 +948,11 @@ export class PlayMode {
       // pause au centre d'une plateforme
       a.outPort = a.afterPause;
       a.afterPause = undefined;
-      a.timer = 2 + a.rng.next() * 5;
-      if (a.rng.next() < 0.5 && this.sitAtEdge(a)) return;
+      a.timer = 4 + a.rng.next() * 8;
+      a.moodT = 0;
+      if (a.rng.next() < 0.45 && this.sitAtEdge(a)) return;
       a.state = 'idle';
+      a.mood = a.rng.next() < 0.22 ? 'rest' : 'stand';
       return;
     }
     // extrémité libre : plongeon si l'eau est libre devant, sinon demi-tour
@@ -796,7 +962,7 @@ export class PlayMode {
         z = w.z + w.dz * 2.4;
       if (this.free(x, z, 0.4, mi.p.uid)) {
         a.yaw = Math.atan2(w.dx, w.dz);
-        this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 1 + a.pos.y * 0.3, 0.8 + a.pos.y * 0.1, 'jump', a.rng.next() < 0.5 ? 0 : 1);
+        this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 1 + a.pos.y * 0.3, 0.8 + a.pos.y * 0.1, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
         return;
       }
     }
@@ -824,6 +990,7 @@ export class PlayMode {
 
   private update(dt: number) {
     this.time += dt;
+    this.event.t += dt;
     this.grid.clear();
     for (const a of this.agents) {
       const key = Math.floor(a.pos.x) * 4099 + Math.floor(a.pos.z);
@@ -831,23 +998,171 @@ export class PlayMode {
       if (l) l.push(a);
       else this.grid.set(key, [a]);
     }
-    for (const a of this.agents) this.step(a, dt);
+    for (const a of this.agents) {
+      const x = a.pos.x,
+        z = a.pos.z;
+      this.step(a, dt);
+      const v = dt > 0 ? Math.hypot(a.pos.x - x, a.pos.z - z) / dt : 0;
+      a.v += (Math.min(v, 8) - a.v) * Math.min(1, dt * 8);
+      this.social(a, dt);
+      this.spread(a, dt);
+    }
     for (const g of this.guards) {
-      g.timer += dt;
-      g.phase += dt;
+      g.moodT -= dt;
+      if (g.moodT <= 0) {
+        // balayage du regard, de temps en temps un signe à un baigneur
+        g.mood = this.rng.next() < 0.2 ? 'signal' : 'stand';
+        g.moodT = g.mood === 'signal' ? 5 : 4 + this.rng.next() * 7;
+        const t = this.agents.length ? this.rng.pick(this.agents) : null;
+        if (t) g.gaze.copy(t.pos).setY(0.4);
+      }
+      g.yaw = turn(g.yaw, Math.atan2(g.gaze.x - g.pos.x, g.gaze.z - g.pos.z), dt * 0.35);
     }
-    this.render();
-    for (const s of this.splashes) {
-      if (s.t >= 1) continue;
-      s.t += dt / 1.2;
-      if (s.t < 0) continue;
-      s.mesh.visible = true;
-      const k = 1 + s.t * 5;
-      s.mesh.scale.set(k, 1, k);
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - s.t);
-      if (s.t >= 1) s.mesh.visible = false;
+    for (const e of this.extras) {
+      e.moodT -= dt;
+      if (e.moodT <= 0) {
+        e.moodT = 3 + this.rng.next() * 7;
+        const t = this.agents.length ? this.rng.pick(this.agents) : null;
+        if (t) e.gaze.copy(t.pos).setY(0.5);
+        if (e.mood !== 'rest' && e.mood !== 'sit') e.mood = this.rng.pick(['stand', 'stand', 'talk', 'wave', 'stand', 'laugh'] as Act[]);
+      }
     }
-    if (this.cinematic) this.updateCamera(dt);
+    this.spray.step(dt);
+    if (this.film) this.viewport.sway((x, z) => this.film!.waveAt(x, z) * 0.45);
+    // caméra d'abord : le niveau de détail dépend du cadrage
+    if (this.cinematic) {
+      this.director?.update(dt);
+      this.viewport.controls.target.copy(this.director!.target);
+    }
+    if (this.film) {
+      const cam = this.viewport.camera;
+      const t = this.viewport.controls.target;
+      if (!this.cinematic) {
+        this.film.focus = cam.position.distanceTo(t);
+        this.film.aperture = 0;
+      }
+      this.film.ripCenter.copy(t);
+      this.film.fade = Math.min(1, this.film.fade + dt / 1.4);
+      // ombres serrées sur ce que l'on cadre
+      const w = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.position.distanceTo(t) * cam.aspect;
+      this.viewport.shadowHalf = Math.round(clamp(w * 1.5 + 5, 14, 130) / 4) * 4;
+    }
+    this.render(dt);
+    this.hideUI += dt;
+    document.body.classList.toggle('play-idle', this.cinematic && this.hideUI > 3.2);
+  }
+
+  /** Chacun garde son espace : léger écart de côté tant que le sol reste le même. */
+  private spread(a: Agent, dt: number) {
+    let px = 0,
+      pz = 0;
+    const calm = a.state === 'walk' || a.state === 'idle' || a.state === 'queue';
+    if (calm && a.mod) {
+      for (const b of this.neighbors(a)) {
+        if (b === a || (b.state !== 'walk' && b.state !== 'idle' && b.state !== 'queue' && b.state !== 'sit') || Math.abs(b.pos.y - a.pos.y) > 0.5) continue;
+        let dx = a.pos.x + a.ox - b.pos.x - b.ox,
+          dz = a.pos.z + a.oz - b.pos.z - b.oz;
+        let d = Math.hypot(dx, dz);
+        const need = 0.36 * (a.scale + b.scale);
+        if (d >= need) continue;
+        if (d < 0.02) [dx, dz, d] = [Math.cos(a.phase * 9), Math.sin(a.phase * 9), 1];
+        px += (dx / d) * (need - d);
+        pz += (dz / d) * (need - d);
+      }
+    }
+    const k = Math.min(1, dt * 5);
+    const back = calm ? (px || pz ? 0 : dt * (a.state === 'walk' ? 0.8 : 0)) : Math.min(1, dt * 4);
+    let ox = (a.ox + px * k) * (1 - back),
+      oz = (a.oz + pz * k) * (1 - back);
+    const l = Math.hypot(ox, oz),
+      max = a.careful ? 0.12 : 0.7;
+    if (l > max) [ox, oz] = [(ox / l) * max, (oz / l) * max];
+    if (calm && a.mod && Math.abs(this.ground(a.mod, a.pos.x + ox * 1.35, a.pos.z + oz * 1.35) - this.ground(a.mod, a.pos.x, a.pos.z)) > 0.14) [ox, oz] = [a.ox * (1 - k * 0.5), a.oz * (1 - k * 0.5)];
+    a.ox = ox;
+    a.oz = oz;
+  }
+
+  /** Ami le plus proche du même groupe. */
+  private friend(a: Agent, r: number): Agent | null {
+    let best: Agent | null = null,
+      d = r;
+    if (!a.group) return null;
+    for (const b of this.agents) {
+      if (b === a || b.group !== a.group) continue;
+      const e = a.pos.distanceTo(b.pos);
+      if (e < d) {
+        d = e;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Vie de groupe : à qui l'on parle, ce que l'on regarde, les rires après une chute. */
+  private social(a: Agent, dt: number) {
+    a.gazeT -= dt;
+    a.moodT -= dt;
+    const calm = a.state === 'idle' || a.state === 'sit' || a.state === 'queue' || a.state === 'float';
+    // un plongeon tout près attire l'œil
+    if (this.event.t < dt * 1.5 && calm) {
+      const d = Math.hypot(this.event.x - a.pos.x, this.event.z - a.pos.z);
+      if (d < 13 && d > 1 && a.rng.next() < 0.75) {
+        a.gaze.set(this.event.x, this.event.y, this.event.z);
+        a.gazeT = 1.6 + a.rng.next() * 1.6;
+        if (a.state === 'idle' && a.mood !== 'rest' && a.rng.next() < (this.event.big ? 0.5 : 0.22)) {
+          a.mood = a.rng.next() < 0.6 ? 'laugh' : a.child ? 'cheer' : 'wave';
+          a.moodT = a.mood === 'laugh' ? 4.2 : 2.4;
+          a.timer = Math.max(a.timer, a.moodT);
+        }
+      }
+    }
+    if (a.gazeT > 0) return;
+    const f = calm || a.v < 0.3 ? this.friend(a, 9) : null;
+    if (f) {
+      a.gaze.copy(f.actor.head as THREE.Vector3);
+      a.gazeT = 0.25;
+      if (a.state === 'idle' && a.mood !== 'rest') {
+        const near = a.pos.distanceTo(f.pos) < 3.2;
+        if (near) a.yaw = turn(a.yaw, Math.atan2(f.pos.x - a.pos.x, f.pos.z - a.pos.z), dt * 2.2);
+        if (a.moodT <= 0) {
+          // chacun son tour : l'un parle, l'autre écoute
+          a.mood = !near ? (a.rng.next() < 0.35 ? 'wave' : 'stand') : f.mood === 'talk' ? (a.rng.next() < 0.2 ? 'laugh' : 'stand') : 'talk';
+          a.moodT = a.mood === 'wave' ? 2.4 : a.mood === 'laugh' ? 4.4 : 3 + a.rng.next() * 4;
+        }
+      }
+      return;
+    }
+    if (a.state === 'idle' && a.moodT <= 0 && a.mood !== 'rest') {
+      a.mood = 'stand';
+      a.moodT = 4;
+    }
+    // sinon : le chemin devant soi (plus près des pieds quand c'est étroit), ou le large
+    const dist = a.careful ? 1.7 : calm ? 14 : 5;
+    const s = calm ? Math.sin(this.time * 0.23 + a.phase) * 0.7 : 0;
+    a.gaze.set(a.pos.x + Math.sin(a.yaw + s) * dist, a.careful ? a.pos.y : Math.max(a.pos.y, 0) + a.actor.body.height * 0.82, a.pos.z + Math.cos(a.yaw + s) * dist);
+    a.gazeT = a.careful ? 0.1 : 0.12;
+  }
+
+  /** Suite prévisible de l'action : milieu et bas de la glissade, ou envol et point de chute. */
+  private comingUp(a: Agent): THREE.Vector3[] {
+    if (a.plan === 'slide' && a.slidePts.length > 1) return [0.35, 0.95].map((k) => a.slidePts[Math.round((a.slidePts.length - 1) * k)].clone().add(new THREE.Vector3(0, 0.6, 0)));
+    if (a.plan === 'jump') return [a.landing.clone().setY(0.4)];
+    return [];
+  }
+
+  /** Sujets possibles pour la caméra, notés selon l'action. */
+  private subjects(): Subject[] {
+    const out: Subject[] = [];
+    const wrap = (a: Agent, score: number): Subject => ({ pos: a.pos, get yaw() { return a.yaw; }, get v() { return a.v; }, h: a.actor.body.height * 0.92, score, next: () => this.comingUp(a), alive: () => !a.gone && a.state !== 'swim' } as Subject);
+    for (const a of this.agents) {
+      if (a.delay > 0) continue;
+      const near = this.friend(a, 3) ? 1.3 : 1;
+      const s =
+        a.state === 'queue' ? 2.6 : a.state === 'walk' ? (a.plan === 'slide' ? 3 : a.plan === 'jump' ? 2.8 : a.gait === 'climb' ? 2.2 : a.careful ? 2 : 1) : a.state === 'bounce' ? 2.6 : a.state === 'wobble' ? 3 : a.state === 'idle' && a.mood !== 'rest' ? 1.5 : a.state === 'sit' ? 1.3 : a.state === 'float' ? 0.7 : a.state === 'climbout' ? 1.6 : 0;
+      if (s) out.push(wrap(a, s * near));
+    }
+    for (const g of this.guards) out.push(wrap(g, 0.8));
+    return out;
   }
 
   private neighbors(a: Agent): Agent[] {
@@ -868,7 +1183,7 @@ export class PlayMode {
       const dx = b.pos.x - a.pos.x,
         dz = b.pos.z - a.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d > 0.6 * a.scale + 0.05 || (dx * fx + dz * fz) / (d || 1) < 0.5) continue;
+      if (d > (a.careful ? 1.05 : 0.72) * a.scale + 0.05 || (dx * fx + dz * fz) / (d || 1) < 0.5) continue;
       const moving = b.state === 'walk';
       if (moving && Math.sin(b.yaw) * fx + Math.cos(b.yaw) * fz < -0.3) continue; // on se croise
       return true;
@@ -900,7 +1215,7 @@ export class PlayMode {
           }
           if (a.plan === 'jump') {
             a.yaw = Math.atan2(a.landing.x - a.pos.x, a.landing.z - a.pos.z);
-            this.jumpTo(a, a.landing.clone(), 1 + a.pos.y * 0.35, 0.8 + a.pos.y * 0.14, 'jump', a.rng.next() < 0.5 ? 0 : 1);
+            this.jumpTo(a, a.landing.clone(), 1 + a.pos.y * 0.35, 0.8 + a.pos.y * 0.14, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
             return;
           }
           this.arrive(a);
@@ -921,7 +1236,15 @@ export class PlayMode {
         const ahead = this.ground(mi, a.pos.x + tx * 0.3, a.pos.z + tz * 0.3);
         const slope = (ahead - gy) / 0.3;
         a.gait = slope > 0.75 ? 'climb' : slope < -0.75 ? 'down' : 'walk';
-        const v = a.speed * (a.gait === 'climb' ? 0.4 : a.gait === 'down' ? 0.6 : 1) * (a.scale < 0.85 ? 0.85 : 1);
+        a.slope += (Math.atan(slope) - a.slope) * Math.min(1, dt * 7);
+        // passage étroit : on ralentit, et parfois l'équilibre se perd
+        if (a.careful && a.gait === 'walk' && a.pos.y > 0.15 && a.rng.next() < dt * 0.045) {
+          a.state = 'wobble';
+          a.t = 0;
+          return;
+        }
+        const pace = this.inHole(a) ? 0.4 : a.careful ? 0.55 : a.rush && Math.abs(slope) < 0.3 ? 1.85 : 1;
+        const v = a.speed * (a.gait === 'climb' ? 0.4 : a.gait === 'down' ? 0.6 : pace) * (a.child ? 0.9 : 1);
         a.segT += (v * dt) / len;
         if (a.segT >= 1) {
           a.seg++;
@@ -937,6 +1260,23 @@ export class PlayMode {
         if (a.plan === null && a.pos.y > 0.6 && a.rng.next() < dt * 0.03) this.sideJump(a);
         return;
       }
+      case 'wobble': {
+        a.t += dt / 1.3;
+        if (a.t < 1) return;
+        // une fois sur deux on se rattrape ; sinon, à l'eau (jamais sur un module)
+        if (a.rng.next() < 0.5 && this.sideJump(a)) {
+          a.style = 4;
+          a.t = 0;
+          a.dur = Math.sqrt(0.02) + Math.sqrt((2 * (0.1 + a.from.y - a.to.y)) / 9.81);
+          a.arc = (9.81 * a.dur * a.dur) / 8;
+          return;
+        }
+        a.state = 'walk';
+        return;
+      }
+      case 'guard':
+      case 'extra':
+        return;
       case 'queue': {
         a.phase += dt;
         if ((this.slideBusy.get(a.mod!.p.uid) ?? 0) <= this.time) a.state = 'walk';
@@ -952,7 +1292,7 @@ export class PlayMode {
             // on se laisse glisser dans l'eau depuis le bord
             const fx = Math.sin(a.yaw),
               fz = Math.cos(a.yaw);
-            this.jumpTo(a, new THREE.Vector3(a.pos.x + fx * 0.9, -1.25, a.pos.z + fz * 0.9), 0.1, 0.6, 'fall', 2);
+            this.jumpTo(a, new THREE.Vector3(a.pos.x + fx * 0.9, -1.25, a.pos.z + fz * 0.9), 0.1, 0.75, 'fall', 2);
             return;
           }
           a.pos.y = this.ground(mi, a.pos.x, a.pos.z);
@@ -964,9 +1304,15 @@ export class PlayMode {
         a.timer -= dt;
         a.t += dt;
         const base = this.ground(a.mod!, a.pos.x, a.pos.z);
-        a.pos.y = base + Math.abs(Math.sin(a.t * 3.6)) * (a.scale < 0.85 ? 0.8 : 1.15);
-        a.phase = a.t * 3.6;
-        if (a.timer <= 0 && Math.abs(Math.sin(a.t * 3.6)) < 0.1) {
+        // vol parabolique, puis la toile s'enfonce et relance
+        const top = a.child ? 0.75 : 1.0;
+        const air = 2 * Math.sqrt((2 * top) / 9.81),
+          mat = 0.26;
+        const u = a.t % (air + mat);
+        const k = u < air ? u / air : 0;
+        a.pos.y = base + (u < air ? 4 * top * k * (1 - k) : -0.2 * Math.sin((Math.PI * (u - air)) / mat));
+        a.arc = 4 * k * (1 - k);
+        if (a.timer <= 0 && u > air) {
           a.pos.y = base;
           this.walkToPort(a, a.mod!, a.outPort);
         }
@@ -1002,6 +1348,7 @@ export class PlayMode {
       case 'fall':
       case 'climbout': {
         a.t += dt / a.dur;
+        if (a.t < 0) return; // élan
         const t = Math.min(1, a.t);
         if (a.state === 'climbout') {
           const e = t * t * (3 - 2 * t);
@@ -1009,7 +1356,7 @@ export class PlayMode {
           a.phase = t;
         } else {
           a.pos.lerpVectors(a.from, a.to, t);
-          a.pos.y = a.from.y + (a.to.y - a.from.y) * t * t + Math.sin(Math.PI * Math.min(1, t * 1.15)) * a.arc;
+          a.pos.y = a.style === 2 || a.style === 3 ? a.from.y + (a.to.y - a.from.y) * t * t + Math.sin(Math.PI * Math.min(1, t * 1.15)) * a.arc : a.from.y + (a.to.y - a.from.y) * t + 4 * a.arc * t * (1 - t);
           a.phase = t;
         }
         if (t >= 1) {
@@ -1017,20 +1364,29 @@ export class PlayMode {
             const mi = a.mod!;
             this.walkToPort(a, mi, this.pickPort(a, mi, null));
           } else {
-            this.splash(a.pos.x, a.pos.z, a.style === 1);
-            a.pos.y = -1.6;
+            const h = Math.max(0, a.from.y);
+            this.splash(a, a.style === 2 ? 0.35 : a.style === 1 ? 1.45 + h * 0.15 : a.style === 4 ? 1.1 : 0.85 + h * 0.12);
+            // le corps s'enfonce, puis le gilet le ramène à la surface
+            a.vy = a.style === 2 ? -1.1 : -2.4 - Math.min(1.2, h * 0.4);
+            a.actor.wet = 1;
             this.toSwim(a);
-            if (a.rng.next() < 0.4) {
-              a.state = 'float';
-              a.timer = 1.5 + a.rng.next() * 4;
-            }
+            a.state = 'float';
+            a.timer = 1.6 + a.rng.next() * (a.rng.next() < 0.4 ? 6 : 1.5);
           }
         }
         return;
       }
       case 'float':
       case 'swim': {
-        a.pos.y += (-1.25 + Math.sin(this.time * 2 + a.speed * 10) * 0.03 - a.pos.y) * Math.min(1, dt * 2.5);
+        a.vy += ((-1.25 - a.pos.y) * 15 - a.vy * 3.4) * dt;
+        a.pos.y += a.vy * dt;
+        a.actor.wet = 1;
+        // sillage et petites gouttes
+        a.emit -= dt * (a.state === 'swim' ? 1 : 0.55);
+        if (a.emit <= 0) {
+          a.emit = 0.42;
+          this.spray.ripple(a.pos.x, a.pos.z, a.state === 'swim' ? 0.02 : 0.013, a.state === 'swim' ? 0.06 : 0.015, 3, 2.1);
+        }
         a.phase += dt * (a.state === 'swim' ? 3 : 1.4);
         a.timer -= dt;
         if (a.state === 'float') {
@@ -1053,7 +1409,7 @@ export class PlayMode {
           a.from.copy(a.pos);
           a.to.set(ix, this.ground(mi, ix, iz), iz);
           a.t = 0;
-          a.dur = 1.3;
+          a.dur = 1.9;
           return;
         }
         let vx = dx / d,
@@ -1105,221 +1461,131 @@ export class PlayMode {
     }
   }
 
-  // ------------------------------------------------------------ postures
+  // ------------------------------------------------------------ jeu et affichage
 
-  private pose(a: Agent): Pose {
-    const ph = a.phase;
-    const s = Math.sin(ph),
-      c = Math.cos(ph);
-    const P = (hip: Pose['hip'], knee: Pose['knee'], sh: Pose['sh'], el: Pose['el'], pitch = 0, dy = 0): Pose => ({ hip, knee, sh, el, pitch, dy });
+  /** Dans l'ouverture de la paroi-cible ? */
+  private inHole(a: Agent): boolean {
+    if (a.mod?.s.id !== 'targetjump') return false;
+    const l = rotate(a.pos.x - a.mod.p.x, a.pos.z - a.mod.p.z, -a.mod.p.rot);
+    return l.x > 0.25 && Math.abs(l.z) < 0.6;
+  }
+
+  private act(a: Agent): Act {
     switch (a.state) {
       case 'walk':
-        if (a.gait === 'climb')
-          return P([-0.95 - 0.45 * s, 0.05, -0.95 + 0.45 * s, -0.05], [1.1 + 0.4 * s, 1.1 - 0.4 * s], [-2.1 - 0.5 * s, 0.15, -2.1 + 0.5 * s, -0.15], [-0.35, -0.35], 0.5, -0.12);
-        if (a.gait === 'down') return P([-0.25 * s - 0.2, 0.06, 0.25 * s - 0.2, -0.06], [0.45, 0.45], [-0.3, 0.45, -0.3, -0.45], [-0.4, -0.4], -0.12, -0.06);
-        return P([-0.45 * s, 0.03, 0.45 * s, -0.03], [0.1 + 0.75 * Math.max(0, c), 0.1 + 0.75 * Math.max(0, -c)], [0.42 * s, 0.1, -0.42 * s, -0.1], [-0.25 - 0.15 * Math.max(0, -s), -0.25 - 0.15 * Math.max(0, s)], 0.05, -0.02 * Math.abs(c));
+        if (a.wait > 0.15 && a.v < 0.15) return 'stand';
+        if (this.inHole(a)) return 'crawl';
+        return a.gait === 'climb' ? (a.slope > 0.95 ? 'climb' : 'stairs') : a.gait === 'down' ? 'down' : 'walk';
       case 'queue':
-      case 'idle': {
-        const b = Math.sin(this.time * 1.3 + a.speed * 7) * 0.04;
-        return P([0, 0.05, 0, -0.05], [0.05, 0.05], [0.05 + b, 0.14, -0.05 - b, -0.14], [-0.2, -0.2], 0, 0);
-      }
-      case 'guard': {
-        const look = Math.sin(a.timer * 0.4) * 0.6;
-        a.yaw += Math.sin(a.timer * 0.4) * 0.002;
-        return P([0, 0.07, 0, -0.07], [0.04, 0.04], [-0.5 + look * 0.1, 0.25, -0.5 - look * 0.1, -0.25], [-1.6, -1.6], 0, 0);
-      }
-      case 'sit': {
-        const k = Math.sin(this.time * 2 + a.speed * 5) * 0.35;
-        return P([-1.5, 0.08, -1.5, -0.08], [1.35 + k, 1.35 - k], [0.45, 0.25, 0.45, -0.25], [0, 0], -0.08, -0.8);
-      }
+        return a.moodT > 0 && a.mood === 'talk' ? 'talk' : 'stand';
+      case 'idle':
+      case 'guard':
+      case 'extra':
+        return a.mood;
+      case 'sit':
+        return 'sit';
+      case 'bounce':
+        return 'bounce';
       case 'slide':
-        return a.style === 0 || a.speed > 1.3
-          ? P([-1.45, 0.12, -1.45, -0.12], [0.05, 0.05], [-2.9, 0.4, -2.9, -0.4], [-0.1, -0.1], a.pitch - 0.25, -0.8)
-          : P([-1.45, 0.12, -1.45, -0.12], [0.1, 0.1], [0.3, 0.55, 0.3, -0.55], [-0.2, -0.2], a.pitch - 0.4, -0.8);
-      case 'bounce': {
-        const up = Math.abs(Math.sin(ph));
-        return P([-0.35 * (1 - up), 0.15 * up, -0.35 * (1 - up), -0.15 * up], [0.7 * (1 - up), 0.7 * (1 - up)], [-0.6 - 2.2 * up, 0.5 * up, -0.6 - 2.2 * up, -0.5 * up], [-0.3, -0.3], 0, 0);
-      }
-      case 'jump':
-      case 'fall': {
-        const t = a.phase;
-        if (a.style === 3) return P([-1.45, 0.12, -1.45, -0.12], [0.1, 0.1], [-2.8, 0.5, -2.8, -0.5], [-0.1, -0.1], -0.6 + t * 0.4, -0.5);
-        if (a.style === 2) return P([-1.2 * (1 - t), 0.1, -1.2 * (1 - t), -0.1], [1.2 * (1 - t), 1.2 * (1 - t)], [-0.4, 0.3, -0.4, -0.3], [-0.3, -0.3], 0.1, 0);
-        if (a.style === 1 && t > 0.15) return P([-2, 0.12, -2, -0.12], [2.3, 2.3], [-1.1, 0.25, -1.1, -0.25], [-1.7, -1.7], 0.35, 0.35); // la bombe
-        return P([-0.1, 0.03, -0.1, -0.03], [0.05, 0.05], [-3.0, 0.12, -3.0, -0.12], [0, 0], 0.15 * t, 0); // la chandelle
-      }
-      case 'climbout': {
-        const t = a.phase;
-        return P([-1.4 * (1 - t), 0.05, -0.4 * (1 - t), -0.05], [1.6 * (1 - t), 0.8 * (1 - t)], [-1.2 + 1.4 * t, 0.3, -1.2 + 1.4 * t, -0.3], [-0.9 * (1 - t), -0.9 * (1 - t)], 0.6 * (1 - t), 0);
-      }
+        return 'slide';
+      case 'wobble':
+        return 'wobble';
+      case 'climbout':
+        return 'climbout';
       case 'float':
-      case 'swim': {
-        // gilet : flottaison verticale, brasse et battements lents
-        const sw = a.state === 'swim';
-        return P(
-          [-0.5 - 0.35 * s, 0.25 + 0.15 * c, -0.5 - 0.35 * s, -0.25 - 0.15 * c],
-          [0.9 + 0.5 * s, 0.9 + 0.5 * s],
-          sw ? [-1.35 + 0.35 * c, 0.35 + 0.55 * s, -1.35 + 0.35 * c, -0.35 - 0.55 * s] : [-0.5 + 0.2 * s, 0.7, -0.5 + 0.2 * s, -0.7],
-          [-0.6, -0.6],
-          sw ? 0.45 : 0.1,
-          0,
-        );
-      }
+        return 'tread';
+      case 'swim':
+        return a.mood === 'back' ? 'back' : 'swim';
+      case 'jump':
+      case 'fall':
+        if (a.t < 0) return 'ready';
+        return a.style === 1 ? 'tuck' : a.style === 2 ? 'slipin' : a.style === 3 ? 'slide' : a.style === 4 ? 'tumble' : a.style === 5 ? 'star' : 'jump';
     }
   }
 
-  private render() {
-    const all = this.agents.concat(this.guards);
-    const n = all.length;
-    const P = this.parts;
-    for (const k of ['hips', 'torso', 'vest', 'trim', 'head', 'hair'] as const) P[k].count = n;
-    for (const k of ['thigh', 'shin', 'uarm', 'farm'] as const) P[k].count = n * 2;
-    const root = M1,
-      tmp = M2,
-      seg = M3,
-      zero = M0;
-    const white = WHITE;
-    all.forEach((a, i) => {
-      const p = this.pose(a);
-      const sc = a.scale;
-      // racine : position, cap, inclinaison autour des hanches, taille
-      root.makeTranslation(a.pos.x, a.pos.y + p.dy * sc, a.pos.z);
-      root.multiply(tmp.makeRotationY(a.yaw));
-      root.multiply(tmp.makeScale(sc, sc, sc));
-      root.multiply(tmp.makeTranslation(0, 0.9, 0));
-      root.multiply(tmp.makeRotationX(p.pitch));
-      root.multiply(tmp.makeTranslation(0, -0.9, 0));
-      for (const k of ['hips', 'torso', 'head', 'hair'] as const) P[k].setMatrixAt(i, root);
-      P.vest.setMatrixAt(i, a.vest ? root : zero);
-      P.trim.setMatrixAt(i, a.vest ? root : zero);
-      P.hips.setColorAt(i, a.c.suit);
-      P.torso.setColorAt(i, a.c.top);
-      P.head.setColorAt(i, a.c.skin);
-      P.hair.setColorAt(i, a.c.hair);
-      P.vest.setColorAt(i, a.c.vest);
-      P.trim.setColorAt(i, white);
-      for (let side = 0; side < 2; side++) {
-        const sx = side === 0 ? 1 : -1;
-        const j = i * 2 + side;
-        // jambe : hanche → genou
-        seg.copy(root).multiply(tmp.makeTranslation(0.09 * sx, 0.9, 0)).multiply(tmp.makeRotationFromEuler(E.set(p.hip[side * 2], 0, p.hip[side * 2 + 1])));
-        P.thigh.setMatrixAt(j, seg);
-        seg.multiply(tmp.makeTranslation(0, -0.44, 0)).multiply(tmp.makeRotationX(p.knee[side]));
-        P.shin.setMatrixAt(j, seg);
-        // bras : épaule → coude
-        seg.copy(root).multiply(tmp.makeTranslation(0.205 * sx, 1.39, 0)).multiply(tmp.makeRotationFromEuler(E.set(p.sh[side * 2], 0, p.sh[side * 2 + 1])));
-        P.uarm.setMatrixAt(j, seg);
-        seg.multiply(tmp.makeTranslation(0, -0.29, 0)).multiply(tmp.makeRotationX(p.el[side]));
-        P.farm.setMatrixAt(j, seg);
-        P.thigh.setColorAt(j, a.c.thigh);
-        P.shin.setColorAt(j, a.c.skin);
-        P.uarm.setColorAt(j, a.c.skin);
-        P.farm.setColorAt(j, a.c.skin);
-      }
-    });
-    for (const m of Object.values(P)) {
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
-  }
+  private cue: Cue = { act: 'stand', x: 0, y: 0, z: 0, yaw: 0, v: 0, k: 0, slope: 0, look: null, water: 0, near: false };
+  private frustum = new THREE.Frustum();
+  private pv = new THREE.Matrix4();
 
-  // ------------------------------------------------------------ caméra cinématique
+  private render(dt: number) {
+    const crowd = this.crowd;
+    if (!crowd) return;
+    const cam = this.viewport.camera;
+    cam.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const zoom = 1 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const ball = new THREE.Sphere(undefined, 4.5);
+    crowd.begin();
+    let detailed = 0;
+    for (const list of [this.agents, this.guards, this.extras])
+      for (const a of list) {
+        const c = this.cue;
+        ball.center.set(a.pos.x, Math.max(0.5, a.pos.y + 1), a.pos.z);
+        const d = cam.position.distanceTo(ball.center);
+        const seen = this.frustum.intersectsSphere(ball);
+        // part de la hauteur d'image occupée par la personne
+        const share = (a.actor.body.height * zoom) / (2 * Math.max(0.5, d));
+        c.act = a.delay > 0 && a.state === 'walk' ? 'stand' : this.act(a);
+        const water = this.waterAt(a.pos.x, a.pos.z);
+        const wet = a.state === 'swim' || a.state === 'float' || a.state === 'climbout';
+        const ride = a.state === 'extra' || wet || a.state === 'jump' || a.state === 'fall' ? 0 : water * 0.45;
+        c.x = a.pos.x + a.ox;
+        c.y = a.pos.y + ride;
+        c.z = a.pos.z + a.oz;
+        c.yaw = a.yaw;
+        c.v = a.state === 'walk' ? a.v : 0;
+        c.slope = a.state === 'slide' ? -a.pitch : a.state === 'jump' && a.style === 3 ? 0.25 : a.slope;
+        c.k = a.state === 'bounce' ? a.arc : a.t < 0 ? 1 + (a.t * a.dur) / 0.5 : Math.min(1, a.t);
+        c.look = a.gaze;
+        c.water = water;
+        c.near = seen && share > 0.06;
+        const mi = a.mod;
+        c.ground = mi && a.state !== 'extra' ? (x, z) => this.ground(mi, x, z) + ride : undefined;
+        a.actor.update(c, dt, a.careful);
+        if (!wet) a.actor.wet = Math.max(0, a.actor.wet - dt / 80);
+        if (!seen) continue;
+        a.actor.matrices(crowd.bones, a.slot * 63 * 4);
+        const lod = share > 0.2 && detailed < 26 ? 0 : share > 0.05 ? 1 : 2;
+        if (lod === 0) detailed++;
+        crowd.push(a.slot, lod, a.actor.wet);
+        // on ruisselle en sortant de l'eau
+        if (share > 0.1 && a.actor.wet > 0.82 && !wet && a.state !== 'extra' && Math.random() < dt * 5)
+          this.spray.drip(a.pos.x + (Math.random() - 0.5) * 0.4, a.pos.y + 0.3 + Math.random() * a.actor.body.height * 0.55, a.pos.z + (Math.random() - 0.5) * 0.4);
+      }
+    crowd.end(MAX_PEOPLE);
+  }
 
   setCinematic(on: boolean) {
     this.cinematic = on;
     this.viewport.controls.enabled = !on;
-    this.shotT = 99;
-    this.refreshUI();
-  }
-
-  private updateCamera(dt: number) {
-    const SHOT = 7;
-    this.shotT += dt;
-    if (this.shotT > SHOT) {
-      this.shotT = 0;
-      this.shot = (this.shot + 1) % (this.beach ? 6 : 5);
-      this.shotSeed = Math.random();
-      if (this.fade) {
-        this.fade.classList.remove('cut');
-        void this.fade.offsetWidth;
-        this.fade.classList.add('cut');
-      }
-    }
     const cam = this.viewport.camera;
-    const c = this.center,
-      R = this.radius;
-    const u = this.shotT / SHOT;
-    const look = new THREE.Vector3();
-    const a0 = this.shotSeed * Math.PI * 2;
-    switch (this.shot) {
-      case 0: {
-        // grand plan en orbite lente
-        const ang = a0 + u * 0.6;
-        cam.position.set(c.x + Math.cos(ang) * R * 1.5, R * 0.55 + 6, c.z + Math.sin(ang) * R * 1.5);
-        look.copy(c);
-        break;
-      }
-      case 1: {
-        // travelling au ras de l'eau
-        const ang = a0;
-        const dx = Math.cos(ang),
-          dz = Math.sin(ang);
-        const side = (u - 0.5) * R * 1.6;
-        cam.position.set(c.x + dx * R * 0.9 - dz * side, 1.3, c.z + dz * R * 0.9 + dx * side);
-        look.set(c.x - dz * side * 0.4, 1.5, c.z + dx * side * 0.4);
-        break;
-      }
-      case 2: {
-        // on suit un baigneur (de préférence sur un toboggan ou en saut)
-        const pick = this.agents.find((a) => a.state === 'slide' || a.state === 'jump') ?? this.agents[Math.floor(this.shotSeed * this.agents.length)];
-        if (!pick) break;
-        const back = 7;
-        const target = cam.position.clone();
-        target.set(pick.pos.x - Math.sin(pick.yaw) * back, Math.max(pick.pos.y, 0) + 4, pick.pos.z - Math.cos(pick.yaw) * back);
-        cam.position.lerp(target, Math.min(1, dt * 2));
-        look.set(pick.pos.x, Math.max(pick.pos.y, 0) + 1, pick.pos.z);
-        break;
-      }
-      case 3: {
-        // vue zénithale qui descend doucement
-        cam.position.set(c.x + 0.01, R * (2.2 - u * 0.6), c.z + 0.02);
-        look.copy(c);
-        break;
-      }
-      case 4: {
-        // grue : montée depuis l'eau
-        const ang = a0;
-        cam.position.set(c.x + Math.cos(ang) * R * 0.8, 1 + u * R * 0.9, c.z + Math.sin(ang) * R * 0.8);
-        look.set(c.x, 1.5, c.z);
-        break;
-      }
-      case 5: {
-        // arrivée à la plage : depuis l'eau, travelling lent vers le ponton, la caisse et les palmiers
-        const b = this.beach;
-        if (!b) break;
-        const side = { x: -b.land.z, z: b.land.x };
-        const off = 18 - u * 6;
-        cam.position.set(b.shore.x - b.land.x * off + side.x * (6 - u * 10), 3.2, b.shore.z - b.land.z * off + side.z * (6 - u * 10));
-        look.set(b.shore.x + b.land.x * 8, 2, b.shore.z + b.land.z * 8);
-        break;
-      }
+    if (on) this.director?.next();
+    else {
+      cam.fov = 40;
+      cam.updateProjectionMatrix();
+      this.film?.jump();
+      // on reprend la main sur une vue d'ensemble, pas sur un gros plan
+      cam.position.set(this.center.x + this.radius * 0.9, this.radius * 0.6 + 4, this.center.z + this.radius * 1.3);
+      this.viewport.controls.target.copy(this.center);
+      this.viewport.controls.update();
     }
-    // piscine : hors du bassin (plage, gradins, transats), la caméra passe au-dessus des aménagements
-    const site = this.store.project.site;
-    if (site.kind === 'pool' && (Math.abs(cam.position.x) > site.length / 2 - 0.5 || Math.abs(cam.position.z) > site.width / 2 - 0.5)) cam.position.y = Math.max(cam.position.y, 6);
-    cam.lookAt(look);
-    this.viewport.controls.target.copy(look);
+    this.refreshUI();
   }
 
   // ------------------------------------------------------------ interface
 
+  /** La barre s'efface pendant la lecture et revient au premier mouvement de souris. */
+  private wake = () => {
+    this.hideUI = 0;
+    document.body.classList.remove('play-idle');
+  };
+
   private mountUI() {
-    this.fade = document.createElement('div');
-    this.fade.className = 'play-fade';
-    document.body.appendChild(this.fade);
     this.ui = document.createElement('div');
     this.ui.className = 'play-bar glass';
     document.body.appendChild(this.ui);
+    this.hideUI = 0;
+    window.addEventListener('pointermove', this.wake);
     this.refreshUI();
   }
 

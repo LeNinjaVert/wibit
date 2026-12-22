@@ -169,6 +169,97 @@ export class Viewport {
 
   // ------------------------------------------------------------ environnement
 
+  private skyDome!: THREE.Object3D;
+  private hemi = new THREE.HemisphereLight(0xcfe8ff, 0x2a5a78, 0.6);
+  /** Rendu de remplacement (visite) ; absent en conception. */
+  renderWith?: (dt: number) => void;
+  /** Taille du carré d'ombre pendant la visite (m) ; sinon déduite du zoom. */
+  shadowHalf?: number;
+
+  /**
+   * Prépare la scène pour la visite : lumière d'après-midi, ciel et eau confiés au rendu « caméra ».
+   * Renvoie les objets que ce rendu masque et la remise en état exacte de la conception.
+   */
+  enterShow(sunDir: THREE.Vector3, env: THREE.Texture): { hidden: THREE.Object3D[]; plain: () => void; restore: () => void } {
+    const { scene, sun, hemi, camera } = this;
+    const old = {
+      env: scene.environment, envI: scene.environmentIntensity, off: this.sunOffset.clone(), col: sun.color.clone(), int: sun.intensity,
+      hemi: hemi.intensity, near: camera.near, fov: camera.fov, nb: sun.shadow.normalBias, bias: sun.shadow.bias, radius: sun.shadow.radius,
+    };
+    scene.environment = env;
+    scene.environmentIntensity = 0.62;
+    this.sunOffset.copy(sunDir).normalize().multiplyScalar(160);
+    sun.color.setRGB(1, 0.87, 0.68);
+    sun.intensity = 4.1;
+    hemi.intensity = 0.22;
+    sun.shadow.normalBias = 0.022;
+    sun.shadow.bias = -0.00025;
+    camera.near = 0.3;
+    camera.updateProjectionMatrix();
+    const lines: THREE.Object3D[] = [];
+    this.siteGroup.traverse((o) => ((o as THREE.Line).isLine || o.userData.plain || (o as THREE.Mesh).material === this.foam) && lines.push(o));
+    const vis = lines.map((o) => o.visible);
+    return {
+      hidden: [this.water, this.skyDome, ...lines],
+      // machine trop lente pour le rendu « caméra » : éclairage de la conception, sans les repères
+      plain: () => {
+        scene.environment = old.env;
+        scene.environmentIntensity = old.envI;
+        this.sunOffset.copy(old.off);
+        sun.color.copy(old.col);
+        sun.intensity = old.int;
+        hemi.intensity = old.hemi;
+        lines.forEach((o) => (o.visible = false));
+      },
+      restore: () => {
+        scene.environment = old.env;
+        scene.environmentIntensity = old.envI;
+        this.sunOffset.copy(old.off);
+        sun.color.copy(old.col);
+        sun.intensity = old.int;
+        hemi.intensity = old.hemi;
+        sun.shadow.normalBias = old.nb;
+        sun.shadow.bias = old.bias;
+        sun.shadow.radius = old.radius;
+        camera.near = old.near;
+        camera.fov = old.fov;
+        camera.updateProjectionMatrix();
+        lines.forEach((o, i) => (o.visible = vis[i]));
+        this.shadowHalf = undefined;
+        this.renderWith = undefined;
+        this.sway(null);
+      },
+    };
+  }
+
+  private swayBase = new Map<string, { y: number; q: THREE.Quaternion }>();
+  /** Les modules suivent doucement la houle (visite seulement) ; null remet tout à plat. */
+  sway(h: ((x: number, z: number) => number) | null) {
+    if (!h) {
+      for (const [uid, b] of this.swayBase) {
+        const o = this.objs.get(uid);
+        if (!o) continue;
+        o.root.position.y = b.y;
+        o.root.quaternion.copy(b.q);
+      }
+      this.swayBase.clear();
+      return;
+    }
+    const tilt = new THREE.Quaternion(),
+      n = new THREE.Vector3(),
+      up = new THREE.Vector3(0, 1, 0);
+    for (const m of this.store.project.modules) {
+      const o = this.objs.get(m.uid);
+      if (!o) continue;
+      let b = this.swayBase.get(m.uid);
+      if (!b) this.swayBase.set(m.uid, (b = { y: o.root.position.y, q: o.root.quaternion.clone() }));
+      const e = 1.2;
+      o.root.position.y = b.y + h(m.x, m.z);
+      n.set(-(h(m.x + e, m.z) - h(m.x - e, m.z)) / (2 * e), 1, -(h(m.x, m.z + e) - h(m.x, m.z - e)) / (2 * e)).normalize();
+      o.root.quaternion.copy(tilt.setFromUnitVectors(up, n)).multiply(b.q);
+    }
+  }
+
   private setupEnvironment() {
     const sky = new Sky();
     sky.scale.setScalar(4000);
@@ -180,13 +271,14 @@ export class Viewport {
     const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(40), THREE.MathUtils.degToRad(200));
     u.sunPosition.value.copy(sunDir);
     this.scene.add(sky);
+    this.skyDome = sky;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
     envScene.add(sky.clone());
     this.scene.environment = pmrem.fromScene(envScene as any).texture;
 
-    this.scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x2a5a78, 0.6));
+    this.scene.add(this.hemi);
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.sun.position.copy(this.sunOffset);
     this.sun.castShadow = true;
@@ -1008,7 +1100,7 @@ export class Viewport {
     if (this.controls.enabled) this.controls.update();
     // ombres : zone centrée sur le point visé, dimensionnée selon le zoom
     const tgt = this.controls.target;
-    const half = THREE.MathUtils.clamp(this.camera.position.distanceTo(tgt) * 0.75, 30, 160);
+    const half = this.shadowHalf ?? THREE.MathUtils.clamp(this.camera.position.distanceTo(tgt) * 0.75, 30, 160);
     const sc = this.sun.shadow.camera;
     if (sc.right !== half) {
       sc.left = -half;
@@ -1019,6 +1111,7 @@ export class Viewport {
     }
     this.sun.position.copy(tgt).add(this.sunOffset);
     this.sun.target.position.copy(tgt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.renderWith) this.renderWith(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 }

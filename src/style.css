@@ -1381,56 +1381,44 @@ body.playing .hud,
 body.playing .inspector,
 body.playing .tooltip,
 body.playing .menu,
-body.playing .shore-bar {
+body.playing .shore-bar,
+body.playing .assistant-fab {
   display: none !important;
 }
-body.playing::before,
-body.playing::after {
-  content: '';
-  position: fixed;
-  left: 0;
-  right: 0;
-  height: 7vh;
-  background: #000;
-  z-index: 25;
-  pointer-events: none;
-  animation: bars 0.6s ease-out;
-}
-body.playing::before {
-  top: 0;
-}
-body.playing::after {
-  bottom: 0;
-}
-@keyframes bars {
-  from {
-    height: 0;
-  }
-}
-.play-fade {
+.play-wait {
   position: fixed;
   inset: 0;
-  background: #000;
+  z-index: 24;
+  display: grid;
+  place-items: center;
+  background: #0a1218;
+  color: #dfe7ec;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  transition: opacity 0.8s ease;
+}
+.play-wait.out {
   opacity: 0;
   pointer-events: none;
-  z-index: 24;
 }
-.play-fade.cut {
-  animation: cut 0.5s ease-out;
+.play-wait.error {
+  background: rgba(10, 18, 24, 0.72);
 }
-@keyframes cut {
-  0% {
-    opacity: 0.85;
-  }
-  100% {
-    opacity: 0;
-  }
+body.play-idle,
+body.play-idle canvas {
+  cursor: none;
+}
+body.play-idle .play-bar {
+  opacity: 0;
+  transform: translate(-50%, 14px);
+  pointer-events: none;
 }
 .play-bar {
   position: fixed;
   left: 50%;
-  bottom: calc(7vh + 14px);
+  bottom: 22px;
   transform: translateX(-50%);
+  transition: opacity 0.45s ease, transform 0.45s ease;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -1444,6 +1432,9 @@ body.playing::after {
   min-width: 290px;
   font-size: 13px;
   color: var(--slate);
+}
+.play-bar .seg button {
+  white-space: nowrap;
 }
 .play-occ b {
   color: var(--navy);

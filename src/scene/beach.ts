@@ -25,8 +25,7 @@ const M = {
   pink: mat(0xf28ab2, 0.6),
   glass: mat(0x9fd0e6, 0.15, { metalness: 0.2 }),
 };
-const SKIN = [0xf1c7a5, 0xd9a47f, 0xa86f4c, 0x6e4630];
-const SUIT = [0xe63946, 0x1d4ed8, 0x16a34a, 0xf59e0b, 0x9333ea, 0x0ea5e9, 0xec4899, 0x111827];
+const TOWEL = [0xc8432f, 0xe8b23a, 0x2f7f8f, 0xf2efe6, 0x35507a, 0xd98a6a].map((c) => mat(c, 0.95));
 
 function box(g: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) {
   const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -61,22 +60,21 @@ function sign(text: string, bg: string, fg: string, w: number, h: number): THREE
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, side: THREE.DoubleSide }));
 }
 
-/** Personnage immobile (file d'attente, vendeur). */
-function person(rnd: () => number): THREE.Group {
-  const g = new THREE.Group();
-  const skin = mat(SKIN[Math.floor(rnd() * SKIN.length)], 0.8);
-  const suit = mat(SUIT[Math.floor(rnd() * SUIT.length)], 0.6);
-  const h = 0.8 + rnd() * 0.35;
-  const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, h * 0.45, 3, 8), skin);
-  legs.position.y = h * 0.35;
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, h * 0.4, 3, 8), suit);
-  body.position.y = h * 0.85;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skin);
-  head.position.y = h * 1.25;
-  for (const m of [legs, body, head]) m.castShadow = true;
-  g.add(legs, body, head);
-  return g;
+/** Emplacement d'une personne : le moteur de visite y place un vrai figurant. */
+export interface Standee {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  act: 'stand' | 'talk' | 'rest' | 'sit';
 }
+const mark = (act: Standee['act'], x: number, y: number, z: number, yaw = 0) => {
+  const o = new THREE.Object3D();
+  o.position.set(x, y, z);
+  o.rotation.y = yaw;
+  o.userData.act = act;
+  return o;
+};
 
 function palm(rnd: () => number): THREE.Group {
   const g = new THREE.Group();
@@ -144,7 +142,7 @@ function kiosk(): THREE.Group {
   return g;
 }
 
-function iceCream(rnd: () => number): THREE.Group {
+function iceCream(): THREE.Group {
   const g = new THREE.Group();
   box(g, 1.8, 0.9, 0.9, M.white, 0, 0.35, 0);
   box(g, 1.8, 0.12, 0.9, M.pink, 0, 1.25, 0);
@@ -174,9 +172,7 @@ function iceCream(rnd: () => number): THREE.Group {
   s.position.set(0, 0.85, -0.47);
   s.rotation.y = Math.PI;
   g.add(s);
-  const vendor = person(rnd);
-  vendor.position.set(0, 0, 0.8);
-  g.add(vendor);
+  g.add(mark('stand', 0, 0, 0.8, Math.PI));
   return g;
 }
 
@@ -211,16 +207,13 @@ function queue(rnd: () => number, len: number): THREE.Group {
   }
   for (const x of lanes)
     for (let z = 0.6; z < len; z += 0.9 + rnd() * 0.5) {
-      const p = person(rnd);
-      p.position.set(x + (rnd() - 0.5) * 0.2, 0, z);
-      p.rotation.y = Math.PI + (rnd() - 0.5) * 0.6;
-      g.add(p);
+      g.add(mark(rnd() < 0.3 ? 'talk' : 'stand', x + (rnd() - 0.5) * 0.2, 0, z, Math.PI + (rnd() - 0.5) * 0.9));
     }
   return g;
 }
 
 /** Décor de plage + point de vue pour le plan « arrivée à la plage » de la cinématique. */
-export function buildBeach(site: Site, modules: Placed[]): { group: THREE.Group; shore: Vec2; land: Vec2 } | null {
+export function buildBeach(site: Site, modules: Placed[]): { group: THREE.Group; shore: Vec2; land: Vec2; people: Standee[] } | null {
   if (site.kind === 'pool' || !modules.length) return null;
   const entry = mainEntry(site, modules);
   if (!entry) return null;
@@ -249,8 +242,49 @@ export function buildBeach(site: Site, modules: Placed[]): { group: THREE.Group;
   // file d'attente entre la caisse et le ponton
   place(queue(rnd, 6), 6, 0);
   place(kiosk(), 14, 0);
-  place(iceCream(rnd), 11, 9, -0.4);
+  place(iceCream(), 11, 9, -0.4);
   // palmiers le long de la plage, de part et d'autre
   for (const b of [-34, -26, -19, -12, 16, 22, 29, 37]) place(palm(rnd), 7 + rnd() * 7, b + (rnd() - 0.5) * 3, rnd() * 6);
-  return { group: root, shore: { x: shore.x, z: shore.z }, land: u };
+  // serviettes, parasols et familles installées face à l'eau
+  for (const b of [-22, -15.5, -9, 7, 13.5, 20, 26]) {
+    if (rnd() < 0.15) continue;
+    const fam = new THREE.Group();
+    const n = 1 + Math.floor(rnd() * 3);
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * 1.05;
+      const t = box(fam, 0.85, 0.018, 1.8, TOWEL[Math.floor(rnd() * TOWEL.length)], x, 0, 0);
+      t.rotation.y = (rnd() - 0.5) * 0.12;
+      if (rnd() < 0.8) fam.add(mark('rest', x, 0.02, 0.1, Math.PI + (rnd() - 0.5) * 0.5));
+    }
+    if (rnd() < 0.55) {
+      cyl(fam, 0.022, 2.1, M.white, n * 0.55 + 0.3, 0, 0.3, 8);
+      const top = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.42, 16, 1, true), TOWEL[Math.floor(rnd() * TOWEL.length)].clone());
+      (top.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+      top.position.set(n * 0.55 + 0.3, 2.05, 0.3);
+      top.rotation.z = 0.12;
+      top.castShadow = true;
+      fam.add(top);
+    }
+    place(fam, 4.6 + rnd() * 3.4, b + rnd() * 2, (rnd() - 0.5) * 0.3);
+  }
+  root.updateMatrixWorld(true);
+  const people: Standee[] = [];
+  const wp = new THREE.Vector3(),
+    dir = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.userData.act) return;
+    o.getWorldPosition(wp);
+    dir.set(0, 0, 1).transformDirection(o.matrixWorld);
+    people.push({ x: wp.x, y: wp.y, z: wp.z, yaw: Math.atan2(dir.x, dir.z), act: o.userData.act });
+  });
+  // promeneurs et parents au bord de l'eau, qui regardent le parc
+  for (const b of [-6.5, 4.2, 9.5, -12.5]) {
+    const q = at(1.6 + rnd() * 1.6, b);
+    if (pointInPolygon(q, P)) continue;
+    const yw = Math.atan2(-u.x, -u.z);
+    people.push({ x: q.x, y: SAND_Y, z: q.z, yaw: yw + (rnd() - 0.5) * 0.7, act: 'stand' });
+    const w = at(1.7 + rnd() * 1.5, b + 0.85);
+    if (rnd() < 0.7 && !pointInPolygon(w, P)) people.push({ x: w.x, y: SAND_Y, z: w.z, yaw: yw - 0.6, act: 'talk' });
+  }
+  return { group: root, shore: { x: shore.x, z: shore.z }, land: u, people };
 }
