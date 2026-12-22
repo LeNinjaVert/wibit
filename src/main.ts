@@ -224,8 +224,10 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
   track(opts.name ? 'template' : 'generate', { seed: params.seed, capacity: params.capacity, budget: params.budget ?? 0, modules: res.modules.length });
   if (!opts.name) rememberGeneration();
   const st = store.derived.stats;
+  // composition du parc, telle que le générateur l'a pensée (secteurs, ligne de vitesse, repos)
+  const zones = res.log.filter((l) => /^(Secteurs|Ligne de vitesse) :|plateformes de repos/.test(l)).join('\n');
   if (params.shape && res.log[0]?.startsWith('Forme')) toast(res.log[0], 6000);
-  else toast(`${st.modules} modules · ${st.capacity} personnes · ${priceText(st.total)}${st.loops ? ' · boucle' : ''}${params.shape ? ` · forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''} — variante « ${params.seed} »`);
+  else toast(`${st.modules} modules · ${st.capacity} personnes · ${priceText(st.total)}${st.loops ? ' · boucle' : ''}${params.shape ? ` · forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''} — variante « ${params.seed} »${zones ? `\n${zones}` : ''}`, zones ? 9000 : undefined);
 }
 
 /** Parc de la galerie dont le projet affiché est parti (repris à la publication). */

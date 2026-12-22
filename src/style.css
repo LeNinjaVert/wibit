@@ -978,6 +978,7 @@ select {
   border-radius: 4px;
   box-shadow: var(--shadow);
   max-width: min(640px, 80%);
+  white-space: pre-line;
   z-index: 30;
   font-weight: 600;
 }
