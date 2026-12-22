@@ -694,3 +694,58 @@ tfoot th{border-top:2px solid #cbd5e1;background:#f8fafc}
 .model-rot{display:flex;align-items:center;gap:10px}
 .model-rot img{width:110px;height:80px;border-radius:6px;background:#eef4f8;border:1px solid #d8e2ea}
 .model-rot>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+
+/* éditions et galerie */
+.pill.ed {
+  border-color: transparent;
+}
+.pill.ed.little {
+  background: #e7f6ff;
+}
+.pill.ed.max {
+  background: #c8d400;
+  color: #10220a;
+}
+.pill.ed.ask {
+  background: #fde7c8;
+  color: #8a4300;
+}
+.ed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.access p {
+  margin: 0 0 10px;
+}
+.gal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gal-pic {
+  flex: none;
+  width: 104px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #2f7fa8;
+}
+.gal-pic img,
+.gal-pic svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gal-hidden {
+  opacity: 0.55;
+}
+
+/* écran étroit : la date d'inscription se lit dans la fiche */
+@media (max-width: 1400px) {
+  .t-users th:nth-child(7),
+  .t-users td:nth-child(7) {
+    display: none;
+  }
+}

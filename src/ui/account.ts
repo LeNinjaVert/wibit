@@ -1,3 +1,4 @@
+import type { Edition } from '../core/edition';
 import type { Project } from '../core/types';
 import { parseProject } from '../io/export';
 import { esc, h } from './panels';
@@ -18,6 +19,17 @@ export interface User {
   company?: string;
   phone?: string;
   role?: 'user' | 'admin';
+  access?: Access;
+}
+
+/** Édition du compte et avancement des missions (calculés par le serveur). */
+export interface Access {
+  edition: Edition;
+  trialUntil: string | null;
+  trialUsed: boolean;
+  trialDays: number;
+  missions: string[];
+  maxRequested: string | null;
 }
 
 /** Résumé chiffré du projet envoyé avec chaque enregistrement (tableau de bord administrateur). */
@@ -55,7 +67,21 @@ function write(key: string, v: string | null) {
   }
 }
 
+/** Prévenus quand le compte change (connexion, déconnexion, profil, édition). */
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((fn) => fn());
+
 export const account = {
+  onChange(fn: () => void) {
+    listeners.add(fn);
+  },
+  /** Profil renvoyé par le serveur : mémorisé, et l'interface est prévenue. */
+  setUser(u: User) {
+    this.user = u;
+    write(USER_KEY, JSON.stringify(u));
+    changed();
+  },
+
   token: read(TOKEN_KEY),
   user: ((): User | null => {
     try {
@@ -80,8 +106,7 @@ export const account = {
     if (!this.token) return;
     try {
       const r = await this.call<{ user: User }>('GET', '/me');
-      this.user = r.user;
-      write(USER_KEY, JSON.stringify(r.user));
+      this.setUser(r.user);
     } catch {
       /* jeton expiré : déjà déconnecté par call() */
     }
@@ -100,22 +125,20 @@ export const account = {
       throw new Error('Serveur indisponible.');
     }
     if (res.status === 401 && this.token && !path.startsWith('/auth')) this.logout();
-    if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(data.error ?? `Erreur ${res.status}`), { code: data.code as string | undefined });
     return data as T;
   },
 
   async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string } = {}) {
     const r = await this.call<{ token: string; user: User }>('POST', `/auth/${mode}`, { email, password, ...extra });
     this.token = r.token;
-    this.user = r.user;
     write(TOKEN_KEY, r.token);
-    write(USER_KEY, JSON.stringify(r.user));
+    this.setUser(r.user);
   },
 
   async updateProfile(patch: { name?: string; company?: string; phone?: string; password?: string; newPassword?: string }) {
     const r = await this.call<{ user: User }>('PUT', '/me', patch);
-    this.user = r.user;
-    write(USER_KEY, JSON.stringify(r.user));
+    this.setUser(r.user);
   },
 
   logout() {
@@ -124,21 +147,25 @@ export const account = {
     this.currentParkId = null;
     write(TOKEN_KEY, null);
     write(USER_KEY, null);
+    changed();
   },
 
   list: () => account.call<{ parks: ParkSummary[] }>('GET', '/parks').then((r) => r.parks),
   load: (id: number) => account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${id}`).then((r) => r.park),
   remove: (id: number) => account.call('DELETE', `/parks/${id}`),
 
-  async save(project: Project, asNew = false, stats?: ProjectStats): Promise<number> {
+  async save(project: Project, asNew = false, stats?: ProjectStats, forQuote = false): Promise<number> {
     const id = asNew ? null : this.currentParkId;
-    const r = id ? await this.call<{ park: { id: number } }>('PUT', `/parks/${id}`, { project, stats }) : await this.call<{ park: { id: number } }>('POST', '/parks', { project, stats });
+    const r = id ? await this.call<{ park: { id: number } }>('PUT', `/parks/${id}`, { project, stats }) : await this.call<{ park: { id: number } }>('POST', '/parks', { project, stats, for_quote: forQuote });
     this.currentParkId = r.park.id;
     return r.park.id;
   },
 
   quoteRequest: (id: number, message: string) => account.call('POST', `/parks/${id}/quote-request`, { message }),
 };
+
+/** Mention sous les formulaires qui recueillent des coordonnées. */
+export const PRIVACY = 'Vos coordonnées servent à CDLD pour gérer votre compte et vous recontacter au sujet de vos projets. Vous pouvez demander leur suppression à tout moment.';
 
 /**
  * Fenêtre de connexion / création de compte. En mode « accueil » (à l'ouverture de l'outil),
@@ -157,7 +184,7 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
           <ul>
             <li>${icon('check', 16)} Projets enregistrés en ligne</li>
             <li>${icon('check', 16)} Devis personnalisé par nos équipes</li>
-            <li>${icon('check', 16)} Plan d'ancrage GPS, mode Play</li>
+            <li>${icon('check', 16)} Vos parcs dans la galerie</li>
           </ul>
         </aside>
         <form class="auth-form" method="dialog">
@@ -174,8 +201,9 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
                 : ''
             }
             <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
-            <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
+            <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
           </div>
+          ${mode === 'register' ? `<p class="form-privacy">${PRIVACY}</p>` : ''}
           ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
           <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
           ${opts.welcome ? '<button type="button" class="link-btn auth-skip" data-a="skip">Continuer sans compte</button>' : '<button type="button" class="link-btn auth-skip" data-a="cancel">Annuler</button>'}

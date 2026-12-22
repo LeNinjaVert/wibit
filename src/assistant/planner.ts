@@ -47,7 +47,7 @@ function siteFor(brief: Brief, site: Site): { site: Site; resizable: boolean } {
   return { site: L === site.length && W === site.width && depth === site.depth ? site : lakeFor(L, W, depth), resizable: true };
 }
 
-export function planPark(brief: Brief, current: Project, seed: string, currentTotal = 0): PlanResult {
+export function planPark(brief: Brief, current: Project, seed: string, currentTotal = 0, money: (n: number) => string = eurFmt): PlanResult {
   const budget = brief.budget === -1 ? Math.round(currentTotal * 0.8) : brief.budget;
   const params: GenParams = {
     ...DEFAULT_PARAMS,
@@ -88,7 +88,7 @@ export function planPark(brief: Brief, current: Project, seed: string, currentTo
   const out: string[] = [];
   const shapeNote = res.log.find((l) => l.startsWith('Forme '));
   if (shapeNote) out.push(shapeNote);
-  out.push(`Voici votre parc : ${st.modules} modules, ${st.capacity} personnes en même temps, ${eurFmt(st.total)} HT${params.budget ? ` (budget ${eurFmt(params.budget)})` : ''}.`);
+  out.push(`Voici votre parc : ${st.modules} modules, ${st.capacity} personnes en même temps, ${money(st.total)} HT${params.budget ? ` (budget ${eurFmt(params.budget)})` : ''}.`);
   if (params.budget && st.capacity < brief.capacity * 0.92) {
     const perHead = st.total / Math.max(1, st.capacity);
     out.push(`Avec ce budget, le parc accueille ${st.capacity} personnes au lieu de ${brief.capacity} : comptez environ ${eurFmt(Math.ceil((perHead * brief.capacity) / 10000) * 10000)} pour ${brief.capacity} personnes.`);

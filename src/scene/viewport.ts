@@ -485,9 +485,11 @@ export class Viewport {
    * Zones de surveillance : du poste sélectionné, ou de tous les postes si le calque est activé.
    * Calcul différé de 120 ms (pendant un glisser, la carte se met à jour une fois le geste posé).
    */
+  /** Affichage des zones de surveillance permis (My Park Max). */
+  watchZones = true;
   private updateWatch() {
     const { project, selection } = this.store;
-    const watches = project.modules.filter((m) => spec(m.type).role === 'watch' && (this.opts.watch || selection.has(m.uid)));
+    const watches = project.modules.filter((m) => this.watchZones && spec(m.type).role === 'watch' && (this.opts.watch || selection.has(m.uid)));
     const key = watches.length ? JSON.stringify([watches.map((w) => w.uid), project.modules.map((m) => [m.type, m.x, m.z, m.rot])]) : '';
     if (key === this.watchKey) return;
     this.watchKey = key;
@@ -946,7 +948,8 @@ export class Viewport {
       }
       cx = (minX + maxX) / 2;
       cz = (minZ + maxZ) / 2;
-      r = Math.max(maxX - minX, maxZ - minZ) * 0.65 + 8;
+      // marge réduite en largeur d'écran, plus de recul en portrait (téléphone)
+      r = (Math.max(maxX - minX, maxZ - minZ) * 0.5 + 6) * Math.max(1, 1.15 / Math.max(0.4, this.camera.aspect));
     }
     this.controls.target.set(cx, 0, cz);
     if (top) this.camera.position.set(cx, r * 2.3, cz + 0.01);

@@ -8,6 +8,7 @@ import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileStore, pgStore } from './store.js';
 import { overview, userInsights } from './insights.js';
+import { LIMITS, addMissions, editionOf, publicAccess } from './editions.js';
 import { searchPlaces, waterAround } from './geo.js';
 import { askAssistant, assistantEnabled } from './assistant.js';
 
@@ -48,6 +49,14 @@ const EVENT_TYPES = new Set([
   'fleet_update',
   'fleet_propose',
   'account_prompt',
+  'variant_same',
+  'extend_budget',
+  'flag',
+  'simulate',
+  'upgrade_view',
+  'gallery_publish',
+  'gallery_open',
+  'share',
 ]);
 const PARK_STATUSES = new Set(['draft', 'quote_requested', 'quote_sent', 'won', 'lost']);
 
@@ -112,7 +121,7 @@ function readBody(req) {
     });
   });
 }
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', created_at: u.created_at ?? null });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', created_at: u.created_at ?? null, access: publicAccess(u) });
 const validProject = (p) => p && p.version === 1 && Array.isArray(p.modules) && p.site && typeof p.name === 'string';
 const cleanStats = (s) => {
   if (!s || typeof s !== 'object') return {};
@@ -168,6 +177,43 @@ function cleanUsage(x) {
 }
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 
+/**
+ * Projet publié dans la galerie : reconstruit champ par champ (il sera ouvert par d'autres), sans la
+ * position GPS du site ni rien qui identifie le lieu.
+ */
+function cleanShared(p) {
+  const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 1000) / 1000 : d);
+  const pts = (a) => (Array.isArray(a) && a.length > 2 ? a.slice(0, 400).map((q) => ({ x: n(q?.x), z: n(q?.z) })) : undefined);
+  const s = p.site;
+  return {
+    version: 1,
+    name: str(p.name, 80),
+    audience: ['kids', 'family', 'sport', 'mixed'].includes(p.audience) ? p.audience : 'mixed',
+    site: { length: n(s.length, 200), width: n(s.width, 120), depth: n(s.depth, 3), ...(s.kind === 'pool' ? { kind: 'pool' } : {}), ...(pts(s.outline) ? { outline: pts(s.outline) } : {}), ...(pts(s.shore) ? { shore: pts(s.shore) } : {}) },
+    modules: p.modules
+      .slice(0, 300)
+      .filter((m) => /^[a-z0-9-]{1,40}$/.test(String(m?.type)))
+      .map((m, i) => ({ uid: `m${i + 1}`, type: m.type, x: n(m.x), z: n(m.z), rot: n(m.rot) })),
+  };
+}
+const THUMB = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+/** Carte de la galerie : tout sauf le projet complet et l'image (servie à part). */
+const galleryCard = (g, uid) => ({
+  id: g.id,
+  title: g.title,
+  author: g.author,
+  stats: g.stats ?? {},
+  likes: g.likes.length,
+  liked: !!uid && g.likes.includes(uid),
+  mine: !!uid && g.user_id === uid,
+  thumb: !!g.thumb,
+  challenge: g.challenge ?? null,
+  remix_of: g.remix_of ?? null,
+  created_at: g.created_at,
+  // plan vu de dessus, dessiné par la page quand il n'y a pas d'image
+  plan: (g.data?.modules ?? []).map((m) => [m.type, Math.round(m.x * 10) / 10, Math.round(m.z * 10) / 10, Math.round(m.rot * 100) / 100]),
+});
+
 async function api(store, req, res, path) {
   if (path === '/api/health') return send(res, 200, { ok: true, storage: store.kind });
   if (req.method === 'GET' && path === '/api/catalog') return send(res, 200, { overrides: (await store.getSetting('catalog')) ?? {} });
@@ -204,6 +250,25 @@ async function api(store, req, res, path) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return send(res, 400, { error: 'Coordonnées invalides.' });
       return send(res, 200, { water: await waterAround(lat, lon, radius) });
     }
+  }
+
+  // ---------------------------------------------------------- galerie : lecture ouverte à tous
+  if (req.method === 'GET' && path === '/api/gallery') {
+    const viewer = readToken(req);
+    const items = (await store.listGallery()).filter((g) => !g.hidden).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return send(res, 200, { items: items.slice(0, 300).map((g) => galleryCard(g, viewer)) });
+  }
+  const gm = path.match(/^\/api\/gallery\/(\d+)(\/thumb|\/like)?$/);
+  if (gm && req.method === 'GET') {
+    const g = await store.getGallery(Number(gm[1]));
+    if (!g || (g.hidden && g.user_id !== readToken(req))) return send(res, 404, { error: 'Ce parc n’est plus dans la galerie.' });
+    if (gm[2] === '/thumb') {
+      const t = String(g.thumb ?? '').match(THUMB);
+      if (!t) return send(res, 404, { error: 'Pas d’image.' });
+      res.writeHead(200, { 'content-type': `image/${t[1]}`, 'cache-control': 'public, max-age=86400' });
+      return void res.end(Buffer.from(t[2], 'base64'));
+    }
+    return send(res, 200, { item: { ...galleryCard(g, readToken(req)), project: g.data } });
   }
 
   if (req.method === 'POST' && path === '/api/auth/register') {
@@ -271,10 +336,62 @@ async function api(store, req, res, path) {
     return send(res, 200, { ok: true, stored: rows.length });
   }
 
-  // ---------------------------------------------------------- bibliothèque de modules (passeports)
+  // ---------------------------------------------------------- éditions : missions et demande d'accès Max
+  const edition = editionOf(user);
+  if (req.method === 'POST' && path === '/api/missions') {
+    const { done } = await readBody(req);
+    // « Publier » n'est validée que par une vraie publication
+    const { access, trial } = addMissions(user, (Array.isArray(done) ? done : []).filter((id) => id !== 'publish'));
+    return send(res, 200, { user: publicUser({ ...user, ...(await store.updateUser(uid, { access })) }), trial });
+  }
+  if (req.method === 'POST' && path === '/api/max-request') {
+    const { message } = await readBody(req);
+    const access = { ...(user.access ?? {}), requested_at: new Date().toISOString(), request: str(message, 1000) };
+    await store.addEvents([{ user_id: uid, type: 'max_request', data: { message: access.request } }]);
+    return send(res, 200, { user: publicUser({ ...user, ...(await store.updateUser(uid, { access })) }) });
+  }
+
+  // ---------------------------------------------------------- galerie : publier, aimer, retirer
+  if (req.method === 'POST' && path === '/api/gallery') {
+    const { project, stats, thumb, title, author, remix_of, challenge } = await readBody(req);
+    if (!validProject(project) || !project.modules.length) return send(res, 400, { error: 'Il faut un parc avec au moins un module.' });
+    const name = str(title, 80);
+    if (!name) return send(res, 400, { error: 'Donnez un titre à votre parc.' });
+    const mine = (await store.listGallery()).filter((g) => g.user_id === uid).length;
+    if (user.role !== 'admin' && mine >= LIMITS[edition].gallery) return send(res, 403, { error: `Vous avez déjà ${mine} parcs dans la galerie : retirez-en un pour publier celui-ci.` });
+    const img = typeof thumb === 'string' && thumb.length < 220000 && THUMB.test(thumb) ? thumb : '';
+    const s = cleanStats(stats);
+    const score = Math.max(0, Math.min(100, Math.round(Number(stats?.score) || 0)));
+    const loops = Math.max(0, Math.round(Number(stats?.loops) || 0));
+    const g = await store.createGallery(uid, {
+      title: name,
+      author: str(author, 60) || 'Anonyme',
+      data: cleanShared({ ...project, name }),
+      stats: { modules: s.modules, capacity: s.capacity, kind: s.kind, score, loops },
+      thumb: img,
+      challenge: /^\d{4}-\d{2}$/.test(String(challenge ?? '')) ? challenge : null,
+      remix_of: Number.isInteger(remix_of) ? remix_of : null,
+    });
+    await store.addEvents([{ user_id: uid, type: 'gallery_publish', data: { id: g.id, title: name } }]);
+    const { access, trial } = addMissions(user, ['publish']);
+    return send(res, 201, { item: galleryCard(g, uid), user: publicUser({ ...user, ...(await store.updateUser(uid, { access })) }), trial });
+  }
+  if (gm) {
+    const g = await store.getGallery(Number(gm[1]));
+    if (!g) return send(res, 404, { error: 'Ce parc n’est plus dans la galerie.' });
+    if (gm[2] === '/like' && req.method === 'POST') return send(res, 200, { item: galleryCard(await store.toggleLike(g.id, uid), uid) });
+    if (!gm[2] && req.method === 'DELETE') {
+      if (g.user_id !== uid && user.role !== 'admin') return send(res, 403, { error: 'Seul l’auteur peut retirer ce parc.' });
+      await store.deleteGallery(g.id);
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // ---------------------------------------------------------- bibliothèque de modules (passeports) : Max
   if (path === '/api/fleet') {
     if (req.method === 'GET') return send(res, 200, { units: (await store.getSetting(`fleet:${uid}`)) ?? [] });
     if (req.method === 'PUT') {
+      if (edition !== 'max') return send(res, 403, { error: 'Le registre des modules est réservé à My Park Max.' });
       const { units } = await readBody(req);
       if (!Array.isArray(units)) return send(res, 400, { error: 'Liste de modules attendue.' });
       const clean = units.slice(0, 600).map(cleanUnit).filter(Boolean);
@@ -285,9 +402,14 @@ async function api(store, req, res, path) {
 
   // ---------------------------------------------------------- parcs du client
   if (req.method === 'GET' && path === '/api/parks') return send(res, 200, { parks: await store.listParks(uid) });
+  // Little : nombre de parcs enregistrés limité (un parc existant reste toujours modifiable)
+  const parksFull = async () => edition !== 'max' && (await store.listParks(uid)).length >= LIMITS.little.parks;
+  const FULL = { error: `My Park Little garde ${LIMITS.little.parks} parcs : supprimez-en un, ou passez à Max pour en enregistrer sans limite.`, code: 'parks_limit' };
   if (req.method === 'POST' && path === '/api/parks') {
-    const { project, stats } = await readBody(req);
+    const { project, stats, for_quote } = await readBody(req);
     if (!validProject(project)) return send(res, 400, { error: 'Projet invalide.' });
+    // une demande de devis passe toujours, même au-delà de la limite
+    if (!for_quote && (await parksFull())) return send(res, 403, FULL);
     const park = await store.createPark(uid, { name: project.name.slice(0, 120), data: project, stats: cleanStats(stats) });
     await store.addEvents([{ user_id: uid, park_id: park.id, type: 'save' }]);
     return send(res, 201, { park });
@@ -300,6 +422,7 @@ async function api(store, req, res, path) {
     if (!p || (p.user_id !== uid && !isAdmin)) return send(res, 404, { error: 'Parc introuvable.' });
     // copie d'un projet (espace client)
     if (m[2] === '/duplicate' && req.method === 'POST') {
+      if (await parksFull()) return send(res, 403, FULL);
       const name = `${p.name} (copie)`.slice(0, 120);
       const park = await store.createPark(uid, { name, data: { ...p.data, name }, stats: p.stats ?? {} });
       await store.addEvents([{ user_id: uid, park_id: park.id, type: 'save' }]);
@@ -383,6 +506,12 @@ async function api(store, req, res, path) {
       for (const k of ['name', 'company', 'phone', 'notes']) if (k in body) patch[k] = str(body[k], k === 'notes' ? 5000 : 120);
       if ('role' in body) patch.role = body.role === 'admin' ? 'admin' : 'user';
       if ('disabled' in body) patch.disabled = !!body.disabled;
+      // édition : 'max' accorde l'accès complet, 'little' le retire, trialDays ouvre ou prolonge un essai
+      if ('plan' in body) {
+        patch.access = { ...(target.access ?? {}), plan: body.plan === 'max' ? 'max' : 'little', trial_until: null };
+        if (body.plan === 'max') patch.access.requested_at = null;
+      }
+      if (Number(body.trialDays) > 0) patch.access = { ...(patch.access ?? target.access ?? {}), plan: 'little', trial_used: true, requested_at: null, trial_until: new Date(Date.now() + Math.min(365, Number(body.trialDays)) * 864e5).toISOString() };
       if ('followup' in body && body.followup && typeof body.followup === 'object') patch.followup = { ...(target.followup ?? {}), ...body.followup };
       if (tid === uid && (patch.role === 'user' || patch.disabled)) return send(res, 400, { error: 'Vous ne pouvez pas retirer vos propres droits.' });
       return send(res, 200, { user: await store.updateUser(tid, patch) });
@@ -428,6 +557,17 @@ async function api(store, req, res, path) {
       return send(res, 200, { ok: true });
     }
   }
+  if (req.method === 'GET' && path === '/api/admin/gallery') {
+    const users = new Map((await store.listUsers()).map((u) => [u.id, u]));
+    const items = (await store.listGallery()).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return send(res, 200, { items: items.map((g) => ({ ...galleryCard(g, uid), hidden: !!g.hidden, owner: { id: g.user_id, email: users.get(g.user_id)?.email ?? '', name: users.get(g.user_id)?.name ?? '' } })) });
+  }
+  m = path.match(/^\/api\/admin\/gallery\/(\d+)$/);
+  if (m && req.method === 'PATCH') {
+    const { hidden } = await readBody(req);
+    const g = await store.updateGallery(Number(m[1]), { hidden: !!hidden });
+    return g ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Parc introuvable.' });
+  }
   if (path === '/api/admin/catalog') {
     if (req.method === 'GET') return send(res, 200, { overrides: (await store.getSetting('catalog')) ?? {} });
     if (req.method === 'PUT') {
@@ -454,6 +594,8 @@ async function serveStatic(req, res, path) {
   if (path === '/admin' || path === '/admin/') file = join(DIST, 'admin.html');
   if (path === '/catalogue' || path === '/catalogue/') file = join(DIST, 'catalogue.html');
   if (path === '/compte' || path === '/compte/') file = join(DIST, 'compte.html');
+  if (path === '/galerie' || path === '/galerie/') file = join(DIST, 'galerie.html');
+  if (path === '/offres' || path === '/offres/') file = join(DIST, 'offres.html');
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
   } catch {
@@ -479,7 +621,7 @@ if (process.env.SEED_DEMO === '1') {
   }
 }
 
-const store = process.env.DATABASE_URL ? await pgStore(process.env.DATABASE_URL) : fileStore(ROOT);
+const store = process.env.DATABASE_URL ? await pgStore(process.env.DATABASE_URL) : fileStore(process.env.DATA_ROOT || ROOT);
 await store.init();
 
 /**

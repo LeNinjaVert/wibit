@@ -4,6 +4,8 @@ import type { Placed, Project } from '../core/types';
 import { AUDIENCE_LIMITS, computeStats, validate } from '../rules/validate';
 import { NUM, amount, eurFmt, norm } from './intent';
 
+const dec = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+
 /*
  * Demandes directes à l'assistant, hors cahier des charges : modifier le parc affiché (retirer,
  * remplacer, corriger), le montrer (vues, mode Play), l'exporter, l'enregistrer, le renommer, ou
@@ -94,6 +96,10 @@ export function parseCommand(text: string, selected: string | null): Command | n
   const extra = parseExtraBudget(text);
   if (extra) return { kind: 'extend', budget: extra };
   if (/(memes|meme) modules|reagence|rearrange|reorganise|autre disposition|autre agencement|redispose|meme materiel|sans (rien )?acheter/.test(t) && !/devis/.test(t)) return { kind: 'rearrange' };
+  // « les enfants de 6 ans peuvent y aller ? » est une question, pas un changement de public
+  if (/\?/.test(text) && /\b(a partir de quel age|quel age|\d+ ans|enfants?|ados?|debutants?|seniors?)\b/.test(t) && /peuvent|peut[- ]on|accessible|adapte|age|aller|autorise|convient/.test(t)) return { kind: 'question', topic: 'audience' };
+  // livraison, délais : pas d'information dans l'outil
+  if (/(livr|delai|quand (est[- ]ce|sera|pourr)|combien de temps|duree (du |de )?(montage|installation))/.test(t) && !/chrono/.test(t)) return { kind: 'question', topic: 'time' };
   // ---- remplacer « remplace le Dome par un Hop »
   const rep = t.match(/(?:remplace|change|echange|substitue)\s+(.+?)\s+(?:par|avec|contre)\s+(.+)/);
   if (rep) {
@@ -101,6 +107,9 @@ export function parseCommand(text: string, selected: string | null): Command | n
     const to = findTarget(rep[2], selected);
     if (from && to && !['watch', 'slide', 'standalone', 'tower', 'access'].includes(to.what)) return { kind: 'replace', from, to: { ...to, what: to.what.replace(/^=/, '') }, count: countIn(rep[1]) ?? 999 };
   }
+  // « enlève le module le plus cher »
+  const pricey = t.match(/(?:enleve|supprime|retire|vire)\w*\s+(?:le |un )?module (?:le )?(plus|moins) cher/);
+  if (pricey) return { kind: 'remove', target: { what: pricey[1] === 'plus' ? '$max' : '$min', label: `module le ${pricey[1]} cher` }, count: 1 };
   // ---- retirer « enlève les toboggans », « supprime 2 tours de garde », « retire ceci »
   const rem = t.match(/(?:enleve|enlever|supprime|supprimer|retire|retirer|vire|efface|moins de|pas de|sans)\s+(.+)/);
   if (rem && !/\b(budget|cher|chere|grand|petit|difficile|facile|boucle|chrono|course)\b/.test(rem[1])) {
@@ -112,7 +121,7 @@ export function parseCommand(text: string, selected: string | null): Command | n
   // ---- vues
   if (/vue (de )?dessus|vu du ciel|plan (vu )?d'en haut|vue aerienne/.test(t)) return { kind: 'view', view: 'top' };
   if (/vue (3d|en perspective)|en 3d/.test(t) && /montre|passe|affiche|vue/.test(t)) return { kind: 'view', view: '3d' };
-  if (/mode play|lance (la )?(simulation|animation)|fais[- ](les )?(vivre|jouer)|montre[- ]moi (les )?baigneurs|en action|visite/.test(t)) return { kind: 'view', view: 'play' };
+  if (/mode play|(lance|montre|regarde)\w* (la |en )?(simulation|animation|video)|fais[- ](les )?(vivre|jouer)|montre[- ]moi (les )?baigneurs|en action|visite/.test(t)) return { kind: 'view', view: 'play' };
   if (/arrete (le mode play|la simulation|l'animation)|stop/.test(t)) return { kind: 'view', view: 'stop' };
   if (/(centre|cadre|recentre|zoom) (la vue|le parc|sur le parc)|montre[- ]moi (tout )?le parc/.test(t)) return { kind: 'view', view: 'frame' };
   // ---- exports
@@ -159,7 +168,7 @@ export function answer(topic: Topic, project: Project, module?: string): string[
     const n = mods.filter((m) => m.type === module).length;
     return [
       `${s.name} : ${s.desc}`,
-      `${s.L} × ${s.W} m, hauteur ${s.H} m, profondeur minimale ${s.depth} m, ${s.role === 'watch' ? `poste de surveillance (portée ${watchRange(s)} m)` : `${s.cap} personnes`}, difficulté ${s.diff}/5, ${eurFmt(s.price)} HT.`,
+      `${dec(s.L)} × ${dec(s.W)} m, hauteur ${dec(s.H)} m, profondeur minimale ${dec(s.depth)} m, ${s.role === 'watch' ? `poste de surveillance (portée ${watchRange(s)} m)` : `${s.cap} personnes`}, difficulté ${s.diff}/5, ${eurFmt(s.price)} HT.`,
       n ? `Il y en a ${n} dans votre parc.` : 'Il n’y en a pas dans votre parc : « ajoute un ' + s.name + ' » pour l’ajouter.',
     ];
   }
@@ -172,7 +181,7 @@ export function answer(topic: Topic, project: Project, module?: string): string[
   for (const m of mods) counts.set(m.type, (counts.get(m.type) ?? 0) + 1);
   switch (topic) {
     case 'price':
-      return [`Le parc est estimé à ${eurFmt(st.total)} HT : ${eurFmt(st.price)} de modules et ${eurFmt(st.accessoriesPrice)} de produits à prévoir (${st.anchors} ancrages, ${st.buoys} bouées, ${st.lifejackets} gilets).`, 'Le devis de votre distributeur fait foi.'];
+      return [`Le parc est estimé à ${eurFmt(st.total)} HT : ${eurFmt(st.price)} de modules et ${eurFmt(st.accessoriesPrice)} de produits à prévoir (${st.anchors} ancrages, ${st.buoys} bouées, ${st.lifejackets} gilets).`, 'Le devis de CDLD fait foi.'];
     case 'capacity':
       return [`Le parc accueille ${st.capacity} personnes en même temps, sur ${st.modules} modules.`];
     case 'count':
@@ -185,10 +194,10 @@ export function answer(topic: Topic, project: Project, module?: string): string[
         ...(errs.length ? ['Dites « corrige les erreurs » et je m’en occupe.'] : []),
       ];
     case 'size':
-      return [`Le parc occupe ${Math.round(st.footprint.w)} × ${Math.round(st.footprint.d)} m (${Math.round(st.area)} m² de modules), sur un plan d’eau de ${project.site.length} × ${project.site.width} m.`];
+      return [`Le parc occupe ${Math.round(st.footprint.w)} × ${Math.round(st.footprint.d)} m (${Math.round(st.area)} m² de modules), sur un plan d’eau de ${dec(project.site.length)} × ${dec(project.site.width)} m.`];
     case 'depth': {
       const deepest = [...mods].sort((a, b) => spec(b.type).depth - spec(a.type).depth)[0];
-      return [`Le module le plus exigeant demande ${spec(deepest.type).depth} m de profondeur (${spec(deepest.type).name}) ; votre plan d’eau fait ${project.site.depth} m.`];
+      return [`Le module le plus exigeant demande ${dec(spec(deepest.type).depth)} m de profondeur (${spec(deepest.type).name}) ; votre plan d’eau fait ${dec(project.site.depth)} m.`];
     }
     case 'watch': {
       if (project.site.kind === 'pool') return ['En piscine, pas de tour de garde : le sauveteur surveille depuis la plage du bassin.'];
@@ -211,10 +220,10 @@ export function answer(topic: Topic, project: Project, module?: string): string[
     case 'audience': {
       const maxH = Math.max(...mods.map((m) => spec(m.type).H));
       const maxD = Math.max(...mods.map((m) => spec(m.type).diff));
-      return [`Parc réglé pour le public « ${AUDIENCE_LIMITS[project.audience].label} » : module le plus haut ${maxH} m, difficulté maximale ${maxD}/5.`, 'Dites « pour des enfants » ou « pour des familles » pour l’adapter.'];
+      return [`Parc réglé pour le public « ${AUDIENCE_LIMITS[project.audience].label} » : module le plus haut ${dec(maxH)} m, difficulté maximale ${maxD}/5.`, project.audience === 'kids' ? 'Le profil « Enfants » correspond à des 6 à 12 ans : 2 m de haut et difficulté 2/5 au plus.' : 'Pour des enfants de 6 à 12 ans, limitez-vous à 2 m de haut et à la difficulté 2/5 : dites « pour des enfants » et j’adapte le parc.', 'L’âge et la taille minimum sont fixés par l’exploitant, selon la notice du fabricant et la réglementation locale. Dites « pour des enfants » ou « pour des familles » pour l’adapter.'];
     }
     case 'time':
-      return ['Je n’ai pas cette information : le délai d’installation dépend du site, de la saison et de l’équipe. Votre distributeur vous donnera le planning avec le devis (« demande un devis »).'];
+      return ['Je n’ai pas cette information : livraison et montage dépendent du site, de la saison et du stock. CDLD vous donne le planning avec le devis : dites « je veux le devis ».'];
   }
   return [];
 }

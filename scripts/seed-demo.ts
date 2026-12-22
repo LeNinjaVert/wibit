@@ -13,11 +13,15 @@ import { promisify } from 'node:util';
 import { join } from 'node:path';
 // @ts-expect-error module JS du serveur
 import { fileStore, pgStore } from '../server/store.js';
-import { DEFAULT_PARAMS, generatePark } from '../src/generator/generator';
+import { naturalOutline } from '../src/core/region';
+import { DEFAULT_PARAMS, generatePark, type GenParams } from '../src/generator/generator';
 import { computeStats, validate } from '../src/rules/validate';
 import { makeRng } from '../src/generator/rng';
 import type { Project } from '../src/core/types';
 import { newUnit, type Unit } from '../src/core/fleet';
+import { parkScore } from '../src/core/score';
+import { challengeOf, meetsChallenge } from '../src/core/missions';
+import { readFile } from 'node:fs/promises';
 
 const scrypt = promisify(scryptCb);
 const rng = makeRng(2027);
@@ -39,10 +43,11 @@ const PEOPLE: [string, string][] = [
 ];
 
 async function main() {
-  const store = process.env.DATABASE_URL ? await pgStore(process.env.DATABASE_URL) : fileStore(join(import.meta.dirname ?? '.', '..'));
+  const store = process.env.DATABASE_URL ? await pgStore(process.env.DATABASE_URL) : fileStore(process.env.DATA_ROOT || join(import.meta.dirname ?? '.', '..'));
   await store.init();
   if (process.argv.includes('--if-empty') && (await store.listUsers()).some((u: { email: string }) => u.email.endsWith('@demo.parkcraft.fr'))) {
     console.log('Comptes de démonstration déjà présents.');
+    await seedGallery(store);
     await seedFleets(store);
     process.exit(0);
   }
@@ -99,10 +104,17 @@ async function main() {
     }
     if (level === 2) events.push({ user_id: user.id, type: 'season_extend', data: { budget: 50000 }, created_at: at(lastActive + 120e3) });
     await store.addEvents(events);
-    await store.updateUser(user.id, { last_seen: new Date(lastActive).toISOString() });
+    // un compte sur deux en My Park Max ; les autres en Little, à des étapes différentes des missions
+    const max = i % 2 === 1;
+    const done = max ? [] : ['site', 'compose', 'score', 'play', 'business'].slice(0, level);
+    const access = max
+      ? { plan: 'max' }
+      : { plan: 'little', missions: Object.fromEntries(done.map((d) => [d, at(lastActive)])), ...(i === 4 ? { requested_at: at(lastActive), request: 'Hôtel au bord du lac, ouverture souhaitée en juin.' } : {}) };
+    await store.updateUser(user.id, { last_seen: new Date(lastActive).toISOString(), access });
     created++;
     console.log(`${name} (${company}) : ${parkIds.length} projet(s), ${events.length} événements`);
   }
+  await seedGallery(store);
   await seedFleets(store);
   console.log(`\n${created} comptes de démonstration créés (mot de passe : demo-demo-demo).`);
   await new Promise((r) => setTimeout(r, 300));
@@ -114,13 +126,58 @@ async function main() {
  * mis en service entre 2019 et 2026, avec saisons relevées, contrôles et réparations.
  * Ne touche pas aux comptes qui ont déjà une bibliothèque.
  */
+/** Parcs de démonstration de la galerie (titre, société du compte, réglages du générateur). */
+export const GALLERY: { title: string; who: number; params: Partial<GenParams>; pool?: [number, number] }[] = [
+  { title: 'La Grande Traversée', who: 9, params: { capacity: 155, audience: 'mixed', bigSlide: true, seed: 'galerie-1' } },
+  { title: 'Bulles et Bascules', who: 0, params: { capacity: 45, audience: 'kids', bigSlide: false, seed: 'galerie-2' } },
+  { title: 'Le Huit des Étangs', who: 5, params: { capacity: 95, audience: 'family', bigSlide: true, seed: 'galerie-3' } },
+  { title: 'Vingt-cinq mètres de folie', who: 4, params: { capacity: 26, audience: 'family', bigSlide: false, loop: false, seed: 'galerie-4' }, pool: [25, 15] },
+  { title: 'Sensations d’Annecy', who: 7, params: { capacity: 120, audience: 'sport', intensity: 5, bigSlide: true, seed: 'galerie-5' } },
+  { title: 'Le Tour du Lac', who: 2, params: { capacity: 80, audience: 'mixed', bigSlide: true, seed: 'galerie-6' } },
+];
+export const galleryProject = (g: (typeof GALLERY)[number]): Project => {
+  const site: Project['site'] = g.pool ? { length: g.pool[0], width: g.pool[1], depth: 2, kind: 'pool' } : { length: 220, width: 140, depth: 3.5, outline: naturalOutline(220, 140) };
+  const p = { ...DEFAULT_PARAMS, ...g.params } as GenParams;
+  return { version: 1, name: g.title, site, audience: p.audience, modules: generatePark(site, p).modules };
+};
+
+/** Photos prises dans l'outil (scripts/gallery) ; sans photo, la page dessine le plan. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function seedGallery(store: any) {
+  if ((await store.listGallery()).length) return;
+  const users = (await store.listUsers()).filter((u: { email: string }) => u.email.endsWith('@demo.parkcraft.fr')).sort((a: { id: number }, b: { id: number }) => a.id - b.id);
+  const now = Date.now();
+  for (const [k, g] of GALLERY.entries()) {
+    const u = users[g.who];
+    if (!u) continue;
+    const project = galleryProject(g);
+    const st = computeStats(project);
+    const kinds = new Set(project.modules.map((m) => m.type)).size;
+    const kind = g.pool ? 'pool' : 'lake';
+    const ch = challengeOf();
+    const img = await readFile(join(import.meta.dirname ?? '.', 'gallery', `${k + 1}.jpg`)).catch(() => null);
+    const row = await store.createGallery(u.id, {
+      title: g.title,
+      author: u.company,
+      data: project,
+      stats: { modules: st.modules, capacity: st.capacity, loops: st.loops, kind, score: parkScore(project).total },
+      thumb: img ? `data:image/jpeg;base64,${img.toString('base64')}` : '',
+      challenge: meetsChallenge(ch.id, { capacity: st.capacity, total: st.total, modules: st.modules, loops: st.loops, kinds, kind }) ? ch.id : null,
+      created_at: new Date(now - (k * 3 + 1) * DAY).toISOString(),
+    });
+    for (const [n, l] of users.entries()) if (l.id !== u.id && (n * 5 + k * 3) % 12 < 9 - k) await store.toggleLike(row.id, l.id);
+  }
+  console.log(`Galerie de démonstration : ${GALLERY.length} parcs.`);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function seedFleets(store: any) {
   const frng = makeRng(77);
   const users = (await store.listUsers()).filter((u: { email: string }) => u.email.endsWith('@demo.parkcraft.fr'));
   let n = 0;
   for (const [i, u] of users.entries()) {
-    if (i % 3 === 2 || (await store.getSetting(`fleet:${u.id}`))?.length) continue;
+    // le registre des modules est une fonction de Max
+    if (u.access?.plan !== 'max' || (await store.getSetting(`fleet:${u.id}`))?.length) continue;
     const site = { length: 260, width: 160, depth: 3.5 };
     const r = generatePark(site, { ...DEFAULT_PARAMS, audience: frng.pick(['family', 'mixed', 'sport', 'kids'] as const), capacity: frng.int(50, 140), seed: `fleet-${i}` });
     const year = 2020 + frng.int(0, 5);

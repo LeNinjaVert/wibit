@@ -5,6 +5,8 @@ import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
 import { hasRealModel, loadRealModels, realModel } from '../models/glb';
 import { isHandmade } from '../models/handmade';
+import { account } from '../ui/account';
+import { isMax } from '../ui/edition';
 import { openModuleSheet } from '../ui/moduleSheet';
 
 /*
@@ -56,7 +58,7 @@ function card(s: ModuleSpec): string {
   return `<article class="card" data-id="${s.id}">
     <div class="head">
       <div><h2>${esc(s.name)}</h2><span class="sub">${esc(CATEGORY_LABELS[s.category])}${r?.article ? ` · réf. ${esc(r.article)}` : ''}</span></div>
-      <span class="price">${eur(s.price)} HT</span>
+      ${isMax() ? `<span class="price">${eur(s.price)} HT</span>` : ''}
     </div>
     <div class="pair">
       <figure class="side"><figcaption>Officiel (2D)</figcaption>${img}</figure>
@@ -130,6 +132,15 @@ function renderShots(onDone: () => void) {
 
 // ---------------------------------------------------------------- interactions
 
+// prix unitaires réservés à My Park Max
+let priced = isMax();
+account.onChange(() => {
+  if (priced === isMax()) return;
+  priced = isMax();
+  draw();
+});
+if (account.loggedIn) void account.refresh();
+
 app.querySelector<HTMLInputElement>('[data-k=q]')!.oninput = (e) => {
   query = (e.target as HTMLInputElement).value;
   draw();
@@ -148,7 +159,7 @@ list.onclick = (e) => {
   const s = id ? MODULES.find((m) => m.id === id) : null;
   const q = query.trim().toLowerCase();
   const shown = MODULES.filter((m) => (category === 'all' || m.category === category) && (!q || `${m.name} ${refs[m.id]?.article ?? ''}`.toLowerCase().includes(q)));
-  if (s) openModuleSheet(s, { list: shown });
+  if (s) openModuleSheet(s, { list: shown, hidePrice: !isMax() });
 };
 
 // rendu officiel absent au format WebP : image d'origine

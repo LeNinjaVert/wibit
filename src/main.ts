@@ -18,16 +18,23 @@ import { Viewport } from './scene/viewport';
 import { PlayMode } from './scene/play';
 import { LOGO, icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
-import { eur } from './io/export';
+import { eur, num } from './io/export';
 import { fleetFlyout, resetFleet } from './ui/fleet';
-import { account, openAuthDialog, parksFlyout, type ProjectStats } from './ui/account';
+import { PRIVACY, account, openAuthDialog, parksFlyout, type ProjectStats } from './ui/account';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
 import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs } from './ui/panels';
+import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, unfoldHud } from './ui/panels';
+import { type Feature } from './core/edition';
+import { MISSIONS, type MissionId } from './core/missions';
+import { parkScore, type ParkScore } from './core/score';
+import { canUseModule, edition, editionBadge, isMax, openUpgrade, previewing, priceText, realEdition, setPreview, setUpgradeHost, trialDaysLeft } from './ui/edition';
+import { complete, initJourney, journeyActive, missionCount, missionsFlyout, moduleAdded, resetJourney, scoreReached, syncMissions } from './ui/journey';
+import { openBusiness } from './ui/business';
+import { openPublish } from './ui/publish';
 
 const store = new Store();
 const viewport = new Viewport(document.getElementById('viewport')!, store);
@@ -57,7 +64,10 @@ function startPlay() {
   catalog.close();
   closeFlyout();
   if (!play.start()) toast('Construisez ou générez d’abord un parc.');
-  else track('play');
+  else {
+    track('play');
+    complete('play');
+  }
 }
 
 /** Résumé chiffré envoyé avec chaque enregistrement (suivi commercial). */
@@ -78,7 +88,13 @@ function projectStats(): ProjectStats {
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 document.title = APP_NAME;
-$('#brand-name').innerHTML = `${PRODUCT_NAME} <small class="brand-client">${CLIENT_NAME}</small>`;
+/** Marque et édition : « My Park Little » ou « My Park Max ». */
+const refreshBrand = () => {
+  $('#brand-name').innerHTML = `${PRODUCT_NAME} ${editionBadge()}`;
+  $('#brand-name').title = `${APP_NAME}, distribué par ${CLIENT_NAME}`;
+  document.body.classList.toggle('little', !isMax());
+};
+refreshBrand();
 $('.brand-mark').innerHTML = LOGO;
 // le logo ramène au choix du terrain (bac à sable, piscine, vrai terrain) ; le parc affiché reste en place tant qu'on ne choisit rien
 {
@@ -127,6 +143,7 @@ function addModule(type: string, at?: { x: number; z: number }) {
   const s = spec(type);
   let tf: { x: number; z: number; rot: number } | null = null;
   const sel = store.selected();
+  if (!canUseModule(type)) return openUpgrade('catalog');
   if (!at && sel.length === 1 && s.ports.length) tf = attachTo(type, sel[0], project.modules, project.site);
   if (!tf) {
     const c = at ?? viewport.centerOfView();
@@ -140,6 +157,7 @@ function addModule(type: string, at?: { x: number; z: number }) {
   if (catalog.isOpen()) catalog.close();
   store.update((p) => p.modules.push(placed));
   store.select([uid]);
+  moduleAdded();
 }
 
 function rotateSelection(deg: number) {
@@ -164,6 +182,7 @@ function rotateSelection(deg: number) {
 function duplicateSelection() {
   const sel = store.selected();
   if (!sel.length) return;
+  if (sel.some((m) => !canUseModule(m.type))) return openUpgrade('catalog');
   const copies = sel.map((m) => ({ ...m, uid: store.newUid(), x: m.x + 2, z: m.z + 2 }));
   store.update((p) => p.modules.push(...copies));
   store.select(copies.map((c) => c.uid));
@@ -198,6 +217,7 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
     toast(res.log[0] ?? 'Génération impossible sur ce plan d’eau.');
     return;
   }
+  remixOf = null;
   const decor = site.kind === store.project.site.kind && site.length === store.project.site.length && site.width === store.project.site.width ? store.project.decor : undefined;
   store.setProject({ ...store.project, name: opts.name ?? `Parc ${params.seed}`, site, audience: params.audience, modules: res.modules, decor });
   viewport.frameAll();
@@ -205,8 +225,11 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
   if (!opts.name) rememberGeneration();
   const st = store.derived.stats;
   if (params.shape && res.log[0]?.startsWith('Forme')) toast(res.log[0], 6000);
-  else toast(`${st.modules} modules · ${st.capacity} personnes · ${eur(st.total)}${st.loops ? ' · boucle' : ''}${params.shape ? ` · forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''} — variante « ${params.seed} »`);
+  else toast(`${st.modules} modules · ${st.capacity} personnes · ${priceText(st.total)}${st.loops ? ' · boucle' : ''}${params.shape ? ` · forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''} — variante « ${params.seed} »`);
 }
+
+/** Parc de la galerie dont le projet affiché est parti (repris à la publication). */
+let remixOf: number | null = null;
 
 let decorSeq = 0;
 const decorUid = () => `d${Date.now().toString(36)}${++decorSeq}`;
@@ -226,6 +249,7 @@ function rememberGeneration() {
 
 /** Nouvelle disposition avec exactement les modules du parc affiché (aucun achat). Renvoie un compte rendu. */
 function variantSameModules(): string[] {
+  if (!isMax()) return ['Recomposer un parc avec les mêmes modules est une fonction de My Park Max. En attendant, « Générer un parc » vous propose d’autres idées.'];
   const mods = store.project.modules;
   if (!mods.length) return ['Aucun parc affiché : générez ou ouvrez d’abord un parc.'];
   const stock: Record<string, number> = {};
@@ -260,6 +284,15 @@ function extendWithBudget(budget: number): string[] {
   const before = store.derived.stats;
   const r = extendPark(store.project.site, mods, { ...genParams, audience: store.project.audience, budget, seed: randomSeed() }, 8);
   if (!r || !r.modules.length) return [`Avec ${eur(budget)} de plus, je ne trouve pas de module à raccorder sans enfreindre les règles (place, profondeur, public).`];
+  // Little : on montre ce que ce budget permettrait, sans le poser
+  if (!isMax()) {
+    track('extend_budget', { budget, modules: r.modules.length, preview: true });
+    const cap = r.modules.reduce((a, m) => a + (spec(m.type).role === 'watch' ? 0 : spec(m.type).cap), 0);
+    return [
+      `Avec ${eur(budget)} de plus, votre parc gagnerait ${r.modules.length} module${r.modules.length > 1 ? 's' : ''} et ${cap} places : ${[...new Set(r.modules.map((m) => spec(m.type).name))].slice(0, 4).join(', ')}.`,
+      'My Park Max les raccorde à votre parc en un clic. Vous pouvez aussi demander un devis : nos équipes s’en chargent.',
+    ];
+  }
   const added = r.modules.map((m) => ({ ...m, uid: store.newUid() }));
   store.update((p) => (p.modules = [...p.modules, ...added]));
   store.select(added.map((m) => m.uid));
@@ -280,7 +313,8 @@ function randomPark() {
 
 function openGeneratorDialog() {
   const dlg = $<HTMLDialogElement>('#gen-dialog');
-  const p = { ...genParams, audience: store.project.audience };
+  const max = isMax();
+  const p = { ...genParams, audience: store.project.audience, ...(max ? {} : { shape: undefined, budget: 0, course: false }) };
   const seg = (k: string, opts: [string, string][], cur: string) =>
     `<div class="seg" data-seg="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const check = (k: keyof GenParams, label: string) => `<label class="check-pill"><input type="checkbox" data-k="${k}" ${p[k] ? 'checked' : ''}> ${label}</label>`;
@@ -288,15 +322,16 @@ function openGeneratorDialog() {
     <div class="dlg-head"><h2>Générer un parc</h2><p>Un parc complet et cohérent : accès, parcours rythmé, jonctions, boucle, toboggans en fin de parcours, surveillance et balisage.</p></div>
     <div class="dlg-body"><div class="fields">
       <label class="field full">Public${seg('audience', (Object.keys(AUDIENCE_LIMITS) as GenParams['audience'][]).map((a) => [a, AUDIENCE_LIMITS[a].label.split(' (')[0]]), p.audience)}</label>
-      <label class="field full">Forme du parc${seg('shape', [['', 'Libre'], ...(Object.entries(SHAPE_LABELS) as [string, string][])], p.shape ?? '')}</label>
+      ${max ? `<label class="field full">Forme du parc${seg('shape', [['', 'Libre'], ...(Object.entries(SHAPE_LABELS) as [string, string][])], p.shape ?? '')}</label>` : ''}
       <label class="field full">Capacité visée<div class="range-row"><input type="range" min="15" max="250" step="5" data-k="capacity" value="${p.capacity}"><output>${p.capacity}</output></div></label>
-      <label class="field full">Intensité<div class="range-row"><input type="range" min="1" max="5" step="1" data-k="intensity" value="${p.intensity}"><output>${p.intensity}</output></div></label>
+      ${max ? `<label class="field full">Intensité<div class="range-row"><input type="range" min="1" max="5" step="1" data-k="intensity" value="${p.intensity}"><output>${p.intensity}</output></div></label>
       <label class="field full">Budget maximum (HT, produits à prévoir inclus)<div class="range-row"><input type="range" min="0" max="1000000" step="10000" data-k="budget" value="${p.budget ?? 0}"><output>${p.budget ? eur(p.budget) : 'Sans limite'}</output></div></label>
       <div class="field full">Options<div class="checks">${check('loop', 'Boucle InfinityLoop')}${check('bigSlide', 'Grand toboggan')}${check('standalones', 'Modules autonomes')}</div></div>
-      <label class="field full">Variante<input data-k="seed" value="${esc(p.seed)}"></label>
+      <label class="field full">Variante<input data-k="seed" value="${esc(p.seed)}"></label>` : `<div class="field full">Options<div class="checks">${check('bigSlide', 'Grand toboggan')}</div></div>
+      <button type="button" class="gen-locked field full" data-a="unlock">${icon('lock', 18)}<span><b>Budget, forme, intensité, boucle</b>Les réglages fins du générateur s’ouvrent avec Max.</span></button>`}
     </div>
-    <div class="note">Plan d'eau : ${store.project.site.length} × ${store.project.site.width} m, profondeur ${store.project.site.depth} m. Une même variante redonne toujours le même parc.</div></div>
-    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn" data-a="reseed">Autre variante</button><button class="btn primary" data-a="go">Générer</button></div>`;
+    <div class="note">Plan d'eau : ${num(store.project.site.length)} × ${num(store.project.site.width)} m, profondeur ${num(store.project.site.depth)} m.${max ? ' Une même variante redonne toujours le même parc.' : ''}</div></div>
+    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button>${max ? '<button class="btn" data-a="reseed">Autre variante</button>' : ''}<button class="btn primary" data-a="go">Générer</button></div>`;
   dlg.querySelectorAll<HTMLElement>('[data-seg]').forEach((g) =>
     g.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       b.onclick = () => {
@@ -314,12 +349,18 @@ function openGeneratorDialog() {
     };
   });
   dlg.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((c) => (c.onchange = () => ((p as any)[c.dataset.k!] = c.checked)));
-  const seedIn = dlg.querySelector<HTMLInputElement>('[data-k=seed]')!;
-  seedIn.oninput = () => (p.seed = seedIn.value || 'parc');
-  dlg.querySelector<HTMLElement>('[data-a=reseed]')!.onclick = () => {
-    p.seed = randomSeed();
-    seedIn.value = p.seed;
-  };
+  const seedIn = dlg.querySelector<HTMLInputElement>('[data-k=seed]');
+  if (seedIn) {
+    seedIn.oninput = () => (p.seed = seedIn.value || 'parc');
+    dlg.querySelector<HTMLElement>('[data-a=reseed]')!.onclick = () => {
+      p.seed = randomSeed();
+      seedIn.value = p.seed;
+    };
+  } else p.seed = randomSeed();
+  dlg.querySelector<HTMLElement>('[data-a=unlock]')?.addEventListener('click', () => {
+    dlg.close();
+    openUpgrade('generator');
+  });
   dlg.querySelector<HTMLElement>('[data-a=cancel]')!.onclick = () => dlg.close();
   dlg.querySelector<HTMLElement>('[data-a=go]')!.onclick = () => {
     genParams = { ...p };
@@ -346,7 +387,7 @@ function openStartDialog() {
   const dlg = $<HTMLDialogElement>('#start-dialog');
   let pool = 0;
   dlg.innerHTML = `
-    <div class="dlg-head"><h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p></div>
+    <div class="dlg-head">${isMax() ? `<h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p>` : `<h2>Dessinez votre parc aquatique</h2><p>Choisissez un plan d’eau : votre premier parc apparaît tout de suite. À vous de le transformer, de le voir vivre et de le partager.</p>`}</div>
     <div class="dlg-body start">
       <div class="mode-cards">
         <div class="mode-card">
@@ -369,7 +410,8 @@ function openStartDialog() {
             ? `<span>Connecté : ${esc(account.user!.email)}</span><button class="btn" data-a="parks">${icon('cloud', 16)} Ouvrir un de mes parcs</button>`
             : `<span>Déjà un compte ?</span><button class="btn" data-a="login">${icon('user', 16)} Se connecter</button>`
         }
-        <button class="link-btn" data-a="assistant">ou décrire mon projet à l’assistant</button>
+        <button class="link-btn" data-a="assistant">Décrire mon projet à l’assistant</button>
+        <a class="link-btn" href="/galerie">S’inspirer de la galerie</a>
       </div>
     </div>`;
   dlg.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => {
@@ -383,7 +425,7 @@ function openStartDialog() {
     genParams = { ...genParams, audience: store.project.audience, ...params, seed: randomSeed() };
     runGenerator(genParams, { site });
     if (site.kind === 'pool') store.update((p) => (p.decor = defaultPoolDecor(p.site, decorUid)), false);
-    toast('Voici un premier parc : « Générer un parc » en propose un autre, le catalogue et le stylo permettent de l’ajuster.', 6500);
+    toast(`Voici un premier parc : « Générer un parc » en propose un autre, ${isMax() ? 'le catalogue et le stylo permettent' : 'le catalogue permet'} de l’ajuster.`, 6500);
   };
   const go = (mode: string) => {
     track('start_mode', { mode });
@@ -392,6 +434,7 @@ function openStartDialog() {
       start({ length: L, width: W, depth: 3.5, outline: naturalOutline(L, W) }, { capacity: 80 });
     } else if (mode === 'pool') {
       const [L, W] = POOL_SIZES[pool];
+      complete('site');
       start({ length: L, width: W, depth: 2, kind: 'pool' }, { capacity: Math.max(15, Math.min(90, Math.round((L * W) / 14))) });
     } else {
       dlg.close();
@@ -441,6 +484,7 @@ async function openRealSite(then?: () => void) {
       });
       viewport.frameAll(true);
       track('real_site', { label });
+      complete('site');
       if (then) return then();
       const outside = store.derived.issues.filter((i) => i.rule === 'R02').length;
       toast(outside ? `Site réel chargé : ${outside} module(s) hors de l’eau, à déplacer ou régénérer.` : 'Site réel chargé : générez ou dessinez votre parc sur le vrai plan d’eau.');
@@ -455,7 +499,9 @@ const catalog = initCatalog(store, (t) => addModule(t), () => {
   refreshRail();
 });
 function refreshHotbar() {
-  renderHotbar(recent, catalog.isOpen(), (t) => addModule(t), () => {
+  // rien de posé à la main encore : on propose les modules du parc affiché
+  const quick = (recent.length ? recent : [...new Set(store.project.modules.map((m) => m.type))]).filter(canUseModule).slice(0, 9);
+  renderHotbar(quick, catalog.isOpen(), (t) => addModule(t), () => {
     closeFlyout();
     catalog.toggle();
   });
@@ -470,7 +516,10 @@ let flyout: string | null = null;
 let parksTab: 'projects' | 'fleet' = 'projects';
 
 let shoreBar: HTMLElement | null = null;
+/** Fonctions de My Park Max attachées à un outil. */
+const TOOL_FEATURE: Partial<Record<Tool, Feature>> = { pen: 'pen', shore: 'shape', flag: 'shape' };
 function setTool(t: Tool) {
+  if (!isMax() && TOOL_FEATURE[t]) return openUpgrade(TOOL_FEATURE[t]);
   tool = t;
   viewport.setPenMode(t === 'pen');
   viewport.setShoreEdit(t === 'shore');
@@ -542,7 +591,7 @@ function openFlyout(name: string) {
     el.appendChild(real);
   }
   if (name === 'site') {
-    el.appendChild(siteFlyout(store, () => catalog.redraw()));
+    el.appendChild(siteFlyout(store, () => catalog.redraw(), isMax()));
     if (store.project.site.kind === 'pool') {
     viewport.decorEditing = true;
     viewport.refreshOverlays();
@@ -561,15 +610,22 @@ function openFlyout(name: string) {
     el.appendChild(deco);
     }
   }
+  if (name === 'missions') el.appendChild(missionsFlyout(score));
+  if ((name === 'season' || name === 'fleet') && !isMax()) {
+    flyout = null;
+    return openUpgrade('fleet');
+  }
   if (name === 'parks' || name === 'season' || name === 'fleet') {
     // « Mes parcs » : projets enregistrés et bibliothèque des modules possédés (passeports, propositions)
     if (name === 'season' || name === 'fleet') parksTab = 'fleet';
+    if (!isMax()) parksTab = 'projects';
     flyout = 'parks';
     const draw = () => {
       el.innerHTML = '';
-      const tabs = h(`<div class="flyout-tabs"><button data-t="projects" class="${parksTab === 'projects' ? 'on' : ''}">Mes projets</button><button data-t="fleet" class="${parksTab === 'fleet' ? 'on' : ''}">Mes modules</button></div>`);
+      const tabs = h(`<div class="flyout-tabs"><button data-t="projects" class="${parksTab === 'projects' ? 'on' : ''}">Mes projets</button><button data-t="fleet" class="${parksTab === 'fleet' ? 'on' : ''}">${isMax() ? '' : icon('lock', 14)}Mes modules</button></div>`);
       tabs.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
         b.onclick = () => {
+          if (b.dataset.t === 'fleet' && !isMax()) return openUpgrade('fleet');
           parksTab = b.dataset.t as typeof parksTab;
           draw();
         };
@@ -625,16 +681,21 @@ function openFlyout(name: string) {
     // 1. le parc affiché : variante aléatoire avec les mêmes modules, ou agrandissement avec un budget
     if (store.project.modules.length) {
       const cur = h(`<div class="tpl-current"><h3>Le parc affiché</h3>
-        <button class="btn" data-a="same">${icon('shuffle', 15)} Autre disposition, mêmes modules</button>
+        <button class="btn" data-a="same">${icon(isMax() ? 'shuffle' : 'lock', 15)} Autre disposition, mêmes modules</button>
         <div class="budget-row"><label>Budget en plus (€ HT)<input type="number" min="1000" step="1000" value="20000" inputmode="numeric"></label><button class="btn primary" data-a="extend">${icon('plus', 15)} Proposer</button></div>
         <button class="btn" data-a="new">${icon('shuffle', 15)} Nouveau parc aléatoire</button>
         <div class="note" data-a="msg"></div></div>`);
       const msg = cur.querySelector<HTMLElement>('[data-a=msg]')!;
       const say = (lines: string[]) => (msg.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''));
-      cur.querySelector<HTMLElement>('[data-a=same]')!.onclick = () => say(variantSameModules());
+      cur.querySelector<HTMLElement>('[data-a=same]')!.onclick = () => (isMax() ? say(variantSameModules()) : openUpgrade('evolve'));
       cur.querySelector<HTMLElement>('[data-a=extend]')!.onclick = () => {
         const v = Number(cur.querySelector<HTMLInputElement>('input')!.value);
         say(v >= 500 ? extendWithBudget(v) : ['Indiquez un budget supplémentaire (en € HT).']);
+        if (!isMax() && v >= 500) {
+          const b = h(`<button class="btn">${icon('lock', 15)} Les ajouter avec Max</button>`);
+          b.onclick = () => openUpgrade('evolve');
+          msg.appendChild(b);
+        }
       };
       cur.querySelector<HTMLElement>('[data-a=new]')!.onclick = () => randomPark();
       el.appendChild(cur);
@@ -677,7 +738,7 @@ function openFlyout(name: string) {
     if (!recent.length) el.appendChild(h(`<div class="empty">Vos trois dernières générations ${mode === 'pool' ? 'en piscine' : 'aléatoires'} apparaîtront ici.</div>`));
     const rl = h(`<div class="recent-list"></div>`);
     for (const r of recent) {
-      const b = h(`<button class="recent">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<span class="noimg"></span>'}<span><b>${esc(r.name)}</b><small>${r.modules} modules · ${r.capacity} pers. · ${eur(r.total)}</small><small>${new Date(r.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span></button>`);
+      const b = h(`<button class="recent">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<span class="noimg"></span>'}<span><b>${esc(r.name)}</b><small>${r.modules} modules · ${r.capacity} pers. · ${priceText(r.total)}</small><small>${new Date(r.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span></button>`);
       b.onclick = () => {
         store.setProject(structuredClone(r.project));
         account.currentParkId = null;
@@ -718,6 +779,13 @@ function openFlyout(name: string) {
   if (name === 'layers') {
     el.appendChild(h(`<h3>Affichage</h3>`));
     for (const [k, label] of LAYERS) {
+      const need: Feature | null = isMax() ? null : k === 'watch' ? 'surveillance' : k === 'anchors' ? 'anchors' : null;
+      if (need) {
+        const lk = h(`<button class="switch-row"><span>${label}</span><span class="lock-dot">${icon('lock', 16)}</span></button>`);
+        lk.onclick = () => openUpgrade(need);
+        el.appendChild(lk);
+        continue;
+      }
       const row = h(`<button class="switch-row"><span>${label}</span><span class="switch ${viewport.opts[k] ? 'on' : ''}"></span></button>`);
       row.onclick = () => {
         viewport.opts[k] = !viewport.opts[k];
@@ -771,21 +839,28 @@ function closeFlyout() {
 
 function refreshRail() {
   const rail = $('#toolrail');
-  const items: ([string, string, string, () => void, boolean] | null)[] = [
-    ['cursor', 'Sélection : clic sur un module, ou glisser sur l’eau pour sélectionner une zone', 'V', () => setTool('select'), tool === 'select'],
-    ['hand', 'Main : déplacer la vue (glisser pour tourner, clic droit pour décaler)', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
-    ['pen', 'Stylo — tracer un parcours', 'P', () => setTool(tool === 'pen' ? 'select' : 'pen'), tool === 'pen'],
-    ['shore', store.project.site.kind === 'pool' ? 'Remodeler le bassin (forme libre, lagon)' : 'Remodeler le rivage (ou cliquer sur la plage)', 'B', () => setTool(tool === 'shore' ? 'select' : 'shore'), tool === 'shore'],
-    ['flag', 'Drapeau de départ : où commence le parc (berge ou pleine eau)', 'D', () => setTool(tool === 'flag' ? 'select' : 'flag'), tool === 'flag'],
+  const pool = store.project.site.kind === 'pool';
+  // icône, nom court, explication, touche, action, actif, fonction de Max
+  type Item = [string, string, string, string, () => void, boolean, Feature?];
+  const draw: Item[] = [
+    ['pen', 'Stylo', 'Tracer un parcours à main levée', 'P', () => setTool(tool === 'pen' ? 'select' : 'pen'), tool === 'pen', 'pen'],
+    ['shore', pool ? 'Bassin' : 'Berges', pool ? 'Remodeler le bassin (forme libre, lagon)' : 'Remodeler le rivage (ou cliquer sur la plage)', 'B', () => setTool(tool === 'shore' ? 'select' : 'shore'), tool === 'shore', 'shape'],
+    ['flag', 'Départ', 'Choisir où commence le parc (berge ou pleine eau)', 'D', () => setTool(tool === 'flag' ? 'select' : 'flag'), tool === 'flag', 'shape'],
+  ];
+  const items: (Item | null)[] = [
+    ['cursor', 'Sélection', 'Cliquer un module, ou glisser sur l’eau pour sélectionner une zone', 'V', () => setTool('select'), tool === 'select'],
+    ['hand', 'Main', 'Déplacer la vue (glisser pour tourner, clic droit pour décaler)', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
+    ...(isMax() ? draw : []),
     null,
-    ['grid', 'Catalogue', 'C', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
-    ['layout', store.project.site.kind === 'pool' ? 'Modèles de piscine' : 'Modèles de parcs', '', () => openFlyout('templates'), flyout === 'templates'],
-    ['waves', store.project.site.kind === 'pool' ? 'Bassin & public' : "Plan d'eau, public & GPS", '', () => openFlyout('site'), flyout === 'site'],
+    ['grid', 'Catalogue', 'Choisir et poser des modules', 'C', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
+    ['layout', 'Modèles', pool ? 'Modèles de piscine et parcs enregistrés' : 'Modèles de parcs et parcs enregistrés', '', () => openFlyout('templates'), flyout === 'templates'],
+    ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions du bassin et public' : 'Dimensions, public et site réel', '', () => openFlyout('site'), flyout === 'site'],
     null,
-    ['cube', 'Vue 3D', '', () => viewport.frameAll(false), false],
-    ['top', 'Vue de dessus', '', () => viewport.frameAll(true), false],
-    ['layers', 'Affichage', '', () => openFlyout('layers'), flyout === 'layers'],
-    ['help', 'Commandes', '?', () => openFlyout('help'), flyout === 'help'],
+    ['cube', 'Vue 3D', 'Cadrer le parc en perspective', '', () => viewport.frameAll(false), false],
+    ['top', 'Dessus', 'Voir le parc du ciel', '', () => viewport.frameAll(true), false],
+    ['layers', 'Affichage', 'Montrer ou cacher les repères', '', () => openFlyout('layers'), flyout === 'layers'],
+    ['help', 'Aide', 'Gestes et raccourcis clavier', '?', () => openFlyout('help'), flyout === 'help'],
+    ...(isMax() ? [] : [null, ...draw]),
   ];
   rail.innerHTML = '';
   for (const it of items) {
@@ -793,8 +868,9 @@ function refreshRail() {
       rail.appendChild(h(`<span class="tool-sep"></span>`));
       continue;
     }
-    const [ic, tip, key, fn, on] = it;
-    const b = h(`<button class="tool ${on ? 'on' : ''}" data-tip="${esc(tip)}${key ? ` (${key})` : ''}">${icon(ic, 20)}${key ? `<span class="key">${key}</span>` : ''}</button>`);
+    const [ic, name, tip, key, fn, on, need] = it;
+    const locked = !!need && !isMax();
+    const b = h(`<button class="tool ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-tip="${esc(tip)}${key ? ` (${key})` : ''}" title="${esc(tip)}${locked ? ' (My Park Max)' : key ? ` (${key})` : ''}">${icon(ic, 20)}<span class="tool-name">${esc(name)}</span>${locked ? `<span class="tool-lock">${icon('lock', 11)}</span>` : ''}</button>`);
     b.onclick = fn;
     rail.appendChild(b);
   }
@@ -834,14 +910,20 @@ function toggleAccountMenu(btn: HTMLElement) {
   if (!accountMenu.hidden) return void (accountMenu.hidden = true);
   const u = account.user!;
   accountMenu.innerHTML = `
-    <div class="am-head"><span class="avatar">${esc((u.name || u.email).slice(0, 1).toUpperCase())}</span><div><b>${esc(u.name || 'Mon compte')}</b><span>${esc(u.email)}</span></div></div>
+    <div class="am-head"><span class="avatar">${esc((u.name || u.email).slice(0, 1).toUpperCase())}</span><div><b>${esc(u.name || 'Mon compte')} <span class="ed-badge ed-${edition()}">${isMax() ? 'Max' : 'Little'}</span></b><span>${esc(u.email)}</span>${trialDaysLeft() ? `<span>Essai de Max : encore ${trialDaysLeft()} j</span>` : ''}</div></div>
     <a href="/compte#tableau">${icon('home', 17)}Mon espace</a>
     <a href="/compte#parcs">${icon('folder', 17)}Mes parcs</a>
-    <a href="/compte#modules">${icon('package', 17)}Mes modules</a>
-    <a href="/compte#entretien">${icon('wrench', 17)}Entretien</a>
+    <a href="/compte#modules">${icon('package', 17)}Mes modules${isMax() ? '' : icon('lock', 14).replace('class="ico"', 'class="ico lk"')}</a>
+    <a href="/compte#entretien">${icon('wrench', 17)}Entretien${isMax() ? '' : icon('lock', 14).replace('class="ico"', 'class="ico lk"')}</a>
     <a href="/compte#profil">${icon('user', 17)}Mon profil</a>
+    <a href="/galerie">${icon('heart', 17)}Galerie</a>
     ${account.isAdmin ? `<a href="/admin">${icon('chart', 17)}Administration</a>` : ''}
     <div class="menu-sep"></div>
+    ${
+      realEdition() === 'max'
+        ? `<button data-m="preview">${icon('focus', 17)}${previewing() ? 'Revenir à My Park Max' : 'Voir comme un client Little'}</button>`
+        : `<button data-m="upgrade">${icon('lock', 17)}Passer à My Park Max</button>`
+    }
     <button data-m="logout">${icon('logout', 17)}Se déconnecter</button>`;
   accountMenu.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => {
     b.onclick = (e) => {
@@ -850,10 +932,18 @@ function toggleAccountMenu(btn: HTMLElement) {
       const m = b.dataset.m!;
       if (m === 'logout') {
         account.logout();
+        setPreview(false);
+        resetJourney();
         resetFleet();
         refreshUserBtn();
         closeFlyout();
         return toast('Déconnecté');
+      }
+      if (m === 'upgrade') return openUpgrade();
+      if (m === 'preview') {
+        setPreview(!previewing());
+        refreshEdition();
+        return toast(previewing() ? 'Vous voyez l’outil comme un client Little.' : 'My Park Max est de retour.');
       }
       if (m === 'parks') parksTab = 'projects';
       flyout = null;
@@ -920,6 +1010,14 @@ refreshUserBtn();
 $('.btn-generate').innerHTML = `${icon('shuffle', 17)}<span>Générer un parc</span>`;
 const playBtn = h(`<button class="btn-play" data-action="play" title="Mode Play : voir le parc en action (Espace)">${icon('play', 15)}<span>Play</span></button>`);
 $('.gen-group').prepend(playBtn);
+/** Carnet de missions (Little) : avancement dans la barre du haut. */
+const missionBtn = h(`<button class="btn-play btn-missions" title="Mes missions : sept jours de My Park Max à gagner" hidden></button>`);
+missionBtn.onclick = () => openFlyout('missions');
+$('.gen-group').prepend(missionBtn);
+function refreshMissions() {
+  missionBtn.hidden = !journeyActive();
+  missionBtn.innerHTML = `${icon('flag', 16)}<span>Missions</span><b>${missionCount()}/${MISSIONS.length}</b>`;
+}
 $('[data-action=gen-settings]').innerHTML = icon('settings', 18);
 
 // ------------------------------------------------ compte : sauvegarde et exports
@@ -928,12 +1026,12 @@ $('[data-action=gen-settings]').innerHTML = icon('settings', 18);
  * Invite à créer un compte (gratuit) : pour sauvegarder le projet, ou avant un export. Une fois le compte
  * créé ou la connexion faite, le projet affiché est enregistré dans le compte, puis l'action demandée reprend.
  */
-function askAccount(why: 'save' | 'export' | 'nudge', then?: () => void) {
+function askAccount(why: 'save' | 'export' | 'nudge' | 'publish' | 'max', then?: () => void) {
   track('account_prompt', { why });
   openAuthDialog(
     async () => {
       refreshUserBtn();
-      if (store.project.modules.length) {
+      if (store.project.modules.length && why !== 'publish' && why !== 'max') {
         try {
           await account.save(store.project, false, projectStats());
           toast(`Compte prêt : « ${store.project.name} » est sauvegardé`);
@@ -945,11 +1043,15 @@ function askAccount(why: 'save' | 'export' | 'nudge', then?: () => void) {
     },
     {
       mode: 'register',
-      title: why === 'export' ? 'Créez votre compte pour exporter' : 'Sauvegardez votre projet',
+      title: { export: 'Créez votre compte pour partager', publish: 'Signez votre parc', max: 'Demandez l’accès Max', save: 'Sauvegardez votre projet', nudge: 'Sauvegardez votre projet' }[why],
       reason:
         why === 'export'
-          ? 'Créez votre compte gratuit pour exporter votre projet (devis PDF, liste, plan d’ancrage, lien de partage). Votre parc y est sauvegardé au passage.'
-          : 'Créez votre compte gratuit pour sauvegarder ce parc, le retrouver sur tous vos appareils et recevoir votre devis.',
+          ? 'Créez votre compte gratuit pour exporter et partager votre projet. Votre parc y est sauvegardé au passage.'
+          : why === 'publish'
+            ? 'Un compte gratuit suffit pour publier dans la galerie et recevoir des coups de cœur.'
+            : why === 'max'
+              ? 'Un compte gratuit suffit pour envoyer votre demande : l’équipe CDLD vous recontacte.'
+              : 'Créez votre compte gratuit pour sauvegarder ce parc, le retrouver sur tous vos appareils et recevoir votre devis.',
     },
   );
 }
@@ -981,21 +1083,28 @@ function askAccount(why: 'save' | 'export' | 'nudge', then?: () => void) {
   }, 15_000);
 }
 
+/** Actions réservées à My Park Max. */
+const ACTION_FEATURE: Record<string, Feature> = { report: 'pricing', csv: 'pricing', json: 'files', open: 'files', 'anchors-gpx': 'anchors', 'anchors-kml': 'anchors', 'anchors-csv': 'anchors', 'anchors-print': 'anchors' };
+const lockedAction = (a: string): Feature | null => (isMax() ? null : (ACTION_FEATURE[a] ?? null));
 const exportMenu = $('#export-menu');
-exportMenu.innerHTML = [
-  ['report', 'file', 'Devis PDF'],
-  ['csv', 'table', 'Liste Excel (.csv)'],
-  ['png', 'image', "Capture d'écran"],
-  ['json', 'download', 'Fichier projet (.json)'],
-  ['share', 'share', 'Copier le lien de partage'],
-  ['-', '', "Plan d'ancrage"],
-  ['anchors-gpx', 'anchor', 'GPS Garmin / traceur (.gpx)'],
-  ['anchors-kml', 'anchor', 'Téléphone, Google Earth (.kml)'],
-  ['anchors-csv', 'table', 'Coordonnées (.csv)'],
-  ['anchors-print', 'file', 'Plan imprimable'],
-]
-  .map(([a, ic, l]) => (a === '-' ? `<div class="menu-title">${l}</div>` : `<button data-action="${a}">${icon(ic, 17)}${l}</button>`))
-  .join('');
+function refreshExportMenu() {
+  const rows: [string, string, string][] = [
+    ['publish', 'heart', 'Publier dans la galerie'],
+    ['share', 'share', 'Copier le lien de partage'],
+    ['png', 'image', 'Image du parc'],
+    ['report', 'file', 'Devis PDF'],
+    ['csv', 'table', 'Liste Excel (.csv)'],
+    ['json', 'download', 'Fichier projet (.json)'],
+    ['-', '', "Plan d'ancrage"],
+    ['anchors-gpx', 'anchor', 'GPS Garmin / traceur (.gpx)'],
+    ['anchors-kml', 'anchor', 'Téléphone, Google Earth (.kml)'],
+    ['anchors-csv', 'table', 'Coordonnées (.csv)'],
+    ['anchors-print', 'file', 'Plan imprimable'],
+  ];
+  exportMenu.innerHTML = rows
+    .map(([a, ic, l]) => (a === '-' ? `<div class="menu-title">${l}</div>` : `<button data-action="${a}" class="${lockedAction(a) ? 'locked' : ''}">${icon(ic, 17)}<span>${l}</span>${lockedAction(a) ? `<span class="lock-dot">${icon('lock', 14)}</span>` : ''}</button>`))
+    .join('');
+}
 
 /** Le plan d'ancrage exige la position GPS du plan d'eau. */
 function withGeo(fn: (geo: NonNullable<Project['site']['geo']>) => void) {
@@ -1033,7 +1142,7 @@ function requestQuote() {
     <form method="dialog" class="quote-form">
     <div class="dlg-head"><h2>Recevoir mon devis</h2><p>Nos équipes reprennent « ${esc(store.project.name)} », vérifient l'implantation et vous envoient un devis personnalisé.</p></div>
     <div class="dlg-body">
-      <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${eur(st.total)}</b><span>estimation HT</span></div></div>
+      <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${priceText(st.total)}</b><span>${isMax() ? 'estimation' : 'fourchette'} HT</span></div></div>
       ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : nos équipes vous aideront à les résoudre.</div>` : ''}
       ${
         guest
@@ -1044,7 +1153,7 @@ function requestQuote() {
                  <label class="field">Société / site<input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>
                  <label class="field">E-mail<input name="email" type="email" autocomplete="email" required></label>
                  <label class="field">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>
-                 <label class="field full">Mot de passe <small class="muted">(pour retrouver votre projet)</small><input name="password" type="password" minlength="8" autocomplete="new-password" required></label>`
+                 <label class="field full">Mot de passe <small class="muted">(pour retrouver votre projet)</small><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required></label>`
               : `<label class="field">E-mail<input name="email" type="email" autocomplete="email" required></label>
                  <label class="field">Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>`
           }
@@ -1054,6 +1163,7 @@ function requestQuote() {
       }
       <label class="field" style="margin-top:12px">Votre message <small class="muted">(facultatif)</small><textarea rows="3" name="msg" placeholder="Ouverture souhaitée en juin, accès camion par le parking nord…">${esc(msg)}</textarea></label>
       ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
+      ${guest && mode === 'register' ? `<p class="form-privacy">${PRIVACY}</p>` : ''}
     </div>
     <div class="dlg-foot"><button type="button" class="btn" data-a="cancel">Annuler</button><button type="submit" class="btn primary">Envoyer ma demande</button></div>
     </form>`;
@@ -1080,7 +1190,7 @@ function requestQuote() {
           await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), phone: v('phone') });
           refreshUserBtn();
         }
-        const id = await account.save(store.project, false, projectStats());
+        const id = await account.save(store.project, false, projectStats(), true);
         await account.quoteRequest(id, msg);
         dlg.close();
         toast('Demande envoyée : nous revenons vers vous très vite. Votre projet est enregistré dans votre compte.', 6000);
@@ -1106,12 +1216,21 @@ function runCommand(cmd: Command): string[] {
     store.update((p) => (p.modules = r.modules));
     const st = store.derived.stats;
     const errs = store.derived.issues.filter((i) => i.level === 'error').length;
-    return [...r.notes, `Le parc passe à ${st.modules} modules, ${st.capacity} personnes, ${eur(st.total)} HT (${st.total >= before.total ? '+' : '−'}${eur(Math.abs(st.total - before.total))})${errs ? ` · ${errs} erreur${errs > 1 ? 's' : ''} : « corrige les erreurs »` : ''}. Ctrl+Z pour annuler.`];
+    return [...r.notes, `Le parc passe à ${st.modules} modules, ${st.capacity} personnes, ${priceText(st.total)} HT${isMax() ? ` (${st.total >= before.total ? '+' : '−'}${eur(Math.abs(st.total - before.total))})` : ''}${errs ? ` · ${errs} erreur${errs > 1 ? 's' : ''} : « corrige les erreurs »` : ''}. Ctrl+Z pour annuler.`];
   };
   switch (cmd.kind) {
     case 'remove': {
       if (!cmd.target.what) return ['Sélectionnez d’abord le module dans la scène (clic dessus), puis redemandez.'];
-      const r = removeFromPark(store.project.site, store.project.modules, params, matcher(cmd.target, store.selection), cmd.count);
+      let match = matcher(cmd.target, store.selection);
+      if (cmd.target.what === '$max' || cmd.target.what === '$min') {
+        // le plus (ou le moins) cher des modules de jeu : ni jonction, ni accès, ni poste de surveillance
+        const fun = store.project.modules.filter((m) => !['connector', 'entry', 'watch'].includes(spec(m.type).role)).sort((a, b) => spec(b.type).price - spec(a.type).price);
+        const m = cmd.target.what === '$max' ? fun[0] : fun[fun.length - 1];
+        if (!m) return ['Il n’y a pas de module à retirer.'];
+        match = (x) => x.uid === m.uid;
+        cmd.target.label = `module le ${cmd.target.what === '$max' ? 'plus' : 'moins'} cher (${spec(m.type).name})`;
+      }
+      const r = removeFromPark(store.project.site, store.project.modules, params, match, cmd.count);
       return [`J’ai retiré ${r.done} ${cmd.target.label}.`, ...applyEdit(r, 'retirer', cmd.target.label)].slice(r.done ? 0 : 1);
     }
     case 'replace': {
@@ -1132,6 +1251,11 @@ function runCommand(cmd: Command): string[] {
       return [{ top: 'Vue de dessus.', '3d': 'Vue 3D.', play: 'Mode Play lancé : Échap pour revenir.', stop: 'Mode Play arrêté.', frame: 'Vue recentrée sur le parc.' }[cmd.view]];
     case 'export': {
       if (!store.project.modules.length) return ['Il n’y a pas encore de parc à exporter.'];
+      const need = lockedAction(cmd.format);
+      if (need) {
+        openUpgrade(need);
+        return ['Cet export fait partie de My Park Max. En Little, vous pouvez partager le lien du parc, une image, ou demander votre devis : nos équipes vous l’envoient chiffré.'];
+      }
       const go = () => actions[cmd.format](document.body);
       if (!account.loggedIn) {
         askAccount('export', go);
@@ -1148,6 +1272,12 @@ function runCommand(cmd: Command): string[] {
       nameInput.value = store.project.name;
       return [`Le parc s’appelle maintenant « ${store.project.name} ».`];
     case 'question':
+      if (!isMax() && ['price', 'expensive', 'cheap'].includes(cmd.topic)) {
+        if (!before.modules) return answer('price', store.project);
+        const lead = `Votre parc se situe entre ${priceText(before.total).replace(' à ', ' et ')} HT, produits à prévoir inclus (ancrages, bouées, gilets).`;
+        return cmd.topic === 'price' ? [lead, 'C’est une fourchette indicative : pour un prix ferme, dites « je veux le devis ».'] : ['Le prix de chaque module est détaillé dans My Park Max.', lead];
+      }
+      if (!isMax() && cmd.topic === 'module') return answer(cmd.topic, store.project, cmd.module).map((l) => l.replace(/, [\d\s\u202f\u00a0]+€ HT\.$/, '.'));
       return answer(cmd.topic, store.project, cmd.module);
     case 'extend':
       return extendWithBudget(cmd.budget);
@@ -1160,6 +1290,8 @@ const assistant = initAssistant({
   project: () => store.project,
   params: () => ({ ...genParams, audience: store.project.audience }),
   total: () => store.derived.stats.total,
+  money: priceText,
+  isMax,
   apply: (plan) => {
     genParams = { ...plan.params };
     queueMicrotask(rememberGeneration);
@@ -1200,6 +1332,7 @@ const assistant = initAssistant({
     const before = store.derived.stats;
     const r = addToPark(store.project.site, store.project.modules, { ...genParams, audience: store.project.audience }, what, count);
     if (r.modules.length) {
+      for (let k = 0; k < r.added; k++) moduleAdded();
       const fresh = r.modules.map((m) => ({ ...m, uid: store.newUid() }));
       const gone = new Set(r.removed);
       store.update((p) => (p.modules = [...p.modules.filter((m) => !gone.has(m.uid)), ...fresh]));
@@ -1211,7 +1344,7 @@ const assistant = initAssistant({
     return {
       added: r.added,
       note: r.note,
-      summary: `Le parc passe à ${st.modules} modules, ${st.capacity} personnes, ${eur(st.total)} HT (+${eur(st.total - before.total)})${errs ? ` · ${errs} erreur${errs > 1 ? 's' : ''} de règles à vérifier` : ''}. Les nouveaux modules sont sélectionnés : Ctrl+Z pour annuler.`,
+      summary: `Le parc passe à ${st.modules} modules, ${st.capacity} personnes, ${priceText(st.total)} HT${isMax() ? ` (+${eur(st.total - before.total)})` : ''}${errs ? ` · ${errs} erreur${errs > 1 ? 's' : ''} de règles à vérifier` : ''}. Les nouveaux modules sont sélectionnés : Ctrl+Z pour annuler.${genParams.budget && st.total > genParams.budget ? ` Attention, votre budget de ${eur(genParams.budget)} est dépassé.` : ''}`,
     };
   },
 });
@@ -1221,17 +1354,22 @@ const assistant = initAssistant({
 let saveTimer = 0;
 let lastAudience = store.project.audience;
 let lastKind = store.project.site.kind ?? 'lake';
+/** Score du parc affiché, recalculé à chaque modification. */
+let score: ParkScore = parkScore(store.project);
 function refreshUI() {
+  score = parkScore(store.project, store.derived.stats, store.derived.issues);
   if (document.activeElement !== nameInput) nameInput.value = store.project.name;
   renderInspector(store, { rotate: rotateSelection, duplicate: duplicateSelection, remove: deleteSelection, focus: () => viewport.focusSelection() });
-  renderHud(
-    store,
-    (uids) => {
+  renderHud(store, score, {
+    pick: (uids) => {
       store.select(uids);
       viewport.focusSelection();
     },
-    requestQuote,
-  );
+    quote: requestQuote,
+    business: showBusiness,
+    publish: () => void publishPark(),
+  });
+  scoreReached(score, store.derived.issues.filter((i) => i.level === 'error').length);
   $<HTMLButtonElement>('[data-action=undo]').disabled = !store.canUndo();
   $<HTMLButtonElement>('[data-action=redo]').disabled = !store.canRedo();
   if ((store.project.site.kind ?? 'lake') !== lastKind) {
@@ -1250,7 +1388,7 @@ store.on(refreshUI);
 
 viewport.onDropModule = (type, x, z) => addModule(type, { x, z });
 viewport.onLandClick = () => {
-  if (store.project.site.kind !== 'pool') setTool('shore');
+  if (store.project.site.kind !== 'pool' && isMax()) setTool('shore');
 };
 /** Drapeau posé : le départ est enregistré, puis le parc est recalé autour (ou régénéré depuis ce point). */
 viewport.onFlag = (x, z) => {
@@ -1309,7 +1447,7 @@ viewport.onHover = (m, x, y) => {
     return;
   }
   const s = spec(m.type);
-  tip.innerHTML = `<b>${esc(s.name)}</b> <span>${s.displaySize ?? `${s.L} × ${s.W} m`} · ${s.H} m</span>`;
+  tip.innerHTML = `<b>${esc(s.name)}</b> <span>${s.displaySize ?? `${num(s.L)} × ${num(s.W)} m`} · ${num(s.H)} m</span>`;
   tip.style.left = `${x + 14}px`;
   tip.style.top = `${y + 14}px`;
   tip.hidden = false;
@@ -1348,6 +1486,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
         toast('Parc enregistré dans votre compte');
         if (flyout === 'parks') (flyout = null), openFlyout('parks');
       } catch (e) {
+        if ((e as { code?: string }).code === 'parks_limit') return openUpgrade('parks');
         toast(`Enregistrement en ligne impossible : ${(e as Error).message}`);
       }
       return;
@@ -1371,7 +1510,9 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   },
   json: () => downloadJSON(store.project),
   png: () => downloadPNG(viewport.screenshot(), store.project.name),
+  publish: () => void publishPark(),
   share: async () => {
+    track('share');
     const link = shareLink(store.project);
     history.replaceState(null, '', link);
     try {
@@ -1399,7 +1540,10 @@ document.addEventListener('click', (e) => {
     e.stopPropagation();
     const a = btn.dataset.action!;
     if (a !== 'export-menu') exportMenu.hidden = true;
+    const need = lockedAction(a);
+    if (need) return openUpgrade(need);
     if (EXPORT_ACTIONS.has(a) && !account.loggedIn) {
+      // le compte créé peut être en Max : la fonction est revérifiée au retour
       askAccount('export', () => actions[a](btn));
       return;
     }
@@ -1441,7 +1585,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'delete' || k === 'backspace') return e.preventDefault(), deleteSelection();
-  if (/^[1-9]$/.test(k) && recent[Number(k) - 1]) return addModule(recent[Number(k) - 1]);
+  if (/^[1-9]$/.test(k) && recent.filter(canUseModule)[Number(k) - 1]) return addModule(recent.filter(canUseModule)[Number(k) - 1]);
   if (k === 'c') return closeFlyout(), catalog.toggle();
   if (k === 'v') return setTool('select');
   if (k === 'h') return setTool(tool === 'hand' ? 'select' : 'hand');
@@ -1465,8 +1609,127 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') return e.preventDefault(), nudge(0, step);
 });
 
+// ------------------------------------------------ éditions, missions, simulateur, galerie
+
+function showBusiness() {
+  if (!store.project.modules.length) return toast('Construisez d’abord votre parc.');
+  const st = store.derived.stats;
+  track('simulate', { capacity: st.capacity });
+  complete('business');
+  openBusiness({ name: store.project.name, capacity: st.capacity, total: st.total, watchPosts: st.watchPosts });
+}
+
+async function publishPark() {
+  if (!store.project.modules.length) return toast('Construisez d’abord votre parc.');
+  if (store.derived.issues.some((i) => i.level === 'error')) {
+    toast('Corrigez d’abord les erreurs du parc : dites « corrige les erreurs » à l’assistant, ou ouvrez le tableau de bord.', 5000);
+    return;
+  }
+  // photo prise sans sélection ni repères
+  store.select([]);
+  const opts = { ...viewport.opts };
+  Object.assign(viewport.opts, { grid: false, ports: false, zones: false, anchors: false, buoys: false, watch: false });
+  viewport.refreshOverlays();
+  viewport.frameAll();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const thumb = await thumbnail(viewport.screenshot(), 720, 405);
+  Object.assign(viewport.opts, opts);
+  viewport.refreshOverlays();
+  openPublish({ project: store.project, stats: store.derived.stats, summary: projectStats(), score, thumb, remixOf, toast, needAccount: (then) => askAccount('publish', then) });
+}
+
+const MISSION_GO: Record<MissionId, () => void> = {
+  site: () => (closeFlyout(), openStartDialog()),
+  compose: () => (closeFlyout(), catalog.open()),
+  score: () => {
+    closeFlyout();
+    unfoldHud();
+    refreshUI();
+  },
+  play: () => startPlay(),
+  business: () => (closeFlyout(), showBusiness()),
+  publish: () => (closeFlyout(), void publishPark()),
+};
+
+/** L'essai de Max vient de s'ouvrir : on le fête, puis tout se débloque. */
+function trialOpened() {
+  document.querySelectorAll<HTMLDialogElement>('dialog.publish').forEach((d) => d.close());
+  const days = account.user?.access?.trialDays ?? 7;
+  const colors = ['#c8d400', '#005ee9', '#7cc4f0', '#003865'];
+  const dlg = h(`<dialog class="dialog" style="width:min(520px,94vw)"><div class="trial-party">
+    ${Array.from({ length: 22 }, (_, i) => `<i class="drop" style="left:${(i * 37) % 100}%;background:${colors[i % 4]};animation-delay:${((i * 7) % 12) / 14}s"></i>`).join('')}
+    <span class="ed-badge ed-max">Max</span><h2>${days} jours de My Park Max</h2>
+    <p>Toutes vos missions sont faites. Le catalogue complet, le stylo, le chiffrage détaillé et le plan d’ancrage sont ouverts jusqu’au ${new Date(account.user?.access?.trialUntil ?? Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.</p>
+    <button class="btn primary">Explorer</button></div></dialog>`) as HTMLDialogElement;
+  dlg.querySelector('button')!.onclick = () => dlg.close();
+  dlg.onclose = () => dlg.remove();
+  document.body.appendChild(dlg);
+  dlg.showModal();
+}
+
+/** Applique l'édition du compte à toute l'interface. */
+let shownEdition = '';
+function refreshEdition() {
+  refreshBrand();
+  refreshUserBtn();
+  refreshMissions();
+  refreshExportMenu();
+  viewport.watchZones = isMax();
+  const key = `${edition()}${account.loggedIn}`;
+  if (key !== shownEdition) {
+    // le quadrillage sert à implanter : utile en Max, distrayant en Little
+    if (!shownEdition.startsWith(edition())) viewport.opts.grid = isMax();
+    if (!isMax()) Object.assign(viewport.opts, { watch: false, anchors: false });
+    shownEdition = key;
+    if (!isMax() && TOOL_FEATURE[tool]) setTool('select');
+    if (flyout && flyout !== 'parks') closeFlyout();
+    viewport.refreshOverlays();
+    catalog.redraw();
+    refreshRail();
+    refreshUI();
+  } else if (flyout === 'missions') (flyout = null), openFlyout('missions');
+}
+setUpgradeHost({ toast, login: (then) => askAccount('max', then), missions: () => (flyout === 'missions' ? undefined : openFlyout('missions')) });
+initJourney({
+  toast,
+  onTrial: trialOpened,
+  onProgress: () => {
+    refreshMissions();
+    if (flyout === 'missions') (flyout = null), openFlyout('missions');
+  },
+  go: (id) => MISSION_GO[id](),
+});
+let wasLogged = account.loggedIn;
+account.onChange(() => {
+  if (account.loggedIn && !wasLogged) void syncMissions();
+  wasLogged = account.loggedIn;
+  refreshEdition();
+});
+
+/** /?gallery=ID : part d'un parc de la galerie. */
+async function openGalleryFromUrl(): Promise<boolean> {
+  const id = Number(new URLSearchParams(location.search).get('gallery'));
+  if (!id) return false;
+  try {
+    const { item } = await account.call<{ item: { id: number; title: string; author: string; project: Project } }>('GET', `/gallery/${id}`);
+    const known = item.project.modules.filter((m) => MODULES.some((s) => s.id === m.type));
+    account.currentParkId = null;
+    store.setProject({ ...item.project, name: `${item.title} (ma version)`, modules: known }, false);
+    remixOf = item.id;
+    history.replaceState(null, '', '/');
+    viewport.frameAll();
+    track('gallery_open', { id });
+    toast(`Vous partez du parc « ${item.title} », signé ${item.author}. À vous de le transformer.`, 6000);
+    return true;
+  } catch (e) {
+    toast((e as Error).message);
+    return false;
+  }
+}
+
 // ------------------------------------------------ démarrage
 
+refreshEdition();
 refreshRail();
 initTracking();
 
@@ -1518,11 +1781,22 @@ fetch('/api/catalog')
 
 
 refreshUI();
+{
+  const splash = $('#splash');
+  splash.classList.add('out');
+  setTimeout(() => splash.remove(), 400);
+}
 (async () => {
   await account.refresh();
   refreshUserBtn();
+  void syncMissions();
   if (await openParkFromUrl()) return;
+  if (await openGalleryFromUrl()) return;
   openWorkspace();
+  if (new URLSearchParams(location.search).get('panel') === 'missions') {
+    (document.getElementById('start-dialog') as HTMLDialogElement).close();
+    openFlyout('missions');
+  }
   // depuis l'espace client : /?panel=fleet ouvre les propositions d'agencement avec mes modules
   if (new URLSearchParams(location.search).get('panel') === 'fleet' && account.loggedIn) {
     const dlg = document.getElementById('start-dialog') as HTMLDialogElement | null;

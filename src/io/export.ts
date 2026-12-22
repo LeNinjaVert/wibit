@@ -85,6 +85,9 @@ export function shareLink(p: Project): string {
     s: [p.site.length, p.site.width, p.site.depth],
     a: p.audience,
     m: p.modules.map((m) => [m.type, +m.x.toFixed(3), +m.z.toFixed(3), +m.rot.toFixed(4)]),
+    // bassin de piscine et forme du plan d'eau : sans eux, le parc partagé s'ouvrait sur un lac rectangulaire
+    ...(p.site.kind === 'pool' ? { k: 1 } : {}),
+    ...(p.site.outline ? { o: p.site.outline.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]) } : {}),
   };
   const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(compact))))
     .replace(/\+/g, '-')
@@ -102,7 +105,7 @@ export function projectFromHash(hash: string): Project | null {
     return {
       version: 1,
       name: c.n,
-      site: { length: c.s[0], width: c.s[1], depth: c.s[2] },
+      site: { length: c.s[0], width: c.s[1], depth: c.s[2], ...(c.k ? { kind: 'pool' as const } : {}), ...(Array.isArray(c.o) ? { outline: c.o.map((q: [number, number]) => ({ x: q[0], z: q[1] })) } : {}) },
       audience: c.a,
       modules: c.m.map((r: [string, number, number, number], i: number) => ({ uid: `m${i + 1}`, type: r[0], x: r[1], z: r[2], rot: r[3] })),
     };

@@ -35,6 +35,8 @@ const P: Record<string, string> = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   check: '<path d="M4 12.5l5 5L20 6.5"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4.5h12.5l-2.8 4 2.8 4H5"/>',
+  lock: `<rect x="5" y="11" width="14" height="9.5" rx="1.5" ${F}/><rect x="5" y="11" width="14" height="9.5" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>`,
+  heart: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0112 6.8a4.6 4.6 0 018.5 2.5c0 6.200-8.500 11.200-8.500 11.200z"/>',
   chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><circle cx="12" cy="18" r="1" fill="currentColor" stroke="none"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',

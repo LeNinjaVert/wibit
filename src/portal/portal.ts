@@ -24,7 +24,10 @@ import {
 import { eur, num } from '../io/export';
 import { loadRealModels } from '../models/glb';
 import { renderThumbnails } from '../scene/thumbnails';
-import { account } from '../ui/account';
+import { FEATURES, LITTLE_LIMITS } from '../core/edition';
+import { MISSIONS } from '../core/missions';
+import { PRIVACY, account, openAuthDialog } from '../ui/account';
+import { editionBadge, isMax, openUpgrade, priceText, setUpgradeHost, trialDaysLeft } from '../ui/edition';
 import { LOGO, icon } from '../ui/icons';
 import { parseInventory } from '../ui/season';
 
@@ -137,7 +140,7 @@ function shell() {
   const u = account.user!;
   app.innerHTML = `
     <header class="top">
-      <a class="mark" href="/" title="Ouvrir l'outil de conception"><span class="logo">${LOGO}</span><div>${APP_NAME}<br><small>Mon espace</small></div></a>
+      <a class="mark" href="/" title="Ouvrir l'outil de conception"><span class="logo">${LOGO}</span><div>My Park ${editionBadge()}<br><small>Mon espace</small></div></a>
       <div class="spacer"></div>
       <span class="who">${esc(u.name || u.email)}${u.company ? ` · ${esc(u.company)}` : ''}</span>
       ${account.isAdmin ? `<a class="btn" href="/admin">${icon('chart', 16)} Administration</a>` : ''}
@@ -159,8 +162,8 @@ function renderNav() {
   const items: [View, string, string, number?][] = [
     ['tableau', 'home', 'Tableau de bord'],
     ['parcs', 'folder', 'Mes parcs', parks.length],
-    ['modules', 'package', 'Mes modules', units.filter((u) => u.status !== 'retired').length],
-    ['entretien', 'wrench', 'Entretien', alerts],
+    ['modules', isMax() ? 'package' : 'lock', 'Mes modules', units.filter((u) => u.status !== 'retired').length],
+    ['entretien', isMax() ? 'wrench' : 'lock', 'Entretien', alerts],
     ['profil', 'user', 'Mon profil'],
   ];
   nav.innerHTML = '';
@@ -169,7 +172,7 @@ function renderNav() {
     b.onclick = () => (location.hash = id);
     nav.appendChild(b);
   }
-  nav.appendChild(h(`<div class="side-foot"><a href="/">${icon('cube', 16)} Outil de conception</a><a href="/catalogue">${icon('grid', 16)} Catalogue des modules</a></div>`));
+  nav.appendChild(h(`<div class="side-foot"><a href="/">${icon('cube', 16)} Outil de conception</a><a href="/galerie">${icon('heart', 16)} Galerie des parcs</a><a href="/catalogue">${icon('grid', 16)} Catalogue des modules</a></div>`));
 }
 
 function go() {
@@ -181,8 +184,11 @@ function go() {
   window.scrollTo(0, 0);
   if (view === 'tableau') renderDashboard(main);
   if (view === 'parcs') renderParks(main);
-  if (view === 'modules') renderModules(main);
-  if (view === 'entretien') renderMaintenance(main);
+  if (view === 'modules' || view === 'entretien') {
+    if (!isMax()) renderLocked(main);
+    else if (view === 'modules') renderModules(main);
+    else renderMaintenance(main);
+  }
   if (view === 'profil') renderProfile(main);
 }
 
@@ -200,9 +206,57 @@ function drawer(): { el: HTMLElement; close: () => void } {
   return { el, close };
 }
 
+// ------------------------------------------------------------ My Park Little
+
+/** Registre et entretien : présentation de ce que Max apporte. */
+function renderLocked(main: HTMLElement) {
+  const f = FEATURES.fleet;
+  main.innerHTML = `<div class="locked"><span class="ed-badge ed-max">Max</span><h1>${f.title}</h1><p class="sub">${f.text}</p>
+    <ul><li>${icon('package', 20)}<span><b>Un passeport par module</b>Numéro de série, mise en service, emplacement, statut.</span></li>
+    <li>${icon('calendar', 20)}<span><b>Les contrôles au bon moment</b>Ce qu’il faut vérifier dans les 12 prochains mois.</span></li>
+    <li>${icon('rotr', 20)}<span><b>Les renouvellements à budgéter</b>L’usure estimée de chaque module, saison par saison.</span></li>
+    <li>${icon('shuffle', 20)}<span><b>De nouveaux agencements</b>Recomposez un parc avec les modules que vous possédez.</span></li></ul>
+    <button class="btn primary">Découvrir My Park Max</button></div>`;
+  main.querySelector('button')!.onclick = () => openUpgrade('fleet');
+}
+
+function renderLittleDashboard(main: HTMLElement) {
+  const u = account.user!;
+  const a = u.access!;
+  const best = Math.max(0, ...parks.map((p) => p.stats?.capacity ?? 0));
+  main.innerHTML = `
+    <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
+    <p class="sub">Vos parcs, vos missions et la galerie.</p>
+    <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+      <div class="kpi"><span>Parcs enregistrés</span><b class="num">${parks.length} sur ${LITTLE_LIMITS.parks}</b><small>${parks.length >= LITTLE_LIMITS.parks ? 'illimités avec Max' : 'gardés en ligne'}</small></div>
+      <div class="kpi"><span>Votre plus grand parc</span><b class="num">${best || '—'}</b><small>places</small></div>
+      <div class="kpi ${a.trialUsed ? '' : 'accent'}"><span>Missions</span><b class="num">${a.missions.length} sur ${MISSIONS.length}</b><small>${a.trialUsed ? 'essai de Max déjà utilisé' : `${a.trialDays} jours de Max à gagner`}</small></div>
+    </div>
+    <div class="two">
+      <div class="card"><div class="card-head"><h2>Derniers projets</h2><a class="btn sm" href="#parcs">Tous les projets</a></div><div data-recent></div></div>
+      <div class="card"><div class="card-head"><h2>Mes missions</h2><a class="btn sm" href="/?panel=missions">Continuer</a></div>
+        <ul class="todo">${MISSIONS.map((m) => `<li class="${a.missions.includes(m.id) ? 'ok' : ''}">${icon(a.missions.includes(m.id) ? 'check' : m.icon, 16)}<span><b>${esc(m.title)}</b><br><span class="muted">${esc(m.how)}</span></span></li>`).join('')}</ul></div>
+    </div>
+    <div class="card little-max"><div><h2>Votre projet avance ?</h2><p>Max chiffre chaque module, prépare l’ancrage GPS et suit la rentabilité de votre parc.</p></div><button class="btn primary">Découvrir My Park Max</button></div>`;
+  main.querySelector<HTMLElement>('.little-max button')!.onclick = () => openUpgrade();
+  fillRecent(main);
+}
+
 // ------------------------------------------------------------ tableau de bord
 
+/** Cinq derniers projets (tableaux de bord Little et Max). */
+function fillRecent(main: HTMLElement) {
+  const recent = main.querySelector<HTMLElement>('[data-recent]')!;
+  if (!parks.length) recent.innerHTML = `<div class="empty">Aucun projet enregistré. <a href="/">Concevez votre premier parc</a>, puis enregistrez-le (Ctrl+S).</div>`;
+  else
+    recent.innerHTML = `<table class="compact"><tbody>${parks
+      .slice(0, 5)
+      .map((p) => `<tr><td><a class="strong" href="/?park=${p.id}">${esc(p.name)}</a><br><span class="muted">${parkKind(p)} · ${p.modules} modules · modifié le ${date(p.updated_at)}</span></td><td class="r num">${p.stats?.total ? priceText(p.stats.total) : '—'}</td><td>${parkPill(p.status)}</td></tr>`)
+      .join('')}</tbody></table>`;
+}
+
 function renderDashboard(main: HTMLElement) {
+  if (!isMax()) return renderLittleDashboard(main);
   const u = account.user!;
   const active = units.filter((x) => x.status !== 'retired');
   const due = active.filter(checkDue);
@@ -211,7 +265,7 @@ function renderDashboard(main: HTMLElement) {
   const season = nextSeason();
   main.innerHTML = `
     <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
-    <p class="sub">Vos projets de parcs, vos modules et leur entretien, au même endroit.</p>
+    <p class="sub">${trialDaysLeft() ? `Votre essai de My Park Max se termine dans ${trialDaysLeft()} jour${trialDaysLeft()! > 1 ? 's' : ''}.` : 'Vos projets de parcs, vos modules et leur entretien, au même endroit.'}</p>
     <div class="kpis">
       <div class="kpi"><span>Projets</span><b class="num">${parks.length}</b><small>${quotes.length} devis en cours · ${parks.filter((p) => p.status === 'won').length} commandé${parks.filter((p) => p.status === 'won').length > 1 ? 's' : ''}</small></div>
       <div class="kpi"><span>Modules possédés</span><b class="num">${active.length}</b><small>${eur(fleetValue(units))} à neuf</small></div>
@@ -230,13 +284,7 @@ function renderDashboard(main: HTMLElement) {
         <a href="/catalogue" class="q">${icon('grid', 22)}<b>Catalogue</b><span>Les modules en 2D et en 3D</span></a>
       </div>
     </div>`;
-  const recent = main.querySelector<HTMLElement>('[data-recent]')!;
-  if (!parks.length) recent.innerHTML = `<div class="empty">Aucun projet enregistré. <a href="/">Concevez votre premier parc</a>, puis enregistrez-le (Ctrl+S).</div>`;
-  else
-    recent.innerHTML = `<table class="compact"><tbody>${parks
-      .slice(0, 5)
-      .map((p) => `<tr><td><a class="strong" href="/?park=${p.id}">${esc(p.name)}</a><br><span class="muted">${parkKind(p)} · ${p.modules} modules · modifié le ${date(p.updated_at)}</span></td><td class="r num">${p.stats?.total ? eur(p.stats.total) : '—'}</td><td>${parkPill(p.status)}</td></tr>`)
-      .join('')}</tbody></table>`;
+  fillRecent(main);
   const todo = main.querySelector<HTMLElement>('[data-todo]')!;
   const items: string[] = [];
   for (const x of due.sort((a, b) => (a.nextCheck ?? '').localeCompare(b.nextCheck ?? '')).slice(0, 5)) {
@@ -245,7 +293,7 @@ function renderDashboard(main: HTMLElement) {
   }
   if (repl.length) items.push(`<li>${icon('rotr', 16)}<span><b>${repl.length} module${repl.length > 1 ? 's' : ''} à remplacer</b><br><span class="muted">Usure estimée : à prévoir pour ${season} ou ${season + 1} · <a href="#entretien">voir le détail</a></span></span></li>`);
   for (const p of parks.filter((x) => x.status === 'draft' && (x.stats?.total ?? 0) > 0).slice(0, 2))
-    items.push(`<li>${icon('file', 16)}<span><b>« ${esc(p.name)} »</b> sans devis<br><span class="muted">${eur(p.stats?.total ?? 0)} HT estimés · <a href="#parcs" data-quote="${p.id}">demander un devis</a></span></span></li>`);
+    items.push(`<li>${icon('file', 16)}<span><b>« ${esc(p.name)} »</b> sans devis<br><span class="muted">${priceText(p.stats?.total ?? 0)} HT estimés · <a href="#parcs" data-quote="${p.id}">demander un devis</a></span></span></li>`);
   todo.innerHTML = items.length ? `<ul class="todo">${items.join('')}</ul>` : '<div class="empty">Rien à signaler pour le moment.</div>';
   todo.querySelectorAll<HTMLElement>('[data-quote]').forEach((a) => (a.onclick = (e) => (e.preventDefault(), requestQuote(parks.find((p) => p.id === Number(a.dataset.quote))!))));
   main.querySelector<HTMLElement>('[data-a=add]')!.onclick = (e) => {
@@ -290,7 +338,7 @@ function renderParks(main: HTMLElement) {
   main.querySelector<HTMLElement>('[data-a=csv]')!.onclick = () =>
     download(
       'mes-parcs.csv',
-      csv([['Projet', 'Type', 'Modules', 'Capacité', 'Montant HT (€)', 'Statut', 'Créé le', 'Modifié le'], ...parks.map((p) => [p.name, parkKind(p), p.modules, p.stats?.capacity ?? '', p.stats?.total ?? '', PARK_STATUS[p.status], (p.created_at ?? '').slice(0, 10), p.updated_at.slice(0, 10)])]),
+      csv([['Projet', 'Type', 'Modules', 'Capacité', 'Montant HT (€)', 'Statut', 'Créé le', 'Modifié le'], ...parks.map((p) => [p.name, parkKind(p), p.modules, p.stats?.capacity ?? '', p.stats?.total ? (isMax() ? p.stats.total : priceText(p.stats.total)) : '', PARK_STATUS[p.status], (p.created_at ?? '').slice(0, 10), p.updated_at.slice(0, 10)])]),
       'text/csv;charset=utf-8',
     );
   const list = main.querySelector<HTMLElement>('[data-list]')!;
@@ -304,7 +352,7 @@ function renderParks(main: HTMLElement) {
         <td><b>${esc(p.name)}</b><br><span class="muted">${parkKind(p)}${p.stats?.errors ? ` · <span class="warn">${p.stats.errors} point${p.stats.errors > 1 ? 's' : ''} de règles à corriger</span>` : ''}</span></td>
         <td class="r num">${p.modules}</td>
         <td class="r num">${p.stats?.capacity ? `${p.stats.capacity} pers.` : '—'}</td>
-        <td class="r num">${p.stats?.total ? eur(p.stats.total) : '—'}</td>
+        <td class="r num">${p.stats?.total ? priceText(p.stats.total) : '—'}</td>
         <td>${parkPill(p.status)}</td>
         <td>${date(p.updated_at)}</td>
         <td><div class="actions"><a class="btn sm primary" href="/?park=${p.id}">${icon('cube', 14)} Ouvrir</a></div></td>
@@ -328,7 +376,7 @@ function openPark(p: Park) {
     <div class="kpis mini">
       <div class="kpi"><span>Modules</span><b class="num">${p.modules}</b></div>
       <div class="kpi"><span>Capacité</span><b class="num">${p.stats?.capacity ?? '—'}</b><small>personnes</small></div>
-      <div class="kpi"><span>Montant estimé</span><b class="num">${p.stats?.total ? eur(p.stats.total) : '—'}</b><small>HT, produits à prévoir inclus</small></div>
+      <div class="kpi"><span>Montant estimé</span><b class="num">${p.stats?.total ? priceText(p.stats.total) : '—'}</b><small>HT, produits à prévoir inclus</small></div>
       <div class="kpi"><span>Règles</span><b class="num ${p.stats?.errors ? 'warn' : ''}">${p.stats?.errors ? `${p.stats.errors} erreur${p.stats.errors > 1 ? 's' : ''}` : 'Conforme'}</b><small>${p.stats?.warnings ?? 0} alerte${(p.stats?.warnings ?? 0) > 1 ? 's' : ''}</small></div>
     </div>
     <div class="btn-row">
@@ -342,8 +390,8 @@ function openPark(p: Park) {
     ${p.quote?.requested_at ? `<section><h2>Demande de devis</h2><p>Envoyée le ${date(p.quote.requested_at)}${p.quote.total ? ` · montant du devis : <b>${eur(p.quote.total)} HT</b>` : ''}</p>${p.quote.message ? `<blockquote>${esc(p.quote.message)}</blockquote>` : ''}</section>` : ''}
     <section><h2>Composition</h2>${
       types.length
-        ? `<table class="compact"><thead><tr><th>Module</th><th class="r">Quantité</th><th class="r">Prix unitaire</th><th class="r">Total</th></tr></thead><tbody>${types
-            .map(([id, n]) => `<tr><td><div class="mod">${thumb(id, 40)}<b>${esc(modName(id))}</b></div></td><td class="r num">${n}</td><td class="r num">${eur(safeSpec(id)?.price ?? 0)}</td><td class="r num">${eur((safeSpec(id)?.price ?? 0) * n)}</td></tr>`)
+        ? `<table class="compact"><thead><tr><th>Module</th><th class="r">Quantité</th>${isMax() ? '<th class="r">Prix unitaire</th><th class="r">Total</th>' : ''}</tr></thead><tbody>${types
+            .map(([id, n]) => `<tr><td><div class="mod">${thumb(id, 40)}<b>${esc(modName(id))}</b></div></td><td class="r num">${n}</td>${isMax() ? `<td class="r num">${eur(safeSpec(id)?.price ?? 0)}</td><td class="r num">${eur((safeSpec(id)?.price ?? 0) * n)}</td>` : ''}</tr>`)
             .join('')}</tbody></table>`
         : '<div class="empty">Composition disponible après le prochain enregistrement du projet.</div>'
     }</section>`;
@@ -369,6 +417,7 @@ function openPark(p: Park) {
       close();
       go();
     } catch (e) {
+      if ((e as { code?: string }).code === 'parks_limit') return openUpgrade('parks');
       toast((e as Error).message);
     }
   };
@@ -388,7 +437,7 @@ function openPark(p: Park) {
 
 function requestQuote(p: Park, after?: () => void) {
   const dlg = document.getElementById('dlg') as HTMLDialogElement;
-  dlg.innerHTML = `<div class="dlg-head"><h2>Demander un devis</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${eur(p.stats.total)} HT estimés` : ''}</p></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>Demander un devis</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${priceText(p.stats.total)} HT estimés` : ''}</p></div>
     <div class="dlg-body"><label class="field">Votre message (facultatif)<textarea rows="4" placeholder="Date d'ouverture souhaitée, accès au site, contraintes…"></textarea></label>
     <p class="muted" style="margin:10px 0 0">Nos équipes vérifient l'implantation et vous envoient un devis personnalisé.</p></div>
     <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="send">Envoyer la demande</button></div>`;
@@ -928,6 +977,7 @@ function loginScreen(err = '') {
       ${mode === 'register' ? '<label class="field">Nom<input name="name" required autocomplete="name"></label><label class="field">Société / site<input name="company" autocomplete="organization"></label><label class="field">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>' : ''}
       <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>
       <label class="field">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
+      ${mode === 'register' ? `<p class="muted small">${PRIVACY}</p>` : ''}
       ${e ? `<div class="err">${esc(e)}</div>` : ''}
       <button class="btn primary" type="submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
       <button class="link" type="button" data-a="switch">${mode === 'login' ? 'Pas encore de compte ? Créer un compte' : "J'ai déjà un compte"}</button>
@@ -980,5 +1030,7 @@ async function start() {
     go();
   });
 }
+setUpgradeHost({ toast, login: (then) => openAuthDialog(then) });
+account.onChange(() => document.querySelector('.side') && (shell(), go()));
 window.addEventListener('hashchange', () => account.loggedIn && go());
 void start();

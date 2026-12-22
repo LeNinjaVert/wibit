@@ -2500,3 +2500,444 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   background: var(--sky, #e8f3fb);
   color: var(--navy, #003462);
 }
+
+/* ------------------------------------------------ éditions Little et Max */
+:root {
+  --rail: 78px;
+}
+.brand-mark {
+  width: var(--rail);
+}
+.tool {
+  width: 66px;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 2px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.tool-name {
+  font-size: 11.5px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.tool.on::before {
+  left: -6px;
+}
+.tool[data-tip]:hover::after {
+  display: none;
+}
+.tool-sep {
+  flex: none;
+  margin: 5px 0;
+}
+.toolrail {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.toolrail::-webkit-scrollbar {
+  display: none;
+}
+.tool.locked {
+  color: var(--muted);
+}
+.tool-lock {
+  position: absolute;
+  top: 4px;
+  right: 13px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--navy);
+}
+@media (max-height: 790px) {
+  .tool-name {
+    display: none;
+  }
+  .tool {
+    min-height: 40px;
+  }
+  :root {
+    --rail: 60px;
+  }
+  .tool {
+    width: 46px;
+  }
+  .tool-lock {
+    right: 4px;
+  }
+}
+.btn-missions b {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--lime-ink);
+  font-size: 12.5px;
+}
+.menu button.locked > span:first-of-type {
+  color: var(--muted);
+}
+.menu button > span:first-of-type {
+  flex: 1;
+}
+.account-menu .ed-badge {
+  margin-left: 4px;
+}
+.menu a .ico.lk {
+  margin-left: auto;
+}
+.flyout-tabs button .ico {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+/* catalogue : modules de Max visibles, verrouillés */
+.cat-edition {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--sky);
+  color: var(--slate);
+}
+.cat-edition .link-btn {
+  flex: none;
+  font-weight: 700;
+}
+.card {
+  position: relative;
+}
+.card.locked .thumb img {
+  filter: grayscale(0.55) opacity(0.75);
+}
+.card-lock {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--lime-ink);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.gen-locked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--navy);
+  text-align: left;
+  flex-direction: row;
+}
+.gen-locked span {
+  display: flex;
+  flex-direction: column;
+  font-weight: 500;
+  color: var(--slate);
+}
+.gen-locked b {
+  color: var(--navy);
+}
+.gen-locked:hover {
+  background: var(--sky);
+}
+.hud-total.range {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  position: relative;
+  padding-right: 44px;
+}
+.hud-total.range b {
+  flex: 1 0 100%;
+  font-size: 21px;
+  white-space: nowrap;
+}
+.hud-total.range .hud-fold {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.hud-total span {
+  flex: 1;
+}
+.hud-pill .score-ring {
+  margin: -4px 0 -4px -6px;
+}
+
+/* le bouton Assistant ne recouvre plus la fiche du module ni le tableau de bord */
+.inspector {
+  bottom: 74px;
+}
+.fields > .field {
+  min-width: 0;
+}
+.fields > .field input:not([type='checkbox'], [type='range']),
+.fields > .field select {
+  width: 100%;
+  min-width: 0;
+}
+.assistant-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-top: 8px;
+}
+.assistant-chips button {
+  flex: none;
+}
+.assistant-panel .msg.from-bot {
+  align-self: flex-start;
+  background: var(--soft);
+  border-bottom-left-radius: 3px;
+}
+.start-foot a.link-btn {
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.check-pill,
+.btn-play,
+.btn-generate,
+.brand-name {
+  white-space: nowrap;
+}
+.gen-group {
+  flex: none;
+}
+@media (max-width: 1320px) {
+  .user-btn > span:not(.avatar) {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1360px) {
+  .inspector {
+    bottom: 104px;
+  }
+  .project-name {
+    flex: 0 1 170px;
+    width: 170px;
+    min-width: 60px;
+  }
+}
+@media (max-width: 760px) {
+  .flyout {
+    z-index: 18;
+  }
+}
+@media (max-width: 1100px) {
+  .btn-play > span {
+    display: none;
+  }
+}
+
+/* écran d'attente, retiré dès que l'outil est prêt */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: var(--navy);
+  color: #fff;
+  transition: opacity 0.35s ease-out;
+}
+.splash svg {
+  width: 74px;
+  height: 74px;
+  color: var(--lime);
+  animation: bob 1.8s ease-in-out infinite;
+}
+.splash b {
+  font-size: 22px;
+}
+.splash.out {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-9px) rotate(5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash svg {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------ téléphone : barre d'outils en bas */
+@media (max-width: 760px) {
+  :root {
+    --rail: 0px;
+    --dock: calc(62px + env(safe-area-inset-bottom));
+  }
+  .brand-mark {
+    width: 50px;
+  }
+  .topbar {
+    gap: 6px;
+    padding-right: 6px;
+  }
+  .topbar .divider,
+  .project-name,
+  .brand-name,
+  #top-actions [data-action='undo'],
+  #top-actions [data-action='redo'],
+  #top-actions [data-action='new'],
+  #top-actions [data-action='open'],
+  .btn-play > span,
+  .user-btn > span:not(.avatar),
+  [data-action='gen-settings'] {
+    display: none;
+  }
+  .brand {
+    padding: 0;
+  }
+  .btn-play {
+    padding: 0 11px;
+  }
+  .btn-generate {
+    padding: 0 12px;
+  }
+  .gen-group {
+    gap: 6px;
+  }
+  .toolrail {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: var(--dock);
+    padding: 4px 8px env(safe-area-inset-bottom);
+    flex-direction: row;
+    overflow: auto hidden;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+  }
+  .tool {
+    flex: none;
+    width: 68px;
+    height: 54px;
+  }
+  .tool-name {
+    display: block;
+  }
+  .tool-sep {
+    width: 1px;
+    height: 28px;
+    margin: 0 4px;
+  }
+  .tool.on::before,
+  .hotbar {
+    display: none;
+  }
+  .hud {
+    display: block;
+    top: calc(var(--top) + 8px);
+    right: 8px;
+    max-height: calc(100% - var(--top) - var(--dock) - 24px);
+  }
+  .flyout,
+  .catalog {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    top: calc(var(--top) + 8px);
+    bottom: auto;
+    max-height: calc(100% - var(--top) - var(--dock) - 20px);
+  }
+  .catalog {
+    bottom: calc(var(--dock) + 8px);
+    max-height: none;
+  }
+  .catalog-head .cat-sheet,
+  .catalog-head .toggle-fit {
+    display: none;
+  }
+  .cat-tabs {
+    overflow-x: auto;
+  }
+  .cat-tab {
+    flex: none;
+  }
+  .catalog-grid {
+    grid-template-columns: 1fr 1fr;
+    padding: 10px;
+    gap: 10px;
+  }
+  .assistant-fab {
+    right: 10px;
+    bottom: calc(var(--dock) + 10px);
+    padding: 12px;
+  }
+  .assistant-fab span {
+    display: none;
+  }
+  .inspector {
+    left: 8px;
+    right: 66px;
+    width: auto;
+    bottom: calc(var(--dock) + 10px);
+  }
+  .inspector .insp-head img,
+  .inspector .desc,
+  .inspector .official {
+    display: none;
+  }
+  .toast {
+    top: auto;
+    bottom: calc(var(--dock) + 74px);
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
+  .save-nudge {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--dock) + 10px);
+    flex-wrap: wrap;
+  }
+  .mode-card {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    align-items: center;
+    padding: 12px;
+  }
+  .mode-card > b {
+    grid-column: 2;
+  }
+  .mode-card .mode-img {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    height: 82px;
+    object-fit: cover;
+  }
+  .mode-card > span {
+    grid-column: 2;
+  }
+  .mode-card .btn,
+  .mode-card .seg {
+    grid-column: 1 / -1;
+  }
+  .dialog {
+    max-width: 96vw;
+  }
+}

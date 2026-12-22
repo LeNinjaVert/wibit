@@ -2,6 +2,9 @@ import { APP_NAME } from '../brand';
 import { CATEGORY_LABELS, DEFAULTS, MODULES, applyOverrides, spec, type CatalogOverride } from '../catalog/modules';
 import type { Project } from '../core/types';
 import { billOfMaterials, eur, num } from '../io/export';
+import { MISSIONS } from '../core/missions';
+import { levelOf } from '../core/score';
+import { planSvg } from '../gallery/plan';
 import { account } from '../ui/account';
 import { LOGO, icon } from '../ui/icons';
 import * as THREE from 'three';
@@ -50,6 +53,11 @@ interface UserRow {
   blockers: string[];
   toFollowUp: boolean;
   score: number;
+  edition: 'little' | 'max';
+  trialUntil: string | null;
+  wantsMax: boolean;
+  missionsDone: number;
+  access?: { plan?: string; requested_at?: string | null; request?: string };
 }
 interface ParkRow {
   id: number;
@@ -108,6 +116,15 @@ const STATUS_LABELS: Record<ParkStatus, string> = {
   lost: 'Perdu',
 };
 const EVENT_LABELS: Record<string, string> = {
+  max_request: 'Demande d’accès Max',
+  gallery_publish: 'Parc publié dans la galerie',
+  gallery_open: 'Galerie consultée',
+  simulate: 'Simulateur de rentabilité',
+  upgrade_view: 'Présentation de Max consultée',
+  share: 'Lien partagé',
+  variant_same: 'Nouvelle disposition',
+  extend_budget: 'Budget supplémentaire',
+  flag: 'Point de départ choisi',
   session: 'Connexion',
   account_prompt: 'Invitation à créer un compte',
   generate: 'Parc généré',
@@ -267,10 +284,15 @@ function openFollowup(u: UserRow, onDone: () => void) {
 }
 
 const stageText = (u: UserRow) => STAGE_LABELS[u.stage];
+/** Édition du compte : Little, Max, essai en cours ou accès demandé. */
+const editionPill = (u: UserRow) =>
+  u.role === 'admin'
+    ? ''
+    : `<span class="pill ed ${u.edition}">${u.trialUntil ? `Essai Max jusqu’au ${new Date(u.trialUntil).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` : u.edition === 'max' ? 'Max' : 'Little'}</span>${u.wantsMax ? ' <span class="pill ed ask">Demande Max</span>' : ''}`;
 
 // ------------------------------------------------------------ vues
 
-type View = 'dashboard' | 'followup' | 'users' | 'parks' | 'installed' | 'catalog';
+type View = 'dashboard' | 'followup' | 'users' | 'parks' | 'gallery' | 'installed' | 'catalog';
 let view: View = 'dashboard';
 let usersCache: UserRow[] = [];
 
@@ -305,6 +327,7 @@ function renderNav() {
     ['followup', 'bell', 'À relancer', due],
     ['users', 'users', 'Comptes'],
     ['parks', 'file', 'Projets & devis'],
+    ['gallery', 'heart', 'Galerie'],
     ['installed', 'package', 'Parc installé'],
     ['catalog', 'grid', 'Catalogue'],
   ];
@@ -326,6 +349,7 @@ async function go(v: View) {
     if (v === 'followup') await renderFollowup(main);
     if (v === 'users') await renderUsers(main);
     if (v === 'parks') await renderParks(main);
+    if (v === 'gallery') await renderGallery(main);
     if (v === 'installed') await renderInstalled(main);
     if (v === 'catalog') await renderCatalog(main);
   } catch (e) {
@@ -342,10 +366,10 @@ async function renderDashboard(main: HTMLElement) {
   main.innerHTML = `
     <h1>Tableau de bord</h1><p class="sub">Activité des 30 derniers jours et état du portefeuille de projets.</p>
     <div class="kpis">
-      <div class="kpi"><span>Comptes clients</span><b class="num">${t.users}</b><small>${t.active7} actifs cette semaine</small></div>
+      <div class="kpi"><span>Comptes clients</span><b class="num">${t.users}</b><small>${t.little} Little · ${t.max} Max${t.trials ? ` · ${t.trials} en essai` : ''}</small></div>
       <div class="kpi"><span>Projets enregistrés</span><b class="num">${t.parks}</b><small>${duration(t.minutes)} de conception au total</small></div>
       <div class="kpi accent"><span>Devis en cours</span><b class="num">${eur(t.pipeline)}</b><small>${t.quotesRequested} demandé${t.quotesRequested > 1 ? 's' : ''} · ${t.quotesSent} envoyé${t.quotesSent > 1 ? 's' : ''}</small></div>
-      <div class="kpi"><span>À relancer</span><b class="num">${t.toFollowUp}</b><small>${t.won} gagné${t.won > 1 ? 's' : ''} · ${eur(t.wonValue)}</small></div>
+      <div class="kpi"><span>À relancer</span><b class="num">${t.toFollowUp}</b><small>${t.wantsMax ? `dont ${t.wantsMax} demande${t.wantsMax > 1 ? 's' : ''} d’accès Max` : `${t.won} gagné${t.won > 1 ? 's' : ''} · ${eur(t.wonValue)}`}</small></div>
     </div>
     <div class="two">
       <div class="card"><h2>Clients actifs par jour</h2><div data-chart="active"></div></div>
@@ -377,7 +401,7 @@ function followupTable(rows: UserRow[], refresh: () => void): HTMLElement {
   for (const u of rows) {
     const tr = h(`<tr>
       <td class="who"><b>${esc(u.name)}</b><span>${esc(u.company || '—')}</span><br><span>${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</span></td>
-      <td>${stagePill(u.stage)}${u.followup?.last_contact ? `<br><span class="muted" style="font-size:12px">relancé ${date(u.followup.last_contact)}</span>` : ''}</td>
+      <td>${stagePill(u.stage)} ${editionPill(u)}${u.followup?.last_contact ? `<br><span class="muted" style="font-size:12px">relancé ${date(u.followup.last_contact)}</span>` : ''}</td>
       <td class="r num">${duration(u.minutes)}</td>
       <td class="r num">${u.value ? eur(u.value) : '—'}</td>
       <td>${ago(u.inactiveDays)}</td>
@@ -391,11 +415,12 @@ function followupTable(rows: UserRow[], refresh: () => void): HTMLElement {
   return table;
 }
 
-let fuFilter: 'all' | 'quote' | 'errors' | 'cold' = 'all';
+let fuFilter: 'all' | 'max' | 'quote' | 'errors' | 'cold' = 'all';
 async function renderFollowup(main: HTMLElement) {
   await loadUsers();
   const draw = () => {
     let rows = usersCache.filter((u) => u.toFollowUp);
+    if (fuFilter === 'max') rows = rows.filter((u) => u.wantsMax);
     if (fuFilter === 'quote') rows = rows.filter((u) => u.stage === 'devis_demande' || u.stage === 'devis_envoye');
     if (fuFilter === 'errors') rows = rows.filter((u) => (u.latestPark?.stats?.errors ?? 0) > 0);
     if (fuFilter === 'cold') rows = rows.filter((u) => (u.inactiveDays ?? 0) >= 14);
@@ -404,6 +429,7 @@ async function renderFollowup(main: HTMLElement) {
     const bar = h(`<div class="toolbar"></div>`);
     for (const [k, l] of [
       ['all', 'Tous'],
+      ['max', 'Demandent Max'],
       ['quote', 'Devis en attente'],
       ['errors', 'Bloqués par les règles'],
       ['cold', 'Inactifs depuis 14 j et plus'],
@@ -573,14 +599,17 @@ async function renderInstalled(main: HTMLElement) {
 async function renderUsers(main: HTMLElement) {
   await loadUsers();
   let q = '';
+  let ed: 'all' | 'little' | 'max' | 'trial' | 'ask' = 'all';
+  const inEd = (u: UserRow) => ed === 'all' || (u.role !== 'admin' && (ed === 'ask' ? u.wantsMax : ed === 'trial' ? !!u.trialUntil : u.edition === ed && !u.trialUntil));
   const draw = () => {
-    const rows = usersCache.filter((u) => !q || `${u.name} ${u.email} ${u.company}`.toLowerCase().includes(q));
+    const rows = usersCache.filter((u) => inEd(u)).filter((u) => !q || `${u.name} ${u.email} ${u.company}`.toLowerCase().includes(q));
     const tb = main.querySelector('tbody')!;
     tb.innerHTML = '';
     for (const u of rows) {
       const tr = h(`<tr style="cursor:pointer">
         <td class="who"><b>${esc(u.name)}${u.role === 'admin' ? ' <span class="pill">Admin</span>' : ''}${u.disabled ? ' <span class="pill s-perdu"><i></i>Désactivé</span>' : ''}</b><span>${esc(u.company || '—')}</span></td>
         <td>${esc(u.email)}<br><span class="muted">${esc(u.phone || '')}</span></td>
+        <td>${editionPill(u)}</td>
         <td>${stagePill(u.stage)}</td>
         <td class="r num">${u.parks}</td>
         <td class="r num">${duration(u.minutes)}</td>
@@ -592,14 +621,65 @@ async function renderUsers(main: HTMLElement) {
     }
   };
   main.innerHTML = `<h1>Comptes</h1><p class="sub">${usersCache.length} compte${usersCache.length > 1 ? 's' : ''}. Cliquez sur un compte pour voir son activité, ses projets et le modifier.</p>
-    <div class="toolbar"><input type="search" placeholder="Nom, e-mail, société…"></div>
-    <table><thead><tr><th>Client</th><th>Contact</th><th>Étape</th><th class="r">Projets</th><th class="r">Temps passé</th><th>Inscrit le</th><th>Dernière activité</th></tr></thead><tbody></tbody></table>`;
+    <div class="toolbar"><input type="search" placeholder="Nom, e-mail, société…"><span class="ed-chips"></span></div>
+    <table class="t-users"><thead><tr><th>Client</th><th>Contact</th><th>Accès</th><th>Étape</th><th class="r">Projets</th><th class="r">Temps passé</th><th>Inscrit le</th><th>Dernière activité</th></tr></thead><tbody></tbody></table>`;
   const search = main.querySelector<HTMLInputElement>('input[type=search]')!;
   search.oninput = () => {
     q = search.value.trim().toLowerCase();
     draw();
   };
+  const chips = main.querySelector<HTMLElement>('.ed-chips')!;
+  for (const [k, l] of [['all', 'Tous'], ['little', 'Little'], ['max', 'Max'], ['trial', 'En essai'], ['ask', 'Demandent Max']] as const) {
+    const c = h(`<button class="chip ${k === ed ? 'on' : ''}">${l}</button>`);
+    c.onclick = () => {
+      ed = k;
+      chips.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c));
+      draw();
+    };
+    chips.appendChild(c);
+  }
   draw();
+}
+
+// ---------------------------------------------------------------- galerie
+
+interface GalleryRow {
+  id: number;
+  title: string;
+  author: string;
+  stats: { capacity?: number; modules?: number; score?: number };
+  likes: number;
+  thumb: boolean;
+  hidden: boolean;
+  created_at: string;
+  plan: [string, number, number, number][];
+  owner: { id: number; email: string; name: string };
+}
+
+async function renderGallery(main: HTMLElement) {
+  const { items } = await api<{ items: GalleryRow[] }>('GET', '/admin/gallery');
+  const shown = items.filter((i) => !i.hidden).length;
+  main.innerHTML = `<h1>Galerie</h1><p class="sub">${shown} parc${shown > 1 ? 's' : ''} en vitrine. Un parc masqué disparaît de la galerie sans être supprimé ; son auteur le voit toujours par son lien.</p>
+    <div class="toolbar"><a class="btn" href="/galerie" target="_blank" rel="noopener">${icon('external', 15)} Voir la galerie publique</a></div>`;
+  if (!items.length) return void main.appendChild(h('<div class="empty">Aucun parc publié pour le moment.</div>'));
+  const t = h('<table><thead><tr><th>Parc</th><th>Auteur du compte</th><th class="r">Coups de cœur</th><th class="r">Score</th><th>Publié le</th><th></th></tr></thead><tbody></tbody></table>');
+  for (const i of items) {
+    const tr = h(`<tr class="${i.hidden ? 'gal-hidden' : ''}"><td><div class="gal"><span class="gal-pic">${i.thumb && !i.hidden ? `<img src="/api/gallery/${i.id}/thumb" alt="">` : planSvg(i.plan)}</span><span><b>${esc(i.title)}</b><br><span class="muted">signé ${esc(i.author)} · ${i.stats.capacity ?? 0} places</span></span></div></td>
+      <td>${esc(i.owner.name)}<br><span class="muted">${esc(i.owner.email)}</span></td><td class="r num">${i.likes}</td><td class="r num" title="${esc(levelOf(i.stats.score ?? 0))}">${i.stats.score ?? 0}</td><td>${date(i.created_at)}</td>
+      <td><div class="actions"><button class="btn sm" data-a="see">Client</button><button class="btn sm" data-a="hide">${i.hidden ? 'Remettre' : 'Masquer'}</button><button class="btn sm danger" data-a="del">Supprimer</button></div></td></tr>`);
+    tr.querySelector<HTMLElement>('[data-a=see]')!.onclick = () => openUser(i.owner.id, () => go('gallery'));
+    tr.querySelector<HTMLElement>('[data-a=hide]')!.onclick = async () => {
+      await api('PATCH', `/admin/gallery/${i.id}`, { hidden: !i.hidden }).catch((e) => toast((e as Error).message));
+      go('gallery');
+    };
+    tr.querySelector<HTMLElement>('[data-a=del]')!.onclick = async () => {
+      if (!confirm(`Supprimer « ${i.title} » de la galerie ?`)) return;
+      await api('DELETE', `/gallery/${i.id}`).catch((e) => toast((e as Error).message));
+      go('gallery');
+    };
+    t.querySelector('tbody')!.appendChild(tr);
+  }
+  main.appendChild(t);
 }
 
 function drawer(): { el: HTMLElement; close: () => void } {
@@ -655,6 +735,18 @@ async function openUser(id: number, refresh: () => void) {
     </div>
     ${u.blockers.length ? `<section><h2>Points d'attention</h2><ul class="blockers">${u.blockers.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></section>` : ''}
     <div class="actions" style="margin-top:16px"><button class="btn primary" data-a="fu">${icon('bell', 16)} Relancer</button><a class="btn" href="mailto:${esc(u.email)}">${icon('mail', 16)} ${esc(u.email)}</a>${u.phone ? `<a class="btn" href="tel:${esc(u.phone)}">${icon('phone', 16)} ${esc(u.phone)}</a>` : ''}</div>
+    ${
+      u.role === 'admin'
+        ? ''
+        : `<section><h2>Accès</h2><div class="access">
+        <p>${editionPill(u)} <span class="muted">${u.missionsDone} mission${u.missionsDone > 1 ? 's' : ''} sur ${MISSIONS.length}</span></p>
+        ${u.wantsMax && u.access?.request ? `<p>« ${esc(u.access.request)} »</p>` : ''}
+        <div class="actions">${
+          u.edition === 'max' && !u.trialUntil
+            ? '<button class="btn" data-plan="little">Repasser en Little</button>'
+            : `<button class="btn primary" data-plan="max">Ouvrir My Park Max</button><button class="btn" data-trial="14">${u.trialUntil ? 'Prolonger : 14 jours à partir d’aujourd’hui' : 'Offrir 14 jours d’essai'}</button>`
+        }</div></div></section>`
+    }
     <section><h2>Projets</h2><div data-parks></div></section>
     ${fleetSection(r.fleet ?? [])}
     <section><h2>Fiche</h2>
@@ -681,6 +773,18 @@ async function openUser(id: number, refresh: () => void) {
       close();
       refresh();
     });
+  const setAccess = async (body: object, msg: string) => {
+    try {
+      await api('PATCH', `/admin/users/${id}`, body);
+      toast(msg);
+      close();
+      refresh();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  el.querySelectorAll<HTMLElement>('[data-plan]').forEach((b) => (b.onclick = () => setAccess({ plan: b.dataset.plan }, b.dataset.plan === 'max' ? `My Park Max est ouvert pour ${u.name}` : `${u.name} repasse en Little`)));
+  el.querySelector<HTMLElement>('[data-trial]')?.addEventListener('click', () => setAccess({ trialDays: 14 }, `Essai de 14 jours ouvert pour ${u.name}`));
   const val = (k: string) => el.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
   el.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
     try {

@@ -18,6 +18,10 @@ export interface ChatHost {
   project: () => Project;
   params: () => GenParams;
   total: () => number;
+  /** Montant tel qu'il peut être montré au client (fourchette en Little). */
+  money: (n: number) => string;
+  /** Fonctions de My Park Max ouvertes ? */
+  isMax: () => boolean;
   apply: (plan: PlanResult) => void;
   openRealSite: () => void;
   requestQuote: () => void;
@@ -56,7 +60,8 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
+const MAX_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
+const LITTLE_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Recevoir mon devis'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
 /** Question suivante quand une information clé manque. */
@@ -85,6 +90,7 @@ function briefLines(b: Brief, known: Set<string>): [string, string][] {
 }
 
 export function initAssistant(host: ChatHost) {
+  const followUps = () => (host.isMax() ? MAX_FOLLOW_UPS : LITTLE_FOLLOW_UPS);
   const fab = document.createElement('button');
   fab.className = 'assistant-fab';
   fab.title = 'Assistant : décrivez votre projet';
@@ -143,7 +149,7 @@ export function initAssistant(host: ChatHost) {
     if (host.project().modules.length) {
       say('assistant', host.run(cmd));
       host.track('assistant', { action: cmd.kind });
-      setChips(FOLLOW_UPS);
+      setChips(followUps());
       return;
     }
     const what = cmd.kind === 'extend' ? `ce que vous pouvez faire avec ${eurFmt(cmd.budget)} de plus` : 'une autre disposition avec les mêmes modules';
@@ -275,7 +281,7 @@ export function initAssistant(host: ChatHost) {
     const thinking = say('assistant', [...intro, 'Je conçois le parc d’après notre échange…'], false);
     proposeBtn.disabled = true;
     await new Promise((r) => setTimeout(r, 30)); // laisser le message s'afficher avant le calcul
-    const plan = planPark(b, host.project(), randomSeed(), host.total());
+    const plan = planPark(b, host.project(), randomSeed(), host.total(), host.money);
     thinking.remove();
     if (plan.ok) {
       brief = { ...b, budget: plan.params.budget ?? 0, lake: undefined };
@@ -284,7 +290,7 @@ export function initAssistant(host: ChatHost) {
       proposeBtn.querySelector('span')!.textContent = 'Proposer une autre version';
     }
     say('assistant', [...intro, ...plan.summary, ...(plan.ok ? ['Le parc est affiché en 3D. Dites-moi ce qu’il faut changer, ou demandez votre devis.'] : [])]);
-    setChips(plan.ok ? FOLLOW_UPS : examples());
+    setChips(plan.ok ? followUps() : examples());
     host.track('assistant', { action: 'propose', capacity: b.capacity, budget: b.budget });
     proposeBtn.disabled = false;
   }
@@ -325,7 +331,7 @@ export function initAssistant(host: ChatHost) {
       typing.remove();
       say('assistant', host.run(cmd));
       host.track('assistant', { action: cmd.kind });
-      setChips(FOLLOW_UPS);
+      setChips(followUps());
       busy = false;
       input.focus();
       return;
@@ -341,7 +347,7 @@ export function initAssistant(host: ChatHost) {
         say('assistant', r.added ? [`J’ai ajouté ${r.added} ${add.label}${r.added < add.count ? ` (sur ${add.count} demandés)` : ''}.`, r.summary, ...(r.note ? [r.note] : [])] : [r.note ?? `Impossible d’ajouter ${add.label} ici sans enfreindre les règles.`]);
         host.track('assistant', { action: 'add', what: add.what, count: add.count, added: r.added });
       }
-      setChips(FOLLOW_UPS);
+      setChips(followUps());
       busy = false;
       input.focus();
       return;
@@ -395,7 +401,7 @@ export function initAssistant(host: ChatHost) {
       setChips(q ? q.chips : ['Oui, propose-moi le parc']);
     } else if (action === 'answer' && intro.length) {
       say('assistant', intro);
-      setChips(proposed ? FOLLOW_UPS : examples());
+      setChips(proposed ? followUps() : examples());
     } else {
       say('assistant', ['Je n’ai pas bien saisi. Indiquez par exemple un budget, un nombre de personnes ou le public visé — ou cliquez « Proposer un parc » pour partir de ce que nous avons déjà.', `Exemple : « ${examples()[0]} ».`]);
       setChips(examples());

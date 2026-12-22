@@ -226,7 +226,7 @@ export function parseRequest(text: string, prev: Brief): Intent {
     u.push('un parc moins cher (−20 %)');
     changed = true;
   }
-  if (has(/plus grand|plus de (monde|places|capacite|personnes)|agrandi/) && !cap) {
+  if (!has(/tobog\w* (bien |beaucoup )?plus grand|plus grand tobog/) && has(/plus grand|plus de (monde|places|capacite|personnes)|agrandi/) && !cap) {
     b.capacity = Math.min(400, Math.round(prev.capacity * 1.25));
     k.add('capacity');
     u.push(`plus de capacité (${b.capacity} personnes)`);

@@ -1,3 +1,5 @@
+import { MISSION_IDS, editionOf, onTrial } from './editions.js';
+
 // Analyse de l'activité des comptes pour le tableau de bord administrateur :
 // étape atteinte dans le parcours, temps passé, blocages probables, priorité de relance.
 
@@ -65,17 +67,33 @@ export function userInsights(users, parks, events, ref = Date.now()) {
     if ((count.season_extend ?? 0) > 0) blockers.push('Prépare un agrandissement pour la saison prochaine');
     if (stats.total && !quoteAsked && stats.total > 250000) blockers.push('Budget élevé : accompagnement commercial conseillé');
 
+    // passage de Little à Max
+    const access = u.access ?? {};
+    const edition = editionOf(u, ref);
+    const trial = onTrial(u, ref);
+    const wantsMax = !!access.requested_at && access.plan !== 'max';
+    const missionsDone = MISSION_IDS.filter((id) => access.missions?.[id]).length;
+    if (wantsMax) blockers.unshift(`Demande l’accès Max${access.request ? ` : « ${String(access.request).slice(0, 120)} »` : ''}`);
+    if (trial && access.plan !== 'max') blockers.push(`Essai Max en cours, encore ${Math.max(1, Math.ceil((Date.parse(access.trial_until) - ref) / DAY))} j`);
+    else if (access.trial_used && access.plan !== 'max') blockers.push('Essai Max terminé : à recontacter');
+    if ((count.simulate ?? 0) > 0 && !quoteAsked) blockers.push('A chiffré la rentabilité de son parc');
+    if ((count.gallery_publish ?? 0) > 0) blockers.push('A publié un parc dans la galerie');
+
     const followup = u.followup ?? {};
     const snoozed = followup.next_date && Date.parse(followup.next_date) > ref;
     const engaged = minutes >= 5 || ps.length > 0;
     const open = stage !== 'gagne' && !finalLost && u.role !== 'admin' && !u.disabled;
-    const toFollowUp = open && engaged && !snoozed && (inactive >= 3 || stage === 'devis_demande');
+    const toFollowUp = open && !snoozed && (wantsMax || (engaged && (inactive >= 3 || stage === 'devis_demande')));
     const value = Math.max(0, ...ps.filter((p) => p.status !== 'lost').map((p) => p.stats?.total ?? 0));
     const score = Math.round(
-      Math.min(minutes, 120) * 0.6 + ps.length * 8 + (quoteAsked ? 40 : 0) + (count.export_pdf ?? 0) * 6 + (count.export_anchors ?? 0) * 10 + value / 15000 - Math.max(0, inactive - 14) * 1.5,
+      Math.min(minutes, 120) * 0.6 + ps.length * 8 + (quoteAsked ? 40 : 0) + (count.export_pdf ?? 0) * 6 + (count.export_anchors ?? 0) * 10 + (wantsMax ? 45 : 0) + missionsDone * 4 + (count.simulate ? 8 : 0) + value / 15000 - Math.max(0, inactive - 14) * 1.5,
     );
     return {
       ...u,
+      edition,
+      trialUntil: trial && access.plan !== 'max' ? access.trial_until : null,
+      wantsMax,
+      missionsDone,
       parks: ps.length,
       minutes,
       sessions: count.session ?? 0,
@@ -131,6 +149,10 @@ export function overview(users, parks, events, insights, ref = Date.now()) {
       wonValue: parks.filter((p) => p.status === 'won').reduce((a, p) => a + (p.quote?.total ?? p.stats?.total ?? 0), 0),
       toFollowUp: clients.filter((i) => i.toFollowUp).length,
       minutes: clients.reduce((a, i) => a + i.minutes, 0),
+      little: clients.filter((i) => i.edition === 'little').length,
+      max: clients.filter((i) => i.edition === 'max' && !i.trialUntil).length,
+      trials: clients.filter((i) => i.trialUntil).length,
+      wantsMax: clients.filter((i) => i.wantsMax).length,
     },
     series: series.map((s) => ({ day: s.day, signups: s.signups, parks: s.parks, active: s.active.size, minutes: s.minutes })),
     funnel,

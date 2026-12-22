@@ -69,7 +69,9 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
   const mods = project.modules;
   const { site } = project;
   const issues: Issue[] = [];
-  const add = (rule: string, level: Issue['level'], message: string, uids: string[] = []) => issues.push({ rule, level, message, uids });
+  const add = (rule: string, level: Issue['level'], message: string, uids: string[] = []) =>
+    // décimales à la française (« 3,5 m »)
+    issues.push({ rule, level, message: message.replace(/(\d)\.(\d)/g, '$1,$2'), uids });
   const obbs = new Map(mods.map((p) => [p.uid, moduleOBB(p, spec(p.type))]));
   const outline = siteOutline(site);
   const byUid = new Map(mods.map((p) => [p.uid, p]));
