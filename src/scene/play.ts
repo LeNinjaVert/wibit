@@ -907,7 +907,7 @@ export class PlayMode {
       for (const d of [1.8, 2.4, 3]) {
         const x = a.pos.x + nx * (d + mi.s.W / 2 - Math.abs(a.lane)),
           z = a.pos.z + nz * (d + mi.s.W / 2 - Math.abs(a.lane));
-        if (!this.free(x, z, 0.5)) continue;
+        if (!this.free(x, z, 0.5) || !this.landingClear(a, { x, z })) continue;
         a.yaw = Math.atan2(nx, nz);
         this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 0.9 + a.pos.y * 0.3, 0.75 + a.pos.y * 0.12, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
         return true;
@@ -962,6 +962,12 @@ export class PlayMode {
         z = w.z + w.dz * 2.4;
       if (this.free(x, z, 0.4, mi.p.uid)) {
         a.yaw = Math.atan2(w.dx, w.dz);
+        a.landing.set(x, -1.25, z);
+        if (!this.landingClear(a)) {
+          a.state = 'queue';
+          a.wait = 0;
+          return;
+        }
         this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 1 + a.pos.y * 0.3, 0.8 + a.pos.y * 0.1, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
         return;
       }
@@ -1173,6 +1179,19 @@ export class PlayMode {
     return out;
   }
 
+  /** On ne s'élance que si la zone d'arrivée est libre : personne dans l'eau ni en train d'y tomber. */
+  private landingClear(a: Agent, L: { x: number; z: number } = a.landing): boolean {
+    return !this.agents.some((b) => {
+      if (b === a) return false;
+      if (b.state === 'float' || b.state === 'swim') return Math.hypot(b.pos.x - L.x, b.pos.z - L.z) < 1.9;
+      if (b.state === 'slide' || b.state === 'jump' || b.state === 'fall') {
+        const to = b.state === 'slide' ? b.landing : b.to;
+        return Math.hypot(to.x - L.x, to.z - L.z) < 1.9;
+      }
+      return false;
+    });
+  }
+
   /** Quelqu'un juste devant, dans le même sens ou arrêté ? */
   private blocked(a: Agent): boolean {
     const fx = Math.sin(a.yaw),
@@ -1203,8 +1222,9 @@ export class PlayMode {
         if (!p1) {
           if (a.plan === 'slide') {
             const uid = a.mod!.p.uid;
-            if ((this.slideBusy.get(uid) ?? 0) > this.time) {
+            if ((this.slideBusy.get(uid) ?? 0) > this.time || !this.landingClear(a)) {
               a.state = 'queue';
+              a.wait = 0;
               return;
             }
             this.slideBusy.set(uid, this.time + 1.4 + a.rng.next() * 0.6);
@@ -1214,6 +1234,11 @@ export class PlayMode {
             return;
           }
           if (a.plan === 'jump') {
+            if (!this.landingClear(a)) {
+              a.state = 'queue';
+              a.wait = 0;
+              return;
+            }
             a.yaw = Math.atan2(a.landing.x - a.pos.x, a.landing.z - a.pos.z);
             this.jumpTo(a, a.landing.clone(), 1 + a.pos.y * 0.35, 0.8 + a.pos.y * 0.14, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
             return;
@@ -1279,7 +1304,17 @@ export class PlayMode {
         return;
       case 'queue': {
         a.phase += dt;
-        if ((this.slideBusy.get(a.mod!.p.uid) ?? 0) <= this.time) a.state = 'walk';
+        a.wait += dt;
+        // l'arrivée ne se libère pas : on renonce et on repart ailleurs
+        if (a.wait > 14) {
+          a.wait = 0;
+          this.walkToPort(a, a.mod!, this.pickPort(a, a.mod!, null));
+          return;
+        }
+        if ((this.slideBusy.get(a.mod!.p.uid) ?? 0) <= this.time && this.landingClear(a)) {
+          a.wait = 0;
+          a.state = 'walk';
+        }
         return;
       }
       case 'idle':
@@ -1288,7 +1323,7 @@ export class PlayMode {
         a.phase += dt;
         if (a.timer <= 0) {
           const mi = a.mod!;
-          if (a.state === 'sit' && a.rng.next() < 0.5) {
+          if (a.state === 'sit' && a.rng.next() < 0.5 && this.landingClear(a, { x: a.pos.x + Math.sin(a.yaw) * 0.9, z: a.pos.z + Math.cos(a.yaw) * 0.9 })) {
             // on se laisse glisser dans l'eau depuis le bord
             const fx = Math.sin(a.yaw),
               fz = Math.cos(a.yaw);

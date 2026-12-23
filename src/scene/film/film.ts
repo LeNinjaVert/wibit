@@ -112,6 +112,7 @@ export class Film {
   private rt: Record<string, THREE.WebGLRenderTarget> = {};
   private bloom: THREE.WebGLRenderTarget[] = [];
   private bloomUp: THREE.WebGLRenderTarget[] = [];
+  private envRT: THREE.WebGLRenderTarget;
   private skyTex: THREE.WebGLRenderTarget;
   private slope = slopeTexture();
   private ripMesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.RawShaderMaterial>;
@@ -195,7 +196,8 @@ export class Film {
     this.pass('sky', eq);
     eq.texture.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(r);
-    this.env = pm.fromEquirectangular(eq.texture).texture;
+    this.envRT = pm.fromEquirectangular(eq.texture);
+    this.env = this.envRT.texture;
     pm.dispose();
     eq.dispose();
     this.mats.compose.uniforms.tSky.value = this.skyTex.texture;
@@ -554,7 +556,7 @@ export class Film {
     this.freeTargets();
     this.rt.rip.dispose();
     this.skyTex.dispose();
-    this.env.dispose();
+    this.envRT.dispose();
     this.slope.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
     this.quad.geometry.dispose();
