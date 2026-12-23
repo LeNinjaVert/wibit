@@ -73,7 +73,7 @@ export function parseRequest(text: string, prev: Brief): Intent {
   const has = (re: RegExp) => re.test(t);
 
   if (has(/^(aide|help|\?)$|que (peux|sais)[- ]tu|comment (ca|ça) marche|tu (peux|sais) faire quoi/)) return { brief: prev, action: 'help', understood: [], keys: [], explicit: false };
-  if (has(/devis|commander|acheter|contact(er)? (un|le) commercial/) && !has(/budget|personnes/)) return { brief: prev, action: 'quote', understood: [], keys: [], explicit: false };
+  if (has(/devis|commander|acheter|conseiller|contact(er)? (un|le) commercial/) && !has(/budget|personnes/)) return { brief: prev, action: 'quote', understood: [], keys: [], explicit: false };
   if (has(/mon (vrai )?(lac|site|plan d'eau)|site reel|sur la carte|adresse/) && !has(/personnes|budget|enfants|sportif/))
     return { brief: prev, action: 'real_site', understood: [], keys: [], explicit: false };
 
@@ -256,7 +256,7 @@ export const HELP = [
   'Ajouter : « ajoute-moi des tours de garde », « ajoute 2 toboggans », « mets un Dome », « plus de ceci » (module sélectionné).',
   'Retirer, remplacer : « enlève les toboggans », « supprime ceci », « remplace le Dome par un Hop », « corrige les erreurs ».',
   'Questionner : « combien ça coûte ? », « combien de personnes ? », « est-ce conforme ? », « quelle taille fait le parc ? », « liste des modules », « c’est quoi un Swing ? ».',
-  'Montrer et sortir : « vue de dessus », « lance le mode Play », « fais-moi le devis PDF », « exporte en Excel », « lien de partage », « enregistre le parc », « appelle le parc Lagon bleu », « demande un devis ».',
+  'Montrer et sortir : « vue de dessus », « lance la visite », « fais-moi le devis PDF », « exporte en Excel », « lien de partage », « enregistre le parc », « appelle le parc Lagon bleu », « parler à un conseiller ».',
 ];
 
 // ------------------------------------------------------------------ formes et ajouts

@@ -302,7 +302,7 @@ function fillLeg(b: Builder, st: BuildState, heading: Vec2, room: () => number) 
 /** Petits modules de fin pour un changement de direction (les grands toboggans restent des fins de parcours). */
 const TRANSFER_SLIDES = ['slope', 'takeoff', 'springboard', 'endrise', 'slide-end'];
 /** Accès d'où l'on remonte sur le parcours après la glissade. */
-const REENTRY = ['base-sus', 'step6', 'step', 'base'];
+const REENTRY = ['step', 'step6', 'base-sus', 'base'];
 /** Au moins 3 modules entre deux changements par toboggan, et 3 au plus par tracé : jamais de toboggans enchaînés. */
 const TRANSFER_SPACING = 3;
 const TRANSFER_MAX = 3;
@@ -368,7 +368,7 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
   let cur = existingStart;
   if (!cur) {
     // accès posé au début du tracé, orienté dans l'axe du premier segment
-    const prefs = b.p.audience === 'kids' ? ['base-sus', 'step', 'base'] : ['base-sus', 'step6', 'startgate-sus', 'base', 'step'];
+    const prefs = b.p.audience === 'kids' ? ['step6', 'step', 'base-sus', 'base'] : ['step6', 'startgate-sus', 'step', 'base-sus', 'base'];
     for (const type of prefs) {
       if (!b.canUse(type)) continue;
       const s = spec(type);
@@ -478,7 +478,7 @@ function attemptLoop(b: Builder, plan: StrokePlan): { progress: number } {
     const shift = (a - bb) / 2;
     const q = { x: tCenter.x - stem.x * 1.5 + side.x * shift, z: tCenter.z - stem.z * 1.5 + side.z * shift };
     const mark = b.mods.length;
-    for (const type of ['base-sus', 'step6', 'base', 'step']) {
+    for (const type of ['step6', 'step', 'base-sus', 'base']) {
       if (!b.canUse(type)) continue;
       const s = spec(type);
       const out = s.ports.find((pp) => pp.id === 'b')!;

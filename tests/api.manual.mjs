@@ -6,6 +6,12 @@ const call = async (m, p, b, t) => { const r = await fetch(U + '/api' + p, { met
 const mail = `t${Date.now()}@test.fr`;
 const reg = await call('POST', '/auth/register', { email: mail, password: 'motdepasse', name: 'Test', company: 'Lac' });
 const t = reg.d.token;
+ok('contact : rien sans accord explicite', reg.d.user.optin === false, reg.d);
+ok('contact : accord donné dans le profil', (await call('PUT', '/me', { optin: true }, t)).d.user.optin === true);
+ok('contact : une autre modification garde l’accord', (await call('PUT', '/me', { phone: '0600000000' }, t)).d.user.optin === true);
+ok('contact : accord retiré', (await call('PUT', '/me', { optin: false }, t)).d.user.optin === false);
+const reg2 = await call('POST', '/auth/register', { email: `o${Date.now()}@test.fr`, password: 'motdepasse', name: 'Accord', optin: true });
+ok('contact : accord donné à l’inscription', reg2.d.user?.optin === true, reg2.d);
 ok('nouveau compte : fonctions courantes, sans nom d’édition', reg.d.user.access.full === false && !/little|max/i.test(JSON.stringify(reg.d.user.access)), reg.d);
 const project = { version: 1, name: 'Parc', audience: 'mixed', site: { length: 200, width: 100, depth: 3, geo: { lat: 45.9, lon: 6.1, bearing: 0 } }, modules: [{ uid: 'm1', type: 'hop', x: 1, z: 2, rot: 0, evil: '<img>' }, { uid: 'x', type: '<script>', x: 'a', z: 0, rot: 0 }] };
 const stats = { modules: 1, capacity: 20, total: 5000, score: 250, loops: 1, kind: 'lake', types: { hop: 1 } };

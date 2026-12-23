@@ -43,7 +43,7 @@ export function parkScore(project: Project, stats: Stats = computeStats(project)
   const tower = types.some((s) => s.role === 'tower' && s.zones.length) || types.some((s) => s.role === 'tower');
   const bounce = types.some((s) => ['tramp', 'swing'].includes(s.model.kind) || /tramp|swing|bouncer/.test(s.id));
   const thrill = Math.min(10, spicy * 1.5) + (slide ? 7 : 0) + (tower ? 4 : 0) + (bounce ? 4 : 0);
-  if (!slide) tips.push({ axis: 'thrill', text: hard < 3 || pool ? 'Terminez un parcours par un toboggan (Slope).' : 'Ajoutez un grand toboggan : cochez « Grand toboggan » et générez.', gain: 7 });
+  if (!slide) tips.push({ axis: 'thrill', text: hard < 3 || pool ? 'Terminez un parcours par un toboggan (Slope).' : 'Ajoutez un grand toboggan : cochez « Grand toboggan » dans « Sur mesure ».', gain: 7 });
   if (spicy < 6) tips.push({ axis: 'thrill', text: hard < 3 ? 'Ajoutez quelques obstacles plus vifs : Hop, QuickJump, Twist.' : 'Corsez le parcours : Swing, ActionTower XL ou d’autres modules de difficulté 3 et plus.', gain: 10 - spicy * 1.5 });
   if (!bounce) tips.push({ axis: 'thrill', text: 'Ajoutez un Trampoline 4 ou un Swing.', gain: 4 });
   if (!tower && !pool && hard >= 3) tips.push({ axis: 'thrill', text: 'Ajoutez une tour, par exemple l’ActionTower XL.', gain: 4 });

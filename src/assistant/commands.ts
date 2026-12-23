@@ -9,7 +9,7 @@ const dec = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /*
  * Demandes directes à l'assistant, hors cahier des charges : modifier le parc affiché (retirer,
- * remplacer, corriger), le montrer (vues, mode Play), l'exporter, l'enregistrer, le renommer, ou
+ * remplacer, corriger), le montrer (vues, visite filmée), l'exporter, l'enregistrer, le renommer, ou
  * poser une question (prix, capacité, erreurs, taille, profondeur, surveillance, modules…).
  */
 

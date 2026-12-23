@@ -18,6 +18,8 @@ export interface User {
   company?: string;
   phone?: string;
   role?: 'user' | 'admin';
+  /** Accepte d'être contacté par un conseiller. */
+  optin?: boolean;
   access?: Access;
 }
 
@@ -125,14 +127,14 @@ export const account = {
     return data as T;
   },
 
-  async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string } = {}) {
+  async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string; optin?: boolean } = {}) {
     const r = await this.call<{ token: string; user: User }>('POST', `/auth/${mode}`, { email, password, ...extra });
     this.token = r.token;
     write(TOKEN_KEY, r.token);
     this.setUser(r.user);
   },
 
-  async updateProfile(patch: { name?: string; company?: string; phone?: string; password?: string; newPassword?: string }) {
+  async updateProfile(patch: { name?: string; company?: string; phone?: string; optin?: boolean; password?: string; newPassword?: string }) {
     const r = await this.call<{ user: User }>('PUT', '/me', patch);
     this.setUser(r.user);
   },
@@ -165,8 +167,11 @@ export const account = {
   quoteRequest: (id: number, message: string) => account.call('POST', `/parks/${id}/quote-request`, { message }),
 };
 
+/** Accord pour être contacté : jamais coché d'avance, modifiable dans le profil. */
+export const optinField = (on = false) => `<label class="optin full"><input type="checkbox" name="optin" ${on ? 'checked' : ''}><span>Je veux bien qu’un conseiller me contacte pour m’aider à concrétiser mes parcs.</span></label>`;
+
 /** Mention sous les formulaires qui recueillent des coordonnées. */
-export const PRIVACY = 'Vos coordonnées servent à CDLD pour gérer votre compte et vous recontacter au sujet de vos projets. Vous pouvez demander leur suppression à tout moment.';
+export const PRIVACY = 'Vos coordonnées sont enregistrées par CDLD pour gérer votre compte et répondre à vos demandes. Vous pouvez demander leur suppression à tout moment.';
 
 /**
  * Fenêtre de connexion / création de compte. En mode « accueil » (à l'ouverture de l'outil),
@@ -183,11 +188,11 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
         <aside class="auth-side">
           <div class="auth-logo">${LOGO}</div>
           <h2>${esc(opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'))}</h2>
-          <p>${esc(opts.reason ?? 'Concevez votre parc aquatique en 3D, obtenez un devis et retrouvez vos projets sur tous vos appareils.')}</p>
+          <p>${esc(opts.reason ?? 'Concevez votre parc aquatique en 3D, et retrouvez-le sur tous vos appareils.')}</p>
           <ul>
-            <li>${icon('check', 16)} Projets enregistrés en ligne</li>
-            <li>${icon('check', 16)} Devis personnalisé par nos équipes</li>
-            <li>${icon('check', 16)} Vos parcs dans la galerie</li>
+            <li>${icon('check', 16)} Vos parcs gardés en ligne</li>
+            <li>${icon('check', 16)} Un conseiller pour en parler, si vous voulez</li>
+            <li>${icon('check', 16)} Une place dans la galerie, avec ses coups de cœur</li>
           </ul>
         </aside>
         <form class="auth-form" method="dialog">
@@ -199,14 +204,14 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
             ${
               mode === 'register'
                 ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
-                   <label class="field">Société / site<input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>
-                   <label class="field full">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>`
+                   <label class="field"><span>Société / site <small class="muted">(facultatif)</small></span><input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>`
                 : ''
             }
             <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
+            ${mode === 'register' ? '<label class="field full"><span>Téléphone <small class="muted">(facultatif)</small></span><input name="phone" type="tel" autocomplete="tel"></label>' : ''}
             <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
           </div>
-          ${mode === 'register' ? `<p class="form-privacy">${PRIVACY}</p>` : ''}
+          ${mode === 'register' ? `${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
           ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
           <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
           ${opts.welcome ? '<button type="button" class="link-btn auth-skip" data-a="skip">Continuer sans compte</button>' : '<button type="button" class="link-btn auth-skip" data-a="cancel">Annuler</button>'}
@@ -232,7 +237,7 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
       const fd = new FormData(form);
       const v = (k: string) => String(fd.get(k) ?? '');
       try {
-        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), phone: v('phone') });
+        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), phone: v('phone'), optin: fd.has('optin') });
         dlg.close();
         onDone();
       } catch (er) {

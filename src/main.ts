@@ -9,8 +9,8 @@ import { followStroke } from './generator/freehand';
 import { ACCESSORY_FACTOR, DEFAULT_PARAMS, SHAPE_LABELS, addToPark, extendPark, generatePark, type GenParams } from './generator/generator';
 import { addSteps, fixErrors, removeFromPark, replaceInPark, type EditResult } from './generator/edit';
 import { answer, matcher, type Command } from './assistant/commands';
-import { randomSeed } from './generator/rng';
-import { TEMPLATES } from './generator/templates';
+import { parkName, randomSeed } from './generator/rng';
+import { TEMPLATES, type Template } from './generator/templates';
 import { autosave, downloadCSV, downloadJSON, downloadPNG, loadAutosave, parseProject, printReport, projectFromHash, shareLink } from './io/export';
 import { AUDIENCE_LIMITS, computeStats, validate } from './rules/validate';
 import { renderThumbnails } from './scene/thumbnails';
@@ -20,7 +20,7 @@ import { LOGO, icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
 import { eur, num } from './io/export';
 import { fleetFlyout, resetFleet } from './ui/fleet';
-import { PRIVACY, account, openAuthDialog, parksFlyout, type ProjectStats } from './ui/account';
+import { PRIVACY, account, openAuthDialog, optinField, parksFlyout, type ProjectStats } from './ui/account';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
 import { DECOR, defaultPoolDecor } from './scene/decor';
@@ -28,9 +28,11 @@ import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
 import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
-import { helpFlyout, initTips, offerTour, renderHint, renderSteps, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
-import { hintFor, projectSteps, type StepId } from './core/steps';
+import { helpFlyout, initTips, offerTour, renderHint, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
+import { hintFor } from './core/hints';
 import { rangeShort } from './core/edition';
+import { planSvg } from './gallery/plan';
+import { hideFound, inviteToKeep, showFound } from './ui/found';
 import { parkScore, type ParkScore } from './core/score';
 import { canUseModule, isMax, previewing, priceText, setPreview } from './ui/access';
 import { openBusiness } from './ui/business';
@@ -148,7 +150,7 @@ function pushRecent(type: string) {
 // ------------------------------------------------ opérations d'édition
 
 /** Module présent dans les parcs générés, mais que le client ne pose pas lui-même. */
-const ON_QUOTE = 'Ce module ne s’ajoute pas à la main : demandez-le avec votre devis, nos équipes l’intègrent au parc.';
+const ON_QUOTE = 'Ce module se place avec un conseiller : montrez-lui votre parc, il l’y intègre avec vous.';
 
 function addModule(type: string, at?: { x: number; z: number }) {
   const { project } = store;
@@ -230,16 +232,41 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
     return;
   }
   remixOf = null;
+  // un autre parc : il ne remplace pas celui du compte, et n'a pas encore été montré à un conseiller
+  if (had) before = { key: JSON.stringify(store.project.modules), id: account.currentParkId, quoted };
+  account.currentParkId = null;
+  quoted = false;
   const decor = site.kind === store.project.site.kind && site.length === store.project.site.length && site.width === store.project.site.width ? store.project.decor : undefined;
-  store.setProject({ ...store.project, name: opts.name ?? `Parc ${params.seed}`, site, audience: params.audience, modules: res.modules, decor });
+  store.setProject({ ...store.project, name: opts.name ?? parkName(params.seed), site, audience: params.audience, modules: res.modules, decor });
   viewport.frameAll();
   track(opts.name ? 'template' : 'generate', { seed: params.seed, capacity: params.capacity, budget: params.budget ?? 0, modules: res.modules.length });
   if (!opts.name) rememberGeneration();
   const st = store.derived.stats;
   // composition du parc, telle que le générateur l'a pensée (secteurs, ligne de vitesse, repos)
-  const zones = res.log.filter((l) => /^(Secteurs|Ligne de vitesse) :|plateformes de repos/.test(l)).join('\n');
+  const moods = (res.log.find((l) => l.startsWith('Secteurs :')) ?? '').slice(11).replace(/ \(niveau \d\)|\.$/g, '').split(', ').filter(Boolean);
+  made++;
+  viewport.playIntro();
+  $('#toast').hidden = true;
+  foundPark = JSON.stringify(store.project.modules);
+  showFound(
+    { name: store.project.name, modules: st.modules, capacity: st.capacity, moods: moods.map((m) => m[0].toUpperCase() + m.slice(1)).slice(0, 4), loggedIn: account.loggedIn, back: had },
+    {
+      again: surprise,
+      keep: () => {
+        hideFound();
+        actions.save($('#save-state'));
+      },
+      visit: startPlay,
+      back: () => {
+        hideFound();
+        store.undo();
+        viewport.frameAll();
+      },
+      // la carte s'est effacée d'elle-même : la personne regarde son parc, après plusieurs essais
+      expired: () => made >= 3 && invite('tries'),
+    },
+  );
   if (params.shape && res.log[0]?.startsWith('Forme')) toast(res.log[0], 6000);
-  else toast(`Nouveau parc : ${st.modules} modules, ${st.capacity} personnes, ${priceText(st.total)}${params.shape ? `, forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''}${zones ? `\n${zones}` : ''}${had ? ' — Ctrl+Z pour revenir' : ''}`, zones ? 9000 : undefined);
 }
 
 /** Parc de la galerie dont le projet affiché est parti (repris à la publication). */
@@ -247,6 +274,22 @@ let remixOf: number | null = null;
 
 let decorSeq = 0;
 const decorUid = () => `d${Date.now().toString(36)}${++decorSeq}`;
+
+const templateSite = (t: Template): Project['site'] => ({ ...t.site, outline: naturalOutline(t.site.length, t.site.width, t.site.length + t.site.width) });
+/** Petit plan de chaque modèle, calculé une fois, l'un après l'autre, sans retarder l'ouverture du panneau. */
+const tplPlans = new Map<string, string>();
+let tplQueue: Promise<void> = Promise.resolve();
+function templatePlan(t: Template, site: Project['site'], el: HTMLElement) {
+  const key = `${t.id}|${site.length}|${site.width}|${JSON.stringify(site.outline ?? '')}|${JSON.stringify(site.start ?? '')}`;
+  const put = () => (el.innerHTML = tplPlans.get(key)!);
+  if (tplPlans.has(key)) return void put();
+  tplQueue = tplQueue.then(async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    if (!el.isConnected) return;
+    if (!tplPlans.has(key)) tplPlans.set(key, planSvg(generatePark(site, { ...t.params, start: site.start }).modules.map((m) => [m.type, m.x, m.z, m.rot])));
+    put();
+  });
+}
 
 /** Garde la génération affichée parmi les 3 dernières (avec une miniature), après rendu de la scène. */
 function rememberGeneration() {
@@ -263,7 +306,7 @@ function rememberGeneration() {
 
 /** Nouvelle disposition avec exactement les modules du parc affiché (aucun achat). Renvoie un compte rendu. */
 function variantSameModules(): string[] {
-  if (!isMax()) return ['Je ne sais pas recomposer ce parc avec exactement les mêmes modules. « Générer un parc » vous propose d’autres idées.'];
+  if (!isMax()) return ['Je ne sais pas recomposer ce parc avec exactement les mêmes modules. « Parc surprise » vous propose d’autres idées.'];
   const mods = store.project.modules;
   if (!mods.length) return ['Aucun parc affiché : générez ou ouvrez d’abord un parc.'];
   const stock: Record<string, number> = {};
@@ -304,7 +347,7 @@ function extendWithBudget(budget: number): string[] {
     const cap = r.modules.reduce((a, m) => a + (spec(m.type).role === 'watch' ? 0 : spec(m.type).cap), 0);
     return [
       `Avec ${eur(budget)} de plus, votre parc gagnerait ${r.modules.length} module${r.modules.length > 1 ? 's' : ''} et ${cap} places : ${[...new Set(r.modules.map((m) => spec(m.type).name))].slice(0, 4).join(', ')}.`,
-      'Demandez votre devis en le précisant : nos équipes les raccordent au parc.',
+      'Envie d’aller plus loin ? Un conseiller peut les raccorder à votre parc avec vous.',
     ];
   }
   const added = r.modules.map((m) => ({ ...m, uid: store.newUid() }));
@@ -325,6 +368,31 @@ function randomPark() {
   runGenerator(genParams);
 }
 
+/** Parc affiché avant la dernière génération : son lien avec le compte revient avec lui si l'on annule. */
+let before: { key: string; id: number | null; quoted: boolean } | null = null;
+
+/** Le parc que présente la carte : elle s'efface dès que l'on y touche. */
+let foundPark: string | null = null;
+/** Parcs proposés depuis l'ouverture de la page. */
+let made = 0;
+
+/** Bouton « Parc surprise » : il s'anime pendant que le parc se calcule. */
+let inventing = false;
+function surprise() {
+  if (inventing) return;
+  inventing = true;
+  const btns = document.querySelectorAll('.btn-generate, .tool.gen');
+  btns.forEach((b) => b.classList.add('busy'));
+  setTimeout(() => {
+    try {
+      randomPark();
+    } finally {
+      inventing = false;
+      btns.forEach((b) => b.classList.remove('busy'));
+    }
+  }, 260);
+}
+
 function openGeneratorDialog() {
   const dlg = $<HTMLDialogElement>('#gen-dialog');
   const max = isMax();
@@ -333,7 +401,7 @@ function openGeneratorDialog() {
     `<div class="seg" data-seg="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const check = (k: keyof GenParams, label: string) => `<label class="check-pill"><input type="checkbox" data-k="${k}" ${p[k] ? 'checked' : ''}> ${label}</label>`;
   dlg.innerHTML = `
-    <div class="dlg-head"><h2>Générer un parc</h2><p>Un parc complet et cohérent : accès, parcours rythmé, jonctions, boucle, toboggans en fin de parcours, surveillance et balisage.</p></div>
+    <div class="dlg-head"><h2>Un parc sur mesure</h2><p>Un parc complet et cohérent : accès, parcours rythmé, jonctions, boucle, toboggans en fin de parcours, surveillance et balisage.</p></div>
     <div class="dlg-body"><div class="fields">
       <label class="field full">Public${seg('audience', (Object.keys(AUDIENCE_LIMITS) as GenParams['audience'][]).map((a) => [a, AUDIENCE_LIMITS[a].label.split(' (')[0]]), p.audience)}</label>
       ${max ? `<label class="field full">Forme du parc${seg('shape', [['', 'Libre'], ...(Object.entries(SHAPE_LABELS) as [string, string][])], p.shape ?? '')}</label>` : ''}
@@ -438,9 +506,8 @@ function openStartDialog() {
     if (site.kind === 'pool') store.update((p) => (p.decor = defaultPoolDecor(p.site, decorUid)), false);
     account.currentParkId = null; // nouveau projet : il ne remplace pas le parc ouvert dans le compte
     quoted = false;
-    if (tourOffered() || innerWidth < 900) toast(`Voici un premier parc. « Générer un parc » en propose un autre, ${isMax() ? 'le catalogue et le stylo permettent' : 'le catalogue permet'} de l’ajuster.`, 6500);
-    else {
-      $('#toast').hidden = true;
+    if (!tourOffered() && innerWidth >= 900) {
+      hideFound();
       offerTour(startTour);
     }
   };
@@ -618,7 +685,7 @@ function openFlyout(name: string) {
     if (store.project.site.kind === 'pool') {
     viewport.decorEditing = true;
     viewport.refreshOverlays();
-    const deco = h(`<div><h3 style="margin-top:20px">Aménagements</h3><div class="decor-add"></div><div class="note">Visibles pendant que ce panneau est ouvert et en mode Play (cinématique), masqués sinon pour ne pas encombrer la conception. Cliquez dessus pour les déplacer, R pour pivoter, Suppr pour retirer. Hors devis.</div></div>`);
+    const deco = h(`<div><h3 style="margin-top:20px">Aménagements</h3><div class="decor-add"></div><div class="note">Visibles pendant que ce panneau est ouvert et pendant la visite filmée, masqués sinon pour ne pas encombrer la conception. Cliquez dessus pour les déplacer, R pour pivoter, Suppr pour retirer. Hors devis.</div></div>`);
     const add = deco.querySelector<HTMLElement>('.decor-add')!;
     for (const [type, d] of Object.entries(DECOR) as [keyof typeof DECOR, (typeof DECOR)[keyof typeof DECOR]][]) {
       const b = h(`<button class="btn">${icon('plus', 15)} ${esc(d.name)}</button>`);
@@ -698,12 +765,53 @@ function openFlyout(name: string) {
   if (name === 'templates') {
     // modes séparés : en piscine, seulement les générations de piscine ; sinon seulement celles des lacs
     const mode = modeOf(store.project);
-    // 1. le parc affiché : variante aléatoire avec les mêmes modules, ou agrandissement avec un budget
+    // 1. modèles du mode en cours uniquement. En piscine : ceux prévus pour la taille du bassin (25 m ou 50 m),
+    // appliqués sur le bassin affiché, dont les dimensions ne changent pas.
+    const lake = store.project.site;
+    const isPool = lake.kind === 'pool';
+    const sizeClass = (L: number) => (L >= 40 ? 50 : 25);
+    const items = TEMPLATES.filter((t) => (t.site.kind === 'pool') === isPool && (!isPool || sizeClass(t.site.length) === sizeClass(lake.length)));
+    el.appendChild(h(`<h3>${isPool ? `Idées pour un bassin de ${sizeClass(lake.length)} m` : 'Des parcs pour s’inspirer'}</h3>`));
+    const list = h(`<div class="tpl-list"></div>`);
+    for (const t of items) {
+      const where = isPool ? `Sur votre bassin de ${String(lake.length).replace('.', ',')} × ${String(lake.width).replace('.', ',')} m` : `Plan d’eau de ${t.site.length} × ${t.site.width} m`;
+      const b = h(`<button class="tpl"><span class="tpl-plan"></span><span class="tpl-txt"><b>${t.name}</b><span>${t.desc}<br>${where}</span></span></button>`);
+      templatePlan(t, isPool ? lake : templateSite(t), b.querySelector('.tpl-plan')!);
+      b.onclick = () => {
+        genParams = { ...t.params };
+        if (isPool) {
+          // même bassin (dimensions, profondeur et aménagements conservés)
+          runGenerator(t.params, { site: lake, name: t.name });
+          if (!store.project.decor?.length) store.update((p) => (p.decor = defaultPoolDecor(p.site, decorUid)), false);
+        } else {
+          runGenerator(t.params, { site: templateSite(t), name: t.name });
+          store.update((p) => (p.decor = undefined), false);
+        }
+        closeFlyout();
+      };
+      list.appendChild(b);
+    }
+    el.appendChild(list);
+    const recent = loadRecent(mode);
+    if (recent.length) el.appendChild(h(`<h3 class="next">Vos derniers essais</h3>`));
+    const rl = h(`<div class="recent-list"></div>`);
+    for (const r of recent) {
+      const b = h(`<button class="recent">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<span class="noimg"></span>'}<span><b>${esc(r.name)}</b><small>${r.modules} modules · ${r.capacity} pers. · ${priceText(r.total)}</small><small>${new Date(r.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span></button>`);
+      b.onclick = () => {
+        store.setProject(structuredClone(r.project));
+        account.currentParkId = null;
+        viewport.frameAll();
+        track('recent_open');
+        toast(`« ${r.name} » rouvert — Ctrl+Z pour revenir`);
+      };
+      rl.appendChild(b);
+    }
+    el.appendChild(rl);
+    // 2. le parc affiché : variante aléatoire avec les mêmes modules, ou agrandissement avec un budget
     if (store.project.modules.length) {
-      const cur = h(`<div class="tpl-current"><h3>Le parc affiché</h3>
+      const cur = h(`<div class="tpl-current"><h3 class="next">Faire évoluer ce parc</h3>
         ${isMax() ? `<button class="btn" data-a="same">${icon('shuffle', 15)} Autre disposition, mêmes modules</button>` : ''}
         <div class="budget-row"><label>Budget en plus (€ HT)<input type="number" min="1000" step="1000" value="20000" inputmode="numeric"></label><button class="btn primary" data-a="extend">${icon('plus', 15)} Proposer</button></div>
-        <button class="btn" data-a="new">${icon('shuffle', 15)} Nouveau parc aléatoire</button>
         <div class="note" data-a="msg"></div></div>`);
       const msg = cur.querySelector<HTMLElement>('[data-a=msg]')!;
       const say = (lines: string[]) => (msg.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''));
@@ -712,19 +820,18 @@ function openFlyout(name: string) {
         const v = Number(cur.querySelector<HTMLInputElement>('input')!.value);
         say(v >= 500 ? extendWithBudget(v) : ['Indiquez un budget supplémentaire (en € HT).']);
         if (!isMax() && v >= 500) {
-          const b = h(`<button class="btn">Recevoir mon devis</button>`);
+          const b = h(`<button class="btn">En parler à un conseiller</button>`);
           b.onclick = requestQuote;
           msg.appendChild(b);
         }
       };
-      cur.querySelector<HTMLElement>('[data-a=new]')!.onclick = () => randomPark();
       el.appendChild(cur);
     }
-    // 2. parcs du compte : les charger ici, ou ouvrir la page « Mes parcs »
-    const saved = h(`<div class="tpl-saved"><h3>Mes parcs enregistrés</h3><a class="link open-page" href="/compte#parcs" target="_blank" rel="noopener">Gérer mes parcs (page Mes parcs) ↗</a><div class="saved-list"><div class="empty">${account.loggedIn ? 'Chargement…' : 'Connectez-vous pour retrouver vos parcs ici.'}</div></div></div>`);
+    // 3. parcs du compte : les charger ici, ou ouvrir la page « Mes parcs »
+    const saved = h(`<div class="tpl-saved"><h3>Mes parcs</h3><a class="link open-page" href="/compte#parcs" target="_blank" rel="noopener">Tous mes parcs ↗</a><div class="saved-list"><div class="empty">${account.loggedIn ? 'Chargement…' : 'Vos parcs gardés vous attendent ici.'}</div></div></div>`);
     const sl = saved.querySelector<HTMLElement>('.saved-list')!;
     if (!account.loggedIn) {
-      const b = h(`<button class="btn">Se connecter / créer un compte</button>`);
+      const b = h(`<button class="btn">Ouvrir mon espace</button>`);
       b.onclick = () => openAuthDialog(afterLogin);
       sl.appendChild(b);
     } else
@@ -753,48 +860,6 @@ function openFlyout(name: string) {
         })
         .catch((e) => (sl.innerHTML = `<div class="empty">${esc((e as Error).message)}</div>`));
     el.appendChild(saved);
-    el.appendChild(h(`<h3 style="margin-top:18px">Dernières générations${mode === 'pool' ? ' en piscine' : ''}</h3>`));
-    const recent = loadRecent(mode);
-    if (!recent.length) el.appendChild(h(`<div class="empty">Vos trois dernières générations ${mode === 'pool' ? 'en piscine' : 'aléatoires'} apparaîtront ici.</div>`));
-    const rl = h(`<div class="recent-list"></div>`);
-    for (const r of recent) {
-      const b = h(`<button class="recent">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<span class="noimg"></span>'}<span><b>${esc(r.name)}</b><small>${r.modules} modules · ${r.capacity} pers. · ${priceText(r.total)}</small><small>${new Date(r.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span></button>`);
-      b.onclick = () => {
-        store.setProject(structuredClone(r.project));
-        account.currentParkId = null;
-        viewport.frameAll();
-        track('recent_open');
-        toast(`« ${r.name} » rouvert — Ctrl+Z pour revenir`);
-      };
-      rl.appendChild(b);
-    }
-    el.appendChild(rl);
-    // modèles du mode en cours uniquement. En piscine : ceux prévus pour la taille du bassin (25 m ou 50 m),
-    // appliqués sur le bassin affiché, dont les dimensions ne changent pas.
-    const cur = store.project.site;
-    const isPool = cur.kind === 'pool';
-    const sizeClass = (L: number) => (L >= 40 ? 50 : 25);
-    const items = TEMPLATES.filter((t) => (t.site.kind === 'pool') === isPool && (!isPool || sizeClass(t.site.length) === sizeClass(cur.length)));
-    el.appendChild(h(`<h3 style="margin-top:18px">${isPool ? `Modèles de piscine · bassin de ${sizeClass(cur.length)} m` : 'Modèles de parcs'}</h3>`));
-    const list = h(`<div class="tpl-list"></div>`);
-    for (const t of items) {
-      const where = isPool ? `Sur votre bassin de ${String(cur.length).replace('.', ',')} × ${String(cur.width).replace('.', ',')} m` : `${t.site.length} × ${t.site.width} m · profondeur ${String(t.site.depth).replace('.', ',')} m`;
-      const b = h(`<button class="tpl"><b>${t.name}</b><span>${t.desc}<br>${where}</span></button>`);
-      b.onclick = () => {
-        genParams = { ...t.params };
-        if (isPool) {
-          // même bassin (dimensions, profondeur et aménagements conservés)
-          runGenerator(t.params, { site: cur, name: t.name });
-          if (!store.project.decor?.length) store.update((p) => (p.decor = defaultPoolDecor(p.site, decorUid)), false);
-        } else {
-          runGenerator(t.params, { site: { ...t.site, outline: naturalOutline(t.site.length, t.site.width, t.site.length + t.site.width) }, name: t.name });
-          store.update((p) => (p.decor = undefined), false);
-        }
-        closeFlyout();
-      };
-      list.appendChild(b);
-    }
-    el.appendChild(list);
   }
   if (name === 'layers') {
     el.appendChild(h(`<h3>Affichage</h3>`));
@@ -854,7 +919,7 @@ function refreshRail() {
   // téléphone : la barre de composition est remplacée par ces deux boutons
   const phone: Item[] = [
     ['plus', 'Ajouter', 'Ouvrir le catalogue', '', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
-    ['shuffle', 'Générer', 'Générer un parc', '', randomPark, false],
+    ['shuffle', 'Surprise', 'Un parc complet en un geste', '', surprise, false],
   ];
   rail.innerHTML = '';
   const add = (it: Item, cls = '') => {
@@ -952,6 +1017,7 @@ function profileFlyout(): HTMLElement {
       <label class="field full">Nom<input data-k="name" value="${esc(u.name ?? '')}" autocomplete="name"></label>
       <label class="field full">Société / site<input data-k="company" value="${esc(u.company ?? '')}" placeholder="Base nautique, camping…" autocomplete="organization"></label>
       <label class="field full">Téléphone<input data-k="phone" type="tel" value="${esc(u.phone ?? '')}" autocomplete="tel"></label>
+      ${optinField(u.optin)}
     </div>
     <div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div>
     <h3 style="margin-top:22px">Mot de passe</h3>
@@ -964,7 +1030,7 @@ function profileFlyout(): HTMLElement {
   const v = (k: string) => el.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
   el.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
     try {
-      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim() });
+      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim(), optin: el.querySelector<HTMLInputElement>('[name=optin]')!.checked });
       refreshUserBtn();
       toast('Profil enregistré');
     } catch (e) {
@@ -990,7 +1056,7 @@ function afterLogin() {
   openFlyout('parks');
 }
 refreshUserBtn();
-const playBtn = h(`<button class="btn-play" data-action="play" ${tipAttrs('Voir le parc en action', 'Une visite filmée, avec le public sur les modules.', 'Espace')}>${icon('play', 15)}<span>Play</span></button>`);
+const playBtn = h(`<button class="btn-play" data-action="play" ${tipAttrs('Voir le parc en action', 'Une visite filmée, avec le public sur les modules.', 'Espace')}>${icon('play', 15)}<span>Visiter</span></button>`);
 top.append(playBtn);
 // ------------------------------------------------ compte : sauvegarde et exports
 
@@ -1006,7 +1072,8 @@ function askAccount(why: 'save' | 'export' | 'nudge' | 'publish', then?: () => v
       if (store.project.modules.length && why !== 'publish') {
         try {
           await account.save(store.project, false, projectStats());
-          toast(`Compte prêt : « ${store.project.name} » est sauvegardé`);
+          refreshGuide();
+          toast(`C’est gardé : « ${store.project.name} » est dans votre espace`);
         } catch {
           toast(`Connecté : ${account.user!.email}`);
         }
@@ -1015,20 +1082,31 @@ function askAccount(why: 'save' | 'export' | 'nudge' | 'publish', then?: () => v
     },
     {
       mode: 'register',
-      title: { export: 'Créez votre compte pour partager', publish: 'Signez votre parc', save: 'Sauvegardez votre projet', nudge: 'Sauvegardez votre projet' }[why],
+      title: { export: 'Créez votre compte pour partager', publish: 'Signez votre parc', save: 'Gardez votre parc', nudge: 'Gardez votre parc' }[why],
       reason:
         why === 'export'
           ? 'Créez votre compte gratuit pour exporter et partager votre projet. Votre parc y est sauvegardé au passage.'
           : why === 'publish'
             ? 'Un compte gratuit suffit pour publier dans la galerie et recevoir des coups de cœur.'
-            : 'Créez votre compte gratuit pour sauvegarder ce parc, le retrouver sur tous vos appareils et recevoir votre devis.',
+            : 'Votre parc vous attend dans votre espace, sur tous vos appareils. C’est gratuit, et vous pouvez en garder plusieurs.',
     },
   );
 }
 
-/** Après 5 minutes d'utilisation active sans compte, un message propose de sauvegarder le projet (une fois par visite). */
+/**
+ * Invitation à garder le parc : une seule fois par appareil, au premier bon moment (retour de visite, plusieurs
+ * parcs essayés, ou 5 minutes passées à composer). Refermée, elle ne revient pas.
+ */
+function invite(why: 'visit' | 'tries' | 'time') {
+  if (account.loggedIn || !store.project.modules.length || flyout || catalog.isOpen()) return;
+  if (inviteToKeep(store.project.name, () => viewport.screenshot(), () => askAccount('nudge'))) {
+    hideFound();
+    refreshGuide();
+    track('account_prompt', { why: `nudge_${why}` });
+  }
+}
+play.onExit = () => void setTimeout(() => invite('visit'), 1800);
 {
-  const NUDGE_KEY = 'parkcraft:nudged';
   let activeMs = 0;
   let lastInput = Date.now();
   for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => (lastInput = Date.now()), { passive: true });
@@ -1036,20 +1114,7 @@ function askAccount(why: 'save' | 'export' | 'nudge' | 'publish', then?: () => v
     if (document.visibilityState === 'visible' && Date.now() - lastInput < 60_000) activeMs += 15_000;
     if (activeMs < 5 * 60_000) return;
     clearInterval(timer);
-    if (account.loggedIn || sessionStorage.getItem(NUDGE_KEY) || !store.project.modules.length) return;
-    sessionStorage.setItem(NUDGE_KEY, '1');
-    track('account_prompt', { why: 'nudge_shown' });
-    const card = h(`<div class="save-nudge glass" role="dialog" aria-label="Sauvegarder votre projet">
-      <div class="sn-ico">${icon('cloud', 22)}</div>
-      <div class="sn-text"><b>Sauvegardez votre projet</b><span>Créez un compte gratuit pour retrouver « ${esc(store.project.name)} » sur tous vos appareils et recevoir votre devis.</span></div>
-      <div class="sn-actions"><button class="btn primary" data-a="ok">Créer mon compte</button><button class="link-btn" data-a="later">Plus tard</button></div>
-    </div>`);
-    card.querySelector<HTMLElement>('[data-a=ok]')!.onclick = () => {
-      card.remove();
-      askAccount('nudge');
-    };
-    card.querySelector<HTMLElement>('[data-a=later]')!.onclick = () => card.remove();
-    document.body.appendChild(card);
+    invite('time');
   }, 15_000);
 }
 
@@ -1117,20 +1182,20 @@ function requestQuote() {
     const guest = !account.loggedIn;
     dlg.innerHTML = `
     <form method="dialog" class="quote-form">
-    <div class="dlg-head"><h2>Recevoir mon devis</h2><p>Nos équipes reprennent « ${esc(store.project.name)} », vérifient l'implantation et vous envoient un devis personnalisé.</p></div>
+    <div class="dlg-head"><h2>${isMax() ? 'Demander un devis' : 'Parler de ce parc'}</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous : implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p></div>
     <div class="dlg-body">
-      <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${priceText(st.total)}</b><span>${isMax() ? 'estimation' : 'fourchette'} HT</span></div></div>
-      ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : nos équipes vous aideront à les résoudre.</div>` : ''}
+      <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${isMax() ? priceText(st.total) : rangeShort(st.total)}</b><span>${isMax() ? 'estimation' : 'fourchette'} HT</span></div></div>
+      ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : on les règle avec vous.</div>` : ''}
       ${
         guest
           ? `<div class="fields quote-fields">
           ${
             mode === 'register'
               ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
-                 <label class="field">Société / site<input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>
+                 <label class="field"><span>Société / site <small class="muted">(facultatif)</small></span><input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>
                  <label class="field">E-mail<input name="email" type="email" autocomplete="email" required></label>
-                 <label class="field">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>
-                 <label class="field full">Mot de passe <small class="muted">(pour retrouver votre projet)</small><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required></label>`
+                 <label class="field"><span>Téléphone <small class="muted">(facultatif)</small></span><input name="phone" type="tel" autocomplete="tel"></label>
+                 <label class="field full"><span>Mot de passe <small class="muted">(pour retrouver votre parc)</small></span><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum" required></label>`
               : `<label class="field">E-mail<input name="email" type="email" autocomplete="email" required></label>
                  <label class="field">Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>`
           }
@@ -1138,11 +1203,11 @@ function requestQuote() {
         <button type="button" class="link-btn quote-switch" data-a="switch">${mode === 'register' ? 'J’ai déjà un compte' : 'Créer un compte'}</button>`
           : `<div class="muted quote-who">Envoyé au nom de ${esc(account.user!.name || account.user!.email)} (${esc(account.user!.email)})</div>`
       }
-      <label class="field" style="margin-top:12px">Votre message <small class="muted">(facultatif)</small><textarea rows="3" name="msg" placeholder="Ouverture souhaitée en juin, accès camion par le parking nord…">${esc(msg)}</textarea></label>
+      <label class="field" style="margin-top:12px"><span>Votre message <small class="muted">(facultatif)</small></span><textarea rows="3" name="msg" placeholder="Ouverture souhaitée en juin, accès camion par le parking nord…">${esc(msg)}</textarea></label>
       ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
       ${guest && mode === 'register' ? `<p class="form-privacy">${PRIVACY}</p>` : ''}
     </div>
-    <div class="dlg-foot"><button type="button" class="btn" data-a="cancel">Annuler</button><button type="submit" class="btn primary">Envoyer ma demande</button></div>
+    <div class="dlg-foot"><button type="button" class="btn" data-a="cancel">Annuler</button><button type="submit" class="btn primary">Envoyer</button></div>
     </form>`;
     const form = dlg.querySelector('form')!;
     const emailIn = form.elements.namedItem('email') as HTMLInputElement | null;
@@ -1171,8 +1236,9 @@ function requestQuote() {
         await account.quoteRequest(id, msg);
         dlg.close();
         quoted = true;
+        refreshUI();
         refreshGuide();
-        toast('Demande envoyée : nous revenons vers vous très vite. Votre projet est enregistré dans votre compte.', 6000);
+        toast('C’est envoyé : un conseiller vous répond très vite. Votre parc est gardé dans votre espace.', 6000);
       } catch (er) {
         const m = (er as Error).message;
         if (/existe déjà/.test(m)) mode = 'login';
@@ -1232,10 +1298,10 @@ function runCommand(cmd: Command): string[] {
       else if (cmd.view === 'play') startPlay();
       else if (cmd.view === 'stop') play.stop();
       else viewport.frameAll();
-      return [{ top: 'Vue de dessus.', '3d': 'Vue 3D.', play: 'Mode Play lancé : Échap pour revenir.', stop: 'Mode Play arrêté.', frame: 'Vue recentrée sur le parc.' }[cmd.view]];
+      return [{ top: 'Vue de dessus.', '3d': 'Vue 3D.', play: 'La visite commence : Échap pour revenir.', stop: 'Visite terminée.', frame: 'Vue recentrée sur le parc.' }[cmd.view]];
     case 'export': {
       if (!store.project.modules.length) return ['Il n’y a pas encore de parc à exporter.'];
-      if (closedAction(cmd.format)) return ['Je peux copier le lien de partage du parc ou en télécharger une image. Pour un document chiffré, demandez votre devis : nos équipes vous l’envoient.'];
+      if (closedAction(cmd.format)) return ['Je peux copier le lien de partage du parc ou en télécharger une image. Pour un document chiffré, un conseiller vous l’envoie : dites « parler à un conseiller ».'];
       const go = () => actions[cmd.format](document.body);
       if (!account.loggedIn) {
         askAccount('export', go);
@@ -1255,7 +1321,7 @@ function runCommand(cmd: Command): string[] {
       if (!isMax() && ['price', 'expensive', 'cheap'].includes(cmd.topic)) {
         if (!before.modules) return answer('price', store.project);
         const lead = `Votre parc se situe entre ${priceText(before.total).replace(' à ', ' et ')} HT, produits à prévoir inclus (ancrages, bouées, gilets).`;
-        return cmd.topic === 'price' ? [lead, 'C’est une fourchette indicative : pour un prix ferme, dites « je veux le devis ».'] : [lead, 'Le prix de chaque module figure dans le devis de nos équipes : dites « je veux le devis ».'];
+        return cmd.topic === 'price' ? [lead, 'C’est une fourchette indicative : pour un prix ferme, dites « parler à un conseiller ».'] : [lead, 'Le prix de chaque module, c’est un conseiller qui vous le donne : dites « parler à un conseiller ».'];
       }
       if (!isMax() && cmd.topic === 'module') return answer(cmd.topic, store.project, cmd.module).map((l) => l.replace(/, [\d\s\u202f\u00a0]+€ HT\.$/, '.'));
       return answer(cmd.topic, store.project, cmd.module);
@@ -1276,7 +1342,7 @@ const assistant = initAssistant({
     genParams = { ...plan.params };
     queueMicrotask(rememberGeneration);
     const keepName = !/^(Nouveau parc|Parc [a-zé]+-\d+)$/.test(store.project.name);
-    store.setProject({ ...store.project, name: keepName ? store.project.name : `Parc ${plan.params.seed}`, site: plan.site, audience: plan.params.audience, modules: plan.modules });
+    store.setProject({ ...store.project, name: keepName ? store.project.name : parkName(plan.params.seed), site: plan.site, audience: plan.params.audience, modules: plan.modules });
     viewport.frameAll();
     track('generate', { seed: plan.params.seed, capacity: plan.params.capacity, budget: plan.params.budget ?? 0, modules: plan.modules.length, via: 'assistant' });
   },
@@ -1336,6 +1402,11 @@ let lastKind = store.project.site.kind ?? 'lake';
 /** Score du parc affiché, recalculé à chaque modification. */
 let score: ParkScore = parkScore(store.project);
 function refreshUI() {
+  if (before && account.currentParkId === null && before.key === JSON.stringify(store.project.modules)) {
+    account.currentParkId = before.id;
+    quoted = before.quoted;
+    before = null;
+  }
   score = parkScore(store.project, store.derived.stats, store.derived.issues);
   if (document.activeElement !== nameInput) nameInput.value = store.project.name;
   renderInspector(store, { rotate: rotateSelection, duplicate: duplicateSelection, remove: deleteSelection, focus: () => viewport.focusSelection() });
@@ -1345,6 +1416,7 @@ function refreshUI() {
       viewport.focusSelection();
     },
     quote: requestQuote,
+    sent: quoted,
     business: showBusiness,
     publish: () => void publishPark(),
     fix: fixPark,
@@ -1384,7 +1456,7 @@ viewport.onFlag = (x, z) => {
   const mods = store.project.modules;
   if (!mods.length) {
     store.update((p) => (p.site = { ...p.site, start }));
-    return toast('Départ du parc fixé : « Générer un parc » le construira à partir de ce point.');
+    return toast('Départ du parc fixé : « Parc surprise » le construira à partir de ce point.');
   }
   const moved = moveParkToStart(site, mods, start);
   const outside = (m: Placed[]) => validate({ ...store.project, site: { ...site, start }, modules: m }).filter((i) => i.rule === 'R02').length;
@@ -1516,7 +1588,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   'anchors-print': () => withGeo((g) => !printAnchorPlan(store.project, g) && toast('Autorisez les fenêtres pop-up pour imprimer le plan')),
   undo: () => store.undo(),
   redo: () => store.redo(),
-  random: randomPark,
+  random: surprise,
   play: startPlay,
   'gen-settings': openGeneratorDialog,
 };
@@ -1579,7 +1651,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'b') return setTool(tool === 'shore' ? 'select' : 'shore');
   if (k === 'd') return setTool(tool === 'flag' ? 'select' : 'flag');
   if (k === 'r') return rotateSelection(e.shiftKey ? 15 : 90);
-  if (k === 'g') return randomPark();
+  if (k === 'g') return surprise();
   if (k === 'f') return viewport.focusSelection();
   if (k === '?') return openFlyout('help');
   if (k === 'escape') {
@@ -1595,31 +1667,19 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') return e.preventDefault(), nudge(0, step);
 });
 
-// ------------------------------------------------ guidage : étapes, conseils, vues, visite, aide
+// ------------------------------------------------ guidage : conseils, vues, visite, aide
 
 function fixPark() {
   const lines = runCommand({ kind: 'fix' } as Command);
   toast(lines.join('\n'), 7000);
 }
 
-const metres = (v: number) => String(v).replace('.', ',');
-/** Étapes, conseil du moment et état d'enregistrement : à jour après chaque action. */
+/** Conseil du moment et état d'enregistrement : à jour après chaque action. */
 function refreshGuide() {
   const { site, modules } = store.project;
-  const st = store.derived.stats;
-  const count = (l: string) => store.derived.issues.filter((i) => i.level === l).length;
-  const errors = count('error');
-  const steps = projectSteps({
-    pool: site.kind === 'pool',
-    size: `${metres(site.length)} × ${metres(site.width)} m`,
-    modules: st.modules,
-    capacity: st.capacity,
-    errors,
-    warnings: count('warning'),
-    price: isMax() ? eur(st.total) : rangeShort(st.total),
-    quoted,
-  });
-  renderSteps($('#steps'), steps, flyout === 'site' ? 'site' : catalog.isOpen() ? 'compose' : hudOpen() ? 'check' : null, goStep);
+  // le parc proposé a été modifié : sa carte n'a plus lieu d'être
+  if (foundPark && foundPark !== JSON.stringify(modules)) (foundPark = null), hideFound();
+  const errors = store.derived.issues.filter((i) => i.level === 'error').length;
   const sel = store.selected();
   const alone = sel.length === 1 && modules.length > 1 && spec(sel[0].type).role !== 'watch' && spec(sel[0].type).ports.length > 0 && !store.derived.graph.usedPorts.get(sel[0].uid)?.size;
   const busy = catalog.isOpen() || flyout === 'help' || flyout === 'templates' || play.active;
@@ -1635,21 +1695,18 @@ function refreshGuide() {
   }
 }
 
-function goStep(id: StepId) {
-  if (id === 'site') return openFlyout('site');
-  if (id === 'compose') return closeFlyout(), catalog.toggle();
-  if (id === 'quote') return requestQuote();
+/** Bilan ouvert sur les points à corriger. */
+function showCheck() {
   closeFlyout();
   catalog.close();
-  if (hudOpen()) foldHud();
-  else openCheck();
+  openCheck();
   refreshUI();
 }
 const hintDo = (d: HintDo) => {
   if (d === 'exit') setTool('select');
-  else if (d === 'random') randomPark();
+  else if (d === 'random') surprise();
   else if (d === 'fix') fixPark();
-  else if (!hudOpen()) goStep('check');
+  else showCheck();
 };
 
 {
@@ -1669,11 +1726,11 @@ const hintDo = (d: HintDo) => {
 }
 
 const TOUR: Stop[] = [
-  { target: '#steps', title: 'Votre projet en quatre étapes', text: 'Plan d’eau, modules, vérification, devis. Une coche verte marque ce qui est fait ; cliquez une étape pour l’ouvrir.' },
-  { target: '#hotbar', title: 'Composer le parc', text: '« Ajouter un module » ouvre le catalogue. « Générer un parc » en construit un autre en un clic. Vos derniers modules restent à portée de main.' },
+  { target: '#hotbar', title: 'Composer le parc', text: '« Parc surprise » en invente un en un clic, « Sur mesure » suit vos réglages, et « Ajouter un module » ouvre le catalogue.' },
+  { target: '#toolrail', title: 'Choisir son terrain', text: 'Plan d’eau règle les dimensions ou retrouve votre vrai lac sur la carte. Modèles propose des parcs prêts à l’emploi.' },
   { target: '#viewbar', title: 'Regarder sous tous les angles', text: 'Zoomez, passez en 3D ou en vue du dessus. Avec la souris : clic molette pour tourner, clic droit pour décaler.' },
-  { target: '#hud', title: 'Le bilan du parc', text: 'Score, prix et capacité, à jour à chaque modification. Dépliez-le pour voir les conseils et corriger ce qui doit l’être.' },
-  { target: '[data-action=play]', title: 'Voir le parc vivre', text: 'Play lance une visite filmée, avec le public sur les modules. Échap pour revenir à la conception.' },
+  { target: '#hud', title: 'Le bilan du parc', text: 'Score, prix et capacité, à jour à chaque modification. Dépliez-le pour les conseils. Un conseiller peut aussi regarder votre parc avec vous.' },
+  { target: '[data-action=play]', title: 'Voir le parc vivre', text: '« Visiter » lance un film de votre parc, avec le public sur les modules. Échap pour revenir à la conception.' },
   { target: '.assistant-fab', title: 'Une question ?', text: 'Écrivez à l’assistant ce que vous voulez : « ajoute un toboggan », « 200 personnes pour 300 000 € ». L’aide est aussi dans la colonne de gauche.' },
 ];
 function startTour() {
@@ -1696,25 +1753,25 @@ const KEYS = (): [string, string][] => [
   ['V / H', 'Sélection / Main'],
   ['C', 'Catalogue'],
   ['1 – 9', 'Poser un module récent'],
-  ['G', 'Générer un parc'],
+  ['G', 'Parc surprise'],
   ...(isMax() ? ([['P / B / D', 'Stylo / berges / drapeau de départ']] as [string, string][]) : []),
   ['R / Maj+R', 'Pivoter de 90° / 15°'],
   ['Flèches', 'Déplacer de 50 cm (Maj : 10 cm)'],
   ['Alt', 'Déplacer sans accroche automatique'],
   ['Ctrl+D / Suppr', 'Dupliquer / supprimer'],
   ['Ctrl+Z / Ctrl+Y', 'Annuler / rétablir'],
-  ['Espace', 'Play'],
+  ['Espace', 'Visiter le parc'],
 ];
 const HELP = (): HelpTopic[] => [
   { q: 'Ajouter un module', a: 'Cliquez « Ajouter un module », choisissez dans le catalogue, puis ajoutez-le depuis sa fiche. Vous pouvez aussi glisser la vignette directement sur l’eau.', show: '.slot-catalog' },
   { q: 'Relier deux modules', a: 'Approchez un module d’un autre : il s’accroche tout seul au point de connexion le plus proche. Si un module est sélectionné, le suivant se pose à sa suite.' },
   { q: 'Déplacer ou pivoter', a: 'Glissez le module pour le déplacer. La touche R, ou les boutons de sa fiche en bas à droite, le font pivoter.' },
-  { q: 'Changer de plan d’eau', a: 'L’étape 1 règle les dimensions et la profondeur. Pour repartir d’un autre terrain, passez par Fichier, puis « Nouveau parc ».', show: '[data-step=site]' },
-  { q: 'Corriger une erreur', a: 'L’étape 3 liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '[data-step=check]' },
-  { q: 'Remonter quand on tombe à l’eau', a: 'Les repères turquoise montrent les marches, qui sont sous l’eau. Affichage, puis « Distance à la nage jusqu’à une marche », colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.', show: '[data-step=check]' },
+  { q: 'Changer de plan d’eau', a: '« Plan d’eau », dans la colonne de gauche, règle les dimensions et la profondeur. Pour repartir d’un autre terrain, passez par Fichier, puis « Nouveau parc ».', show: '#toolrail' },
+  { q: 'Corriger une erreur', a: 'Le bilan, en haut à droite, liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '#hud' },
+  { q: 'Remonter quand on tombe à l’eau', a: 'Les repères turquoise montrent les marches, qui sont sous l’eau. Affichage, puis « Distance à la nage jusqu’à une marche », colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.', show: '#hud' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
   { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
-  { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. L’étape 4 envoie le parc à nos équipes pour un devis.`, show: '[data-step=quote]' },
+  { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. Pour un prix ferme, montrez votre parc à un conseiller depuis cette même carte.`, show: '#hud' },
 ];
 
 initTips();

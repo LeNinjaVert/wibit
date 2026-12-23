@@ -88,7 +88,11 @@ function onModule(s: ModuleSpec, m: Placed, x: number, z: number): boolean {
   const l = rotate(x - m.x, z - m.z, -m.rot);
   const rx = b.x + s.L / 2,
     rz = a.z + s.W / 2;
-  return Math.abs(Math.hypot((l.x + s.L / 2) / rx, (l.z + s.W / 2) / rz) - 1) * Math.min(rx, rz) < 1.1;
+  const u = (l.x + s.L / 2) / rx,
+    v = (l.z + s.W / 2) / rz;
+  // la Curve, relevée côté extérieur, déborde un peu de l'arc au milieu du virage
+  const out = s.model.variant === 'curve' ? 1 + 0.15 * Math.max(0, Math.sin(2 * Math.atan2(u, v))) : 1;
+  return Math.abs(Math.hypot(u, v) - out) * Math.min(rx, rz) < 1.1;
 }
 
 export function reboard(mods: Placed[], site?: Site, margin = 6): Reboard {

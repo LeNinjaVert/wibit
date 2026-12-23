@@ -75,6 +75,7 @@
 }
 #history {
   flex: none;
+  margin-right: auto;
 }
 #top-actions {
   flex: none;
@@ -108,96 +109,6 @@
 }
 .topbar .btn-play:hover {
   background: var(--sky-2);
-}
-
-/* étapes du projet */
-.steps {
-  flex: 1 1 auto;
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-  min-width: 0;
-  height: 100%;
-}
-.step {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 15px;
-  text-align: left;
-  color: #b9cde0;
-  transition: background 0.15s;
-}
-.step + .step::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  margin: -4px 0 0 -5px;
-  border: solid rgba(255, 255, 255, 0.3);
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
-}
-.step:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-.step-n {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.4);
-  font-size: 12.5px;
-  font-weight: 800;
-}
-.step-t {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.22;
-  white-space: nowrap;
-}
-.step b {
-  font-size: 13.5px;
-  color: #fff;
-}
-.step small {
-  font-size: 12px;
-  font-weight: 600;
-}
-.step.done .step-n {
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.16);
-  color: var(--lime);
-}
-.step.next .step-n {
-  border-color: var(--lime);
-  background: var(--lime);
-  color: var(--navy);
-}
-.step.warn .step-n {
-  border-color: var(--orange);
-  background: var(--orange);
-  color: #2b1a00;
-}
-.step.warn small {
-  color: #ffd08a;
-}
-.step.on {
-  background: var(--navy-3);
-}
-.step.on::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--lime);
 }
 
 /* ------------------------------------------------ colonne d'outils */
@@ -295,25 +206,160 @@
 .slot-catalog.on .ico {
   color: inherit;
 }
-.gen-split {
+/* « Parc surprise » : de l'eau, et des modules qui flottent puis s'assemblent */
+.gen-duo {
   display: flex;
+  align-items: center;
+  gap: 2px;
   flex: none;
 }
-.gen-split .btn-generate {
-  border-radius: 8px 0 0 8px;
-  padding-right: 13px;
+.btn-generate {
+  position: relative;
+  overflow: hidden;
+  gap: 11px;
+  padding: 0 17px 0 13px;
+  border-radius: 24px;
+  background: var(--blue);
+  color: #fff;
+  isolation: isolate;
+  transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+}
+.btn-generate::before {
+  /* surface de l'eau */
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 24px -60px 0 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='26'%3E%3Cpath d='M0 7q15-9 30 0t30 0v19H0z' fill='%230a74c4'/%3E%3C/svg%3E") repeat-x;
+  animation: gen-water 5s linear infinite;
+}
+.btn-generate:hover {
+  background: var(--blue);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(0, 94, 233, 0.3);
+}
+.btn-generate:active {
+  transform: none;
+}
+.btn-generate:focus-visible {
+  outline: 3px solid var(--lime);
+  outline-offset: 2px;
+}
+.gen-txt {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.15;
+}
+.gen-txt b {
+  font-size: 15px;
+}
+.gen-txt small {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+.blocks {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 30px;
+}
+.blocks i {
+  position: absolute;
+  left: 10px;
+  top: 9px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3.5px;
+  background: #ffd21f;
+  box-shadow: inset 0 -3px 0 rgba(0, 30, 60, 0.16);
+  transform: translate(var(--x), var(--y)) rotate(var(--r));
+  transition: transform 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
+  animation: gen-bob 2.8s ease-in-out infinite;
+}
+.blocks i:nth-child(1) {
+  --x: -10px;
+  --y: -5px;
+  --r: -14deg;
+  --gx: -6.5px;
+  --gy: -6.5px;
+}
+.blocks i:nth-child(2) {
+  --x: 5px;
+  --y: -9px;
+  --r: 12deg;
+  --gx: 6.5px;
+  --gy: -6.5px;
+  background: #fff;
+  animation-delay: -0.7s;
+}
+.blocks i:nth-child(3) {
+  --x: -4px;
+  --y: 9px;
+  --r: 9deg;
+  --gx: -6.5px;
+  --gy: 6.5px;
+  background: #ff7a3d;
+  animation-delay: -1.4s;
+}
+.blocks i:nth-child(4) {
+  --x: 11px;
+  --y: 6px;
+  --r: -10deg;
+  --gx: 6.5px;
+  --gy: 6.5px;
+  background: var(--lime);
+  animation-delay: -2.1s;
+}
+.blocks u {
+  display: none;
+}
+.btn-generate:hover .blocks i,
+.btn-generate:focus-visible .blocks i {
+  transform: translate(var(--gx), var(--gy));
+}
+.btn-generate.busy .blocks i {
+  animation: gen-mix 0.42s ease-in-out infinite alternate;
 }
 .gen-set {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  border-left: 1px solid rgba(0, 56, 101, 0.22);
-  border-radius: 0 8px 8px 0;
-  background: var(--lime);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 8px;
   color: var(--navy);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .gen-set:hover {
-  background: #d6e21a;
+  background: var(--sky);
+}
+.gen-set .ico {
+  transition: transform 0.35s ease-out;
+}
+.gen-set:hover .ico {
+  transform: rotate(90deg);
+}
+@keyframes gen-water {
+  to {
+    transform: translateX(-60px);
+  }
+}
+@keyframes gen-bob {
+  50% {
+    translate: 0 -2.5px;
+  }
+}
+@keyframes gen-mix {
+  from {
+    transform: translate(var(--x), var(--y)) rotate(var(--r));
+  }
+  to {
+    transform: translate(var(--gx), var(--gy)) rotate(90deg);
+  }
 }
 .hotbar .vsep {
   flex: none;
@@ -682,7 +728,7 @@
 body:has(.save-nudge) .hint-chip:not(.mode) {
   display: none;
 }
-body.playing :is(.viewbar, .hint-chip, .tour-offer) {
+body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
   display: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -690,6 +736,289 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   .tour-card {
     transition: none;
   }
+  .btn-generate::before,
+  .blocks i,
+  .tool .ico,
+  .found,
+  .keep-card {
+    animation: none !important;
+  }
+}
+
+/* ------------------------------------------------ carte « Mon parc » */
+.hud.collapsed {
+  width: auto;
+  min-width: 268px;
+}
+.hud-pill {
+  width: 100%;
+  padding: 11px 12px 9px 14px;
+}
+.hud-pill .score-ring {
+  margin: 0;
+}
+.hud-sum {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.3;
+}
+.hud-pill .hud-sum b {
+  font: 800 16px var(--ui);
+}
+.hud-sum small {
+  font-size: 12.5px;
+}
+.hud-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 6px 6px;
+  border-top: 1px solid var(--line-soft);
+}
+.hud-state,
+.hud-talk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hud-state {
+  color: var(--slate);
+}
+.hud-state.ok .ico {
+  color: var(--green);
+}
+.hud-talk {
+  color: var(--blue);
+}
+.hud-state:hover,
+.hud-talk:not(:disabled):hover {
+  background: var(--sky);
+}
+.hud-talk:disabled {
+  color: var(--green);
+}
+.hud-cta .hud-talk {
+  width: 100%;
+  height: 40px;
+  justify-content: center;
+  border: 1px solid var(--line);
+}
+
+/* ------------------------------------------------ parc tout juste proposé */
+.found {
+  position: fixed;
+  left: calc(50% + var(--rail) / 2);
+  bottom: 108px;
+  transform: translateX(-50%);
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  width: max-content;
+  max-width: calc(100vw - var(--rail) - 24px);
+  padding: 11px 10px 11px 18px;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 40, 80, 0.18);
+  animation: found-in 0.45s 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+.found[hidden] {
+  display: none;
+}
+.found-txt {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.found-txt b {
+  font-size: 16px;
+  color: var(--navy);
+}
+.found-txt > span {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--slate);
+}
+.moods {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+.moods i {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--sky);
+  color: var(--navy);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.found-act {
+  display: flex;
+  gap: 6px;
+}
+.found-act .btn {
+  white-space: nowrap;
+}
+.btn.keep {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+.btn.keep:hover {
+  background: var(--navy-2);
+}
+.btn.keep .ico {
+  color: var(--lime);
+  transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.btn.keep:hover .ico {
+  transform: scale(1.2);
+}
+.found-back {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  margin-bottom: 6px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+body:has(.found:not([hidden])) .hint-chip:not(.mode) {
+  display: none;
+}
+@keyframes found-in {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+/* ------------------------------------------------ invitation à garder le parc */
+.keep-card {
+  left: auto;
+  right: 12px;
+  bottom: 108px;
+  display: block;
+  width: 296px;
+  padding: 0 16px 16px;
+  overflow: hidden;
+}
+.keep-card img {
+  display: block;
+  width: calc(100% + 32px);
+  height: 132px;
+  margin: 0 -16px 13px;
+  object-fit: cover;
+}
+.keep-card > b {
+  font-size: 17px;
+  color: var(--navy);
+}
+.keep-card p {
+  margin: 4px 0 13px;
+  color: var(--slate);
+  font-size: 13.5px;
+}
+.keep-card .btn {
+  width: 100%;
+  height: 42px;
+}
+.keep-card .hint-x {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  background: rgba(255, 255, 255, 0.9);
+}
+.optin {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 12px;
+  color: var(--slate);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.optin.full {
+  grid-column: 1 / -1;
+}
+.optin input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 1px 0 0;
+  accent-color: var(--navy);
+}
+
+/* ------------------------------------------------ modèles : le plan du parc, puis son nom */
+.tpl-list {
+  gap: 9px;
+}
+.tpl {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0;
+  overflow: hidden;
+  transition: transform 0.16s ease-out, box-shadow 0.16s ease-out;
+}
+.tpl:hover {
+  transform: translateY(-2px);
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(0, 56, 101, 0.14);
+}
+.tpl-plan {
+  flex: 0 0 118px;
+  align-self: stretch;
+  min-height: 84px;
+  display: grid;
+  place-items: center;
+  background: #bfe4f4;
+}
+.tpl .tpl-plan svg {
+  display: block;
+  width: 118px;
+  animation: found-in 0.35s ease-out;
+}
+.tpl-txt {
+  padding: 9px 10px 9px 0;
+  line-height: 1.35;
+}
+.flyout h3.next {
+  margin-top: 22px;
+}
+.tpl-current {
+  margin-top: 0;
+}
+
+/* les icônes de la colonne réagissent au survol */
+.tool .ico {
+  transition: transform 0.22s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.tool:hover .ico {
+  transform: translateY(-2px) scale(1.08);
+}
+.topbar .btn-play {
+  border-color: transparent;
+  border-radius: 18px;
+  background: var(--lime);
+  color: var(--navy);
+}
+.topbar .btn-play:hover {
+  background: #d8e41c;
 }
 
 /* ------------------------------------------------ écrans plus étroits */
@@ -706,9 +1035,6 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   }
 }
 @media (max-width: 1500px) {
-  .step {
-    padding: 0 12px;
-  }
   .hotbar .slot:nth-of-type(n + 6) {
     display: none;
   }
@@ -730,7 +1056,6 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   }
 }
 @media (max-width: 1180px) {
-  .step small,
   .hotbar .vsep,
   .hotbar .slot {
     display: none;
@@ -738,18 +1063,22 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   .viewbar span {
     display: none;
   }
-  .step {
-    padding: 0 11px;
-  }
-  .project {
-    flex-basis: 150px;
-  }
   .hint-chip {
     max-width: calc(100vw - var(--rail) - 350px);
   }
 }
+@media (max-width: 1180px) {
+  .moods {
+    display: none;
+  }
+}
 @media (max-width: 960px) {
-  .step:not(.on, .next) .step-t,
+  .gen-set span {
+    display: none;
+  }
+  .found {
+    bottom: 150px;
+  }
   .save-state:not(.todo),
   .save-state span,
   .top-btn > span:not(.avatar) {
@@ -773,12 +1102,10 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
 /* ------------------------------------------------ téléphone */
 @media (max-width: 760px) {
   :root {
-    --top: 100px;
+    --top: 52px;
     --rail: 0px;
   }
   .topbar {
-    flex-wrap: wrap;
-    align-content: flex-start;
     gap: 0 4px;
     padding-right: 0;
   }
@@ -820,37 +1147,18 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   .top-btn[data-action='export-menu'] .ico:last-child {
     display: none;
   }
-  .steps {
-    order: 9;
-    flex: 0 0 100%;
-    height: 46px;
-    background: var(--navy-3);
-  }
-  .step,
-  .step:not(.on, .next) {
-    flex: 1 1 auto;
-    justify-content: center;
-    gap: 6px;
-    padding: 0 4px;
-  }
-  .step .step-t,
-  .step:not(.on, .next) .step-t {
-    display: flex;
-  }
-  .step b {
-    font-size: 12.5px;
-  }
-  .step-n {
-    width: 19px;
-    height: 19px;
-    font-size: 11px;
-  }
   .tool.phone {
     display: flex;
   }
   .tool.gen {
-    background: var(--lime);
-    color: var(--navy);
+    background: var(--blue);
+    color: #fff;
+  }
+  .tool.gen .ico {
+    animation: gen-bob 2.4s ease-in-out infinite;
+  }
+  .tool.gen.busy .ico {
+    animation: spin 0.5s linear infinite;
   }
   .tool-sep:last-of-type {
     margin: 0 4px;
@@ -873,7 +1181,70 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   body:has(.inspector:not([hidden])) .hint-chip:not(.mode) {
     display: none;
   }
+  .hud.collapsed {
+    min-width: 0;
+  }
+  .hud-pill {
+    padding: 7px 10px;
+  }
+  .hud-pill .hud-sum b {
+    font-size: 14.5px;
+  }
+  .hud-state span:not(.dot) {
+    display: none;
+  }
+  .hud-foot {
+    padding: 2px 4px 3px;
+  }
+  .found {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--dock) + 8px);
+    transform: none;
+    width: auto;
+    max-width: none;
+    flex-wrap: wrap;
+    padding: 11px 12px;
+  }
+  .found .hint-x {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
+  .found-act {
+    flex: 1 0 100%;
+  }
+  .found-act .btn {
+    flex: 1 1 auto;
+    padding: 0 8px;
+  }
+  .found-back {
+    left: 0;
+    transform: none;
+  }
+  .keep-card {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--dock) + 8px);
+    width: auto;
+    max-width: none;
+  }
+  body:has(.found:not([hidden]), .keep-card) :is(.viewbar, .assistant-fab) {
+    display: none;
+  }
   .facts {
     grid-template-columns: repeat(3, 1fr);
   }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Chrome n'actualise pas la vue 3D derrière un panneau opaque qui défile : un voile imperceptible l'y oblige */
+.flyout,
+.catalog,
+.hud {
+  opacity: 0.999;
 }

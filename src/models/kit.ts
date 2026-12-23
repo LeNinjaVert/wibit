@@ -246,6 +246,37 @@ export function sweep(st: Station[], m: THREE.Material, o: SweepOpts = {}): THRE
   return new THREE.Mesh(geo, m);
 }
 
+/** Peau tendue sur une grille de points (rangées de même longueur) : surfaces gonflées de forme libre. `out` : direction de l'extérieur, pour un flanc. */
+export function skin(rows: P3[][], m: THREE.Material, out?: (p: P3) => P3): THREE.Mesh {
+  const w = rows[0].length;
+  const idx: number[] = [];
+  for (let i = 0; i + 1 < rows.length; i++)
+    for (let j = 0; j + 1 < w; j++) {
+      const a = i * w + j;
+      idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  // faces tournées vers l'extérieur : au-dessus ou loin de l'axe selon la surface
+  geo.computeBoundingBox();
+  const c = geo.boundingBox!.getCenter(new THREE.Vector3());
+  const p = geo.getAttribute('position'),
+    n = geo.getAttribute('normal');
+  let s = 0;
+  for (let i = 0; i < p.count; i++) {
+    const o = out ? out([p.getX(i), p.getY(i), p.getZ(i)]) : [p.getX(i) - c.x, 2, p.getZ(i) - c.z];
+    s += o[0] * n.getX(i) + o[1] * n.getY(i) + o[2] * n.getZ(i);
+  }
+  if (s < 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+  }
+  return new THREE.Mesh(geo, m);
+}
+
 /** Volume posé sur l'eau, par tranches verticales le long de x : [x, largeur, bas, haut, z du centre]. */
 export function hull(tr: [number, number, number, number, number?][], m: THREE.Material, o: SweepOpts = {}, sub = 6): THREE.Mesh {
   return sweep(smooth(tr.map(([x, w, y0, y1, z = 0]) => ({ p: [x, (y0 + y1) / 2, z] as P3, w, h: y1 - y0 })), sub), m, { vertical: true, side: [0, 0, 1], ...o });

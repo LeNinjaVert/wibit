@@ -55,6 +55,8 @@ interface UserRow {
   edition: 'little' | 'max';
   trialUntil: string | null;
   wantsMax: boolean;
+  /** Date de l'accord pour être contacté (création du compte ou profil), vide sinon. */
+  optin_at?: string | null;
   access?: { plan?: string; requested_at?: string | null; request?: string };
 }
 interface ParkRow {
@@ -250,7 +252,7 @@ function openFollowup(u: UserRow, onDone: () => void) {
   const next = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
   dlg.innerHTML = `
     <div class="dlg-head"><h2>Relancer ${esc(u.name)}</h2><p>${esc(u.company || u.email)} · ${stageText(u)}</p></div>
-    <div class="dlg-body"><div class="fields">
+    <div class="dlg-body">${contactable(u) ? '' : '<p class="muted" style="margin:0 0 12px">Cette personne n’a pas demandé à être contactée. Pour une prospection, attendez qu’elle coche la case ou qu’elle montre son parc à un conseiller.</p>'}<div class="fields">
       <label class="field">Canal<select data-k="channel"><option value="email">E-mail</option><option value="phone">Téléphone</option><option value="other">Autre</option></select></label>
       <label class="field">Prochaine relance<input type="date" data-k="next" value="${next}"></label>
       <label class="field full">Objet<input data-k="subject" value="${esc(msg.subject)}"></label>
@@ -287,6 +289,10 @@ const editionPill = (u: UserRow) =>
   u.role === 'admin'
     ? ''
     : `<span class="pill ed ${u.edition}">${u.trialUntil ? `Essai Max jusqu’au ${new Date(u.trialUntil).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` : u.edition === 'max' ? 'Max' : 'Little'}</span>${u.wantsMax ? ' <span class="pill ed ask">Demande Max</span>' : ''}`;
+
+/** Qui l'on peut contacter : accord donné, ou demande en cours de la personne elle-même. */
+const contactable = (u: UserRow) => u.role !== 'admin' && (!!u.optin_at || u.stage === 'devis_demande' || u.stage === 'devis_envoye');
+const optinPill = (u: UserRow) => (u.role === 'admin' ? '' : contactable(u) ? `<span class="pill s-gagne"><i></i>${u.optin_at ? 'Accepte d’être contacté' : 'Attend une réponse'}</span>` : '<span class="pill">Contact non demandé</span>');
 
 // ------------------------------------------------------------ vues
 
@@ -463,7 +469,9 @@ const modPrice = (id: string) => MODULES.find((m) => m.id === id)?.price ?? 0;
 const HZ: Horizon[] = ['now', 'next', 'soon'];
 
 function csvDownload(name: string, rows: (string | number)[][]) {
-  const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+  // un texte saisi par un client ne doit pas être lu comme une formule par Excel (les numéros en +33 restent tels quels)
+  const safe = (c: string | number) => (typeof c === 'string' && /^[=@\t\r+-]/.test(c) && !/^[+-][\d\s.()]+$/.test(c) ? `'${c}` : String(c));
+  const csv = '\ufeff' + rows.map((r) => r.map((c) => `"${safe(c).replace(/"/g, '""')}"`).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = name;
@@ -597,16 +605,17 @@ async function renderInstalled(main: HTMLElement) {
 async function renderUsers(main: HTMLElement) {
   await loadUsers();
   let q = '';
-  let ed: 'all' | 'little' | 'max' | 'trial' | 'ask' = 'all';
-  const inEd = (u: UserRow) => ed === 'all' || (u.role !== 'admin' && (ed === 'ask' ? u.wantsMax : ed === 'trial' ? !!u.trialUntil : u.edition === ed && !u.trialUntil));
+  let ed: 'all' | 'contact' | 'little' | 'max' | 'trial' | 'ask' = 'all';
+  const inEd = (u: UserRow) => ed === 'all' || (ed === 'contact' && contactable(u)) || (u.role !== 'admin' && (ed === 'contact' ? false : ed === 'ask' ? u.wantsMax : ed === 'trial' ? !!u.trialUntil : u.edition === ed && !u.trialUntil));
+  const shown = () => usersCache.filter((u) => inEd(u)).filter((u) => !q || `${u.name} ${u.email} ${u.company}`.toLowerCase().includes(q));
   const draw = () => {
-    const rows = usersCache.filter((u) => inEd(u)).filter((u) => !q || `${u.name} ${u.email} ${u.company}`.toLowerCase().includes(q));
+    const rows = shown();
     const tb = main.querySelector('tbody')!;
     tb.innerHTML = '';
     for (const u of rows) {
       const tr = h(`<tr style="cursor:pointer">
         <td class="who"><b>${esc(u.name)}${u.role === 'admin' ? ' <span class="pill">Admin</span>' : ''}${u.disabled ? ' <span class="pill s-perdu"><i></i>Désactivé</span>' : ''}</b><span>${esc(u.company || '—')}</span></td>
-        <td>${esc(u.email)}<br><span class="muted">${esc(u.phone || '')}</span></td>
+        <td>${esc(u.email)}${u.phone ? `<br><span class="muted">${esc(u.phone)}</span>` : ''}<br>${optinPill(u)}</td>
         <td>${editionPill(u)}</td>
         <td>${stagePill(u.stage)}</td>
         <td class="r num">${u.parks}</td>
@@ -619,15 +628,23 @@ async function renderUsers(main: HTMLElement) {
     }
   };
   main.innerHTML = `<h1>Comptes</h1><p class="sub">${usersCache.length} compte${usersCache.length > 1 ? 's' : ''}. Cliquez sur un compte pour voir son activité, ses projets et le modifier.</p>
-    <div class="toolbar"><input type="search" placeholder="Nom, e-mail, société…"><span class="ed-chips"></span></div>
+    <div class="toolbar"><input type="search" placeholder="Nom, e-mail, société…"><span class="ed-chips"></span><button class="btn sm" data-a="csv">${icon('download', 14)} Exporter la liste</button></div>
     <table class="t-users"><thead><tr><th>Client</th><th>Contact</th><th>Accès</th><th>Étape</th><th class="r">Projets</th><th class="r">Temps passé</th><th>Inscrit le</th><th>Dernière activité</th></tr></thead><tbody></tbody></table>`;
   const search = main.querySelector<HTMLInputElement>('input[type=search]')!;
   search.oninput = () => {
     q = search.value.trim().toLowerCase();
     draw();
   };
+  // la liste exportée est celle affichée (recherche et filtre compris)
+  main.querySelector<HTMLElement>('[data-a=csv]')!.onclick = () =>
+    csvDownload('contacts.csv', [
+      ['Nom', 'Société', 'E-mail', 'Téléphone', 'Accepte d’être contacté depuis le', 'Étape', 'Projets', 'Valeur estimée (€ HT)', 'Dernier parc', 'Inscrit le', 'Dernière activité'],
+      ...shown()
+        .filter((u) => u.role !== 'admin')
+        .map((u) => [u.name, u.company, u.email, u.phone, u.optin_at ? date(u.optin_at) : '', stageText(u), u.parks, u.value, u.latestPark?.name ?? '', date(u.created_at), date(u.lastActivity)]),
+    ]);
   const chips = main.querySelector<HTMLElement>('.ed-chips')!;
-  for (const [k, l] of [['all', 'Tous'], ['little', 'Little'], ['max', 'Max'], ['trial', 'En essai'], ['ask', 'Demandent Max']] as const) {
+  for (const [k, l] of [['all', 'Tous'], ['contact', 'À contacter'], ['little', 'Little'], ['max', 'Max'], ['trial', 'En essai'], ['ask', 'Demandent Max']] as const) {
     const c = h(`<button class="chip ${k === ed ? 'on' : ''}">${l}</button>`);
     c.onclick = () => {
       ed = k;
@@ -722,7 +739,7 @@ async function openUser(id: number, refresh: () => void) {
   const u = r.user;
   el.innerHTML = `
     <div class="actions" style="justify-content:space-between;align-items:flex-start">
-      <div><h1>${esc(u.name)}</h1><p class="sub">${esc(u.company || 'Société non renseignée')} · inscrit le ${date(u.created_at)}</p></div>
+      <div><h1>${esc(u.name)}</h1><p class="sub">${esc(u.company || 'Société non renseignée')} · inscrit le ${date(u.created_at)}</p><p>${optinPill(u)}${u.optin_at ? ` <span class="muted">depuis le ${date(u.optin_at)}</span>` : ''}</p></div>
       <button class="btn" data-a="close">Fermer</button>
     </div>
     <div class="kpis" style="grid-template-columns:repeat(4,1fr)">

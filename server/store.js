@@ -3,7 +3,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-const USER_FIELDS = ['name', 'company', 'phone', 'role', 'notes', 'followup', 'disabled', 'last_seen', 'pass', 'access'];
+const USER_FIELDS = ['name', 'company', 'phone', 'role', 'notes', 'followup', 'disabled', 'last_seen', 'pass', 'access', 'optin_at'];
 const GALLERY_FIELDS = ['title', 'author', 'data', 'stats', 'thumb', 'hidden', 'challenge', 'remix_of'];
 const PARK_FIELDS = ['name', 'data', 'stats', 'status', 'quote'];
 const pick = (o, keys) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => keys.includes(k) && v !== undefined));
@@ -35,7 +35,7 @@ export function fileStore(root) {
       }
     },
     async createUser(u) {
-      const row = { id: id('users'), role: 'user', company: '', phone: '', notes: '', followup: {}, access: {}, disabled: false, created_at: now(), last_seen: now(), ...u };
+      const row = { id: id('users'), role: 'user', company: '', phone: '', notes: '', followup: {}, access: {}, disabled: false, optin_at: null, created_at: now(), last_seen: now(), ...u };
       db.users.push(row);
       save();
       return row;
@@ -126,7 +126,7 @@ export async function pgStore(url) {
   const q = (text, params) => pool.query(text, params).then((r) => r.rows);
   const iso = (rows) =>
     rows.map((r) => {
-      for (const k of ['created_at', 'updated_at', 'last_seen']) if (r[k] instanceof Date) r[k] = r[k].toISOString();
+      for (const k of ['created_at', 'updated_at', 'last_seen', 'optin_at']) if (r[k] instanceof Date) r[k] = r[k].toISOString();
       return r;
     });
   const setClause = (patch, start) => {
@@ -149,6 +149,7 @@ export async function pgStore(url) {
         'disabled boolean not null default false',
         'last_seen timestamptz default now()',
         "access jsonb not null default '{}'",
+        'optin_at timestamptz', // accord pour être recontacté : date de l'accord, vide sinon
       ])
         await q(`alter table users add column if not exists ${col}`);
       await q(`create table if not exists parks (
@@ -172,7 +173,7 @@ export async function pgStore(url) {
     },
     createUser: async (u) =>
       iso(
-        await q('insert into users(email,name,pass,company,phone,role,created_at) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now())) returning *', [
+        await q('insert into users(email,name,pass,company,phone,role,created_at,optin_at) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),$8) returning *', [
           u.email,
           u.name,
           u.pass,
@@ -180,15 +181,16 @@ export async function pgStore(url) {
           u.phone ?? '',
           u.role ?? 'user',
           u.created_at ?? null,
+          u.optin_at ?? null,
         ]),
       )[0],
     userByEmail: async (email) => iso(await q('select * from users where email=$1', [email]))[0] ?? null,
     userById: async (uid) => iso(await q('select * from users where id=$1', [uid]))[0] ?? null,
-    listUsers: async () => iso(await q('select id,email,name,company,phone,role,notes,followup,access,disabled,created_at,last_seen from users order by created_at desc')),
+    listUsers: async () => iso(await q('select id,email,name,company,phone,role,notes,followup,access,disabled,optin_at,created_at,last_seen from users order by created_at desc')),
     async updateUser(uid, patch) {
       const { sql, vals } = setClause(pick(patch, USER_FIELDS), 2);
       if (!sql) return this.userById(uid);
-      const r = await q(`update users set ${sql} where id=$1 returning id,email,name,company,phone,role,notes,followup,access,disabled,created_at,last_seen`, [uid, ...vals]);
+      const r = await q(`update users set ${sql} where id=$1 returning id,email,name,company,phone,role,notes,followup,access,disabled,optin_at,created_at,last_seen`, [uid, ...vals]);
       return iso(r)[0] ?? null;
     },
     deleteUser: (uid) => q('delete from users where id=$1', [uid]),

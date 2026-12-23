@@ -1,6 +1,7 @@
+import * as THREE from 'three';
 import type { ModuleSpec } from '../core/types';
 import { flatShape, rbox } from './builders';
-import { bar, BLUE, RED, TOP, Y0, frogTex, hull, ladder, lathe, logo, mark, mats, numTex, pad, pads, pipe, put, seams, slab, steps, sweep, textTex, type G, type P3, type Station } from './kit';
+import { bar, BLUE, RED, TOP, Y0, frogTex, hull, ladder, lathe, logo, mark, mats, numTex, pad, pads, pipe, put, seams, skin, slab, steps, sweep, textTex, type G, type P3, type Station } from './kit';
 
 /* Connecteurs, accès et postes de surveillance, d'après leurs rendus officiels. */
 
@@ -39,6 +40,95 @@ function flatTurn(g: G, s: ModuleSpec, innerPad = false) {
   const c = arcPath(s, 0.5);
   mark(g, logo(), 1.2, 0.6, [c[0], TOP + 0.01, c[2]], [0, 1, 0], [-1, 0, -1]);
 }
+
+/**
+ * Curve — virage relevé : couloir 1 jaune à l'intérieur, couloir 2 vert qui monte vers l'extérieur, ligne blanche
+ * entre les deux. À plat aux deux raccords, il s'incline progressivement jusqu'au milieu du virage.
+ */
+const curve: Make = (g, s) => {
+  const m = mats();
+  const h2 = s.L / 2;
+  // bord intérieur et bord extérieur : bouts droits (raccords d'équerre) et angle arrondi
+  const edge = (corner: number, r: number, t: number): [number, number] => {
+    const k = corner - r; // début de l'arrondi
+    const mir = t > 0.5;
+    const u = mir ? 1 - t : t;
+    let x: number, z: number;
+    if (u <= 0.09) [x, z] = [-h2 + 0.42 + (u / 0.09) * 0.18, corner];
+    else if (u < 0.24) [x, z] = [-h2 + 0.6 + ((u - 0.09) / 0.15) * (k + h2 - 0.6), corner];
+    else {
+      const a = ((u - 0.24) / 0.52) * (PI / 2);
+      [x, z] = [k + r * Math.sin(a), k + r * Math.cos(a)];
+    }
+    return mir ? [z, x] : [x, z];
+  };
+  const inn = (t: number) => edge(h2 - 2, 2.0, t),
+    out = (t: number) => edge(h2, 3.7, t);
+  const bank = (t: number) => {
+    const v = Math.min(1, Math.max(0, (Math.min(t, 1 - t) - 0.06) / 0.4));
+    return v * v * (3 - 2 * v);
+  };
+  /** Point de la piste : t le long du virage, u de l'intérieur (0) vers l'extérieur (1). */
+  const at = (t: number, u: number): P3 => {
+    const [ax, az] = inn(t),
+      [bx, bz] = out(t);
+    const rib = 0.028 * (Math.abs(Math.sin(u * 11 * PI)) ** 0.6 - 1) * Math.min(1, 0.35 + bank(t));
+    return [ax + (bx - ax) * u, TOP - 0.012 + 0.032 * Math.min(1, Math.min(t, 1 - t) / 0.07) + bank(t) * (0.1 * u + 0.72 * u * u) + rib, az + (bz - az) * u];
+  };
+  const T = Array.from({ length: 65 }, (_, i) => i / 64);
+  const band = (u0: number, u1: number, n: number, mat: THREE.Material) => put(g, skin(T.map((t) => Array.from({ length: n + 1 }, (_, j) => at(t, 0.04 + 0.92 * (u0 + ((u1 - u0) * j) / n)))), mat));
+  band(0, 0.455, 30, m.yellow);
+  band(0.455, 0.48, 2, m.white);
+  band(0.48, 1, 34, m.green);
+  // flancs verts : bord arrondi, puis paroi bombée jusqu'à l'eau
+  const wall = (u0: number, u1: number) =>
+    put(
+      g,
+      skin(
+        T.map((t) => {
+          const p = at(t, u0),
+            q = at(t, u1);
+          const L = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
+          const nx = (q[0] - p[0]) / L,
+            nz = (q[2] - p[2]) / L;
+          const bulge = u1 > 0.5 ? 0.02 + 0.05 * bank(t) : 0.03;
+          return [
+            ...Array.from({ length: 6 }, (_, j) => {
+              const a = (j / 5) * (PI / 2);
+              return [p[0] + nx * L * Math.sin(a), p[1] - 0.09 * (1 - Math.cos(a)), p[2] + nz * L * Math.sin(a)] as P3;
+            }),
+            ...Array.from({ length: 8 }, (_, j) => {
+              const v = (j + 1) / 8;
+              const y0 = p[1] - 0.09;
+              const b = bulge * Math.sin(v * PI);
+              return [q[0] + nx * b, y0 + (Y0 - y0) * v, q[2] + nz * b] as P3;
+            }),
+          ];
+        }),
+        m.green,
+        (p) => (u1 > 0.5 ? [p[0] + h2, 0, p[2] + h2] : [-p[0] - h2, 0, -p[2] - h2]),
+      ),
+    );
+  wall(0.96, 1);
+  wall(0.04, 0);
+  const [a, b] = s.ports;
+  pad(g, a.x + 0.275, a.z, PI, 2);
+  pad(g, b.x, b.z + 0.275, -PI / 2, 2);
+  // marquages : couloirs numérotés à chaque bout, logo sur le relevé
+  const lay = (tex: THREE.Texture, w: number, h: number, t: number, u: number, up: P3) => {
+    const p = at(t, u),
+      du = at(t, u + 0.05),
+      dt = at(t + 0.01, u);
+    const n = new THREE.Vector3(dt[0] - p[0], dt[1] - p[1], dt[2] - p[2]).cross(new THREE.Vector3(du[0] - p[0], du[1] - p[1], du[2] - p[2])).normalize();
+    if (n.y < 0) n.negate();
+    mark(g, tex, w, h, [p[0], p[1] + 0.02, p[2]], [n.x, n.y, n.z], up);
+  };
+  for (const [n, u] of [[1, 0.25], [2, 0.73]] as const) {
+    lay(numTex(n), 0.36, 0.36, 0.15, u, [1, 0, 0]);
+    lay(numTex(n), 0.36, 0.36, 0.85, u, [0, 0, 1]);
+  }
+  lay(logo(), 1.1, 0.55, 0.5, 0.77, [1, 0.3, 1]);
+};
 
 // ---------------------------------------------------------------- dalles
 
@@ -284,6 +374,7 @@ export const CONNECTORS: Record<string, Make> = {
   'l-connect-sus': (g, s) => flatTurn(g, s),
   'r-connect-sus': (g, s) => flatTurn(g, s),
   'turn-sus': (g, s) => flatTurn(g, s, true),
+  curve,
   doublecurve: doubleCurve,
   roundabout,
   watcharound: watchAround,

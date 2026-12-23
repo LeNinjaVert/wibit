@@ -432,15 +432,12 @@ export class Builder {
   // ------------------------------------------------------------ construction
 
   placeEntry(): OpenPort | null {
-    const big = this.p.capacity >= 110;
-    const prefs =
-      this.p.audience === 'kids'
-        ? ['base-sus', 'step6', 'base']
-        : this.p.audience === 'sport' && this.allowed.some((s) => s.id === 'launchgate')
-          ? ['startgate-sus', 'launchgate', 'step6']
-          : big
-            ? ['startgate-sus', 'step6', 'base-sus']
-            : ['base-sus', 'step6', 'base', 'startgate-sus'];
+    // une vraie entrée, faite pour arriver de l'eau ou de la plage : la Base SUS, à deux raccords, se place
+    // dans le parcours et ne sert d'entrée que si rien d'autre n'est disponible
+    const small = this.p.capacity < 45;
+    const gate = this.p.audience !== 'kids' && (this.p.audience === 'sport' || this.rng.next() < (this.p.capacity >= 110 ? 0.75 : 0.4));
+    const prefs = small ? ['step', 'step6', 'base-sus', 'base'] : gate ? ['startgate-sus', 'step6', 'step', 'base-sus', 'base'] : ['step6', 'step', 'startgate-sus', 'base-sus', 'base'];
+    if (gate && this.p.audience === 'sport' && this.allowed.some((s) => s.id === 'launchgate')) prefs.splice(1, 0, 'launchgate');
     // accès du stock en priorité, puis préférences ; à défaut un connecteur disponible
     const stockEntries = [...this.stockLeft.entries()].filter(([id, n]) => n > 0 && (spec(id).role === 'entry' || spec(id).stepUp) && spec(id).ports.some((pp) => pp.id === 'b')).map(([id]) => id);
     let types = [...stockEntries, ...prefs].filter((t) => this.canUse(t));
@@ -1091,10 +1088,13 @@ export function extendPark(site: Site, existing: Placed[], params: GenParams, at
   return { modules: best.b.mods.slice(existing.length), spent: best.b.spent, stockUsed: owned - left, score: best.score };
 }
 
-const rate = (b: Builder, site: Site, p: GenParams) => scorePark({ version: 1, name: '', site, audience: p.audience, modules: b.mods }, p) + resourceScore(b, p) + lineScore(b, site, p);
+const rate = (b: Builder, site: Site, p: GenParams) => scorePark({ version: 1, name: '', site, audience: p.audience, modules: b.mods }, p) + resourceScore(b, p) + lineScore(b, site, p) + exitScore(b, site, p);
 
 /** Un parc de 60 places ou plus a une vraie ligne de vitesse : 3 modules bas à la suite. */
 const lineScore = (b: Builder, site: Site, p: GenParams) => (p.shape || site.kind === 'pool' || p.capacity < 60 ? 0 : 6 * (3 - Math.min(3, readPatterns(b.mods).speedLine.modules)));
+
+/** Un parc de 100 places ou plus a au moins deux sorties à l'eau : toboggan, saut, plongeoir. */
+const exitScore = (b: Builder, site: Site, p: GenParams) => (p.shape || site.kind === 'pool' || p.capacity < 100 ? 0 : 5 * (2 - Math.min(2, b.mods.filter((m) => spec(m.type).role === 'terminal').length)));
 
 export function generatePark(site: Site, params: GenParams, attempts = 14): GenResult {
   const base = hashSeed(params.seed);

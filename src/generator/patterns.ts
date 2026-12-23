@@ -183,7 +183,7 @@ export const ZONES: Record<Zone, { label: string; level: number; note: string; i
     label: 'Détente',
     level: 1,
     note: 'modules bas et larges, pour les débutants et les familles',
-    ids: ['target', 'dome', 'trampoline-2', 'slide', 'hop', 'triplejump', 'v-connect', 'hurdle', 'bridge'],
+    ids: ['target', 'dome', 'trampoline-2', 'slide', 'hop', 'v-connect', 'hurdle', 'bridge'],
   },
   vitesse: {
     label: 'Ligne de vitesse',
@@ -201,7 +201,7 @@ export const ZONES: Record<Zone, { label: string; level: number; note: string; i
     label: "Parcours d'obstacles",
     level: 3,
     note: 'grimper, franchir, se suspendre',
-    ids: ['cliff', 'bridge', 'dipbars', 'quarterpipe', 'levelpass', 'highroller', 'swing', 'monkeybars', 'ledge', 'flip', 'matchball', 'actiontower-xl', 'targetjump'],
+    ids: ['cliff', 'bridge', 'dipbars', 'quarterpipe', 'levelpass', 'highroller', 'swing', 'monkeybars', 'ledge', 'matchball', 'actiontower-xl'],
   },
   sensations: {
     label: 'Sensations',

@@ -1203,8 +1203,44 @@ export class Viewport {
   }
 
   screenshot(): string {
+    const intro = this.intro;
+    if (intro) this.poseIntro(Infinity); // l'image montre toujours le parc entier
     this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement.toDataURL('image/png');
+    const url = this.renderer.domElement.toDataURL('image/png');
+    if (intro) {
+      this.poseIntro(intro.t);
+      this.renderer.render(this.scene, this.camera);
+    }
+    return url;
+  }
+
+  /** Assemblage du parc : les modules sortent de l'eau l'un après l'autre, depuis l'entrée. */
+  private intro: { t: number; at: Map<string, number>; end: number } | null = null;
+  playIntro() {
+    const mods = this.store.project.modules;
+    if (mods.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const far = (m: Placed) => Math.hypot(m.x - mods[0].x, m.z - mods[0].z);
+    const max = Math.max(1, ...mods.map(far));
+    this.intro = { t: 0, at: new Map(mods.map((m) => [m.uid, (far(m) / max) * 0.95])), end: 1.5 };
+    this.poseIntro(0);
+  }
+  /** Met fin à l'assemblage : chaque module à sa place. */
+  endIntro() {
+    if (this.intro) this.poseIntro(Infinity);
+    this.intro = null;
+  }
+  private poseIntro(t: number) {
+    // repères et zones n'apparaissent qu'une fois le parc assemblé
+    for (const g of [this.stepGroup, this.swimGroup, this.watchGroup, this.buoyGroup, this.anchorGroup]) g.visible = t === Infinity;
+    for (const [uid, at] of this.intro!.at) {
+      const o = this.objs.get(uid);
+      if (!o) continue;
+      const k = Math.min(1, Math.max(0, (t - at) / 0.5));
+      const q = 1 - k;
+      o.root.visible = k > 0;
+      o.root.scale.setScalar(k === 1 ? 1 : Math.max(0.01, 1 - q * q * (2.6 * q - 1.6))); // dépasse un peu, puis se pose
+      o.root.position.y = -0.7 * q * q;
+    }
   }
 
   private resize() {
@@ -1222,6 +1258,11 @@ export class Viewport {
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     this.onFrame?.(dt);
+    if (this.intro) {
+      this.intro.t += Math.min(dt, 0.05);
+      if (this.intro.t >= this.intro.end) this.endIntro();
+      else this.poseIntro(this.intro.t);
+    }
     if (this.glide) {
       const g = this.glide;
       g.t = Math.min(1, g.t + dt / 0.45);

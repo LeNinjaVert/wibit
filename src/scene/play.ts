@@ -278,6 +278,7 @@ export class PlayMode {
   start() {
     if (this.active || !this.store.project.modules.length) return false;
     this.active = true;
+    this.viewport.endIntro();
     this.savedCam = { pos: this.viewport.camera.position.clone(), target: this.viewport.controls.target.clone() };
     this.mountUI();
     document.body.classList.add('playing');
@@ -982,6 +983,15 @@ export class PlayMode {
     return true;
   }
 
+  /** TargetJump : on s'élance du tapis jaune et l'on plonge dans l'eau à travers la cible. */
+  private planTarget(a: Agent, mi: ModInfo): boolean {
+    if (mi.s.model.kind !== 'targetjump') return false;
+    const out = this.toWorld(mi, { x: 2.9, y: 0, z: 0, m: Mode.Walk });
+    if (!this.free(out.x, out.z, 0.4, mi.p.uid) || !this.walkTo(a, mi, -0.42, 0, 0.2, 'jump', 0.5, 0.4)) return false;
+    a.landing.set(out.x, -1.25, out.z);
+    return true;
+  }
+
   /** Va jusqu'à un bord d'où l'eau est libre, puis saute. */
   private planLeap(a: Agent, mi: ModInfo): boolean {
     const nav = mi.nav;
@@ -1074,6 +1084,7 @@ export class PlayMode {
   private planZone(a: Agent, mi: ModInfo, zone: ZoneSpec): boolean {
     // pas de pente jusqu'à l'eau : on saute du sommet
     if (zone.kind !== 'jump' && this.planSlide(a, mi, zone)) return true;
+    if (mi.s.model.kind === 'targetjump') return false; // on ne grimpe pas sur la cible
     const nav = mi.nav;
     if (!nav) return false;
     const { L, W } = mi.s;
@@ -1087,7 +1098,10 @@ export class PlayMode {
     let best: { n: number; o: Step } | null = null,
       top = -1;
     const r0 = (a.rng.next() - 0.5) * (alongX ? zone.hz : zone.hx);
-    for (const r of [r0, 0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+    // TripleJump : chacun sa rampe ; ailleurs, on vise le bord le plus haut
+    const lanes = mi.s.model.kind === 'humps' && mi.s.model.style === 'triple' ? a.rng.shuffle([0, -0.68, 0.68]) : null;
+    for (const r of lanes ?? [r0, 0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+      if (lanes && best) break;
       const c = clamp((alongX ? zone.z : zone.x) + r, -half, half);
       // du dehors vers le dedans : premier appui dégagé
       for (let q = far; q > 0; q -= 0.12) {
@@ -1137,14 +1151,14 @@ export class PlayMode {
     a.to.copy(to);
     // chute libre : la durée du vol découle de l'impulsion et de la hauteur
     if (style !== 2 && style !== 3) {
-      const up = Math.min(arc, style === 4 ? 0.1 : style === 0 ? 0.28 : 0.4);
+      const up = Math.min(arc, style === 6 ? 0.06 : style === 4 ? 0.1 : style === 0 ? 0.28 : 0.4);
       dur = Math.sqrt((2 * up) / 9.81) + Math.sqrt((2 * (up + Math.max(0.2, a.pos.y - to.y))) / 9.81);
       arc = (9.81 * dur * dur) / 8;
     }
     a.arc = arc;
     a.dur = dur;
     // élan : on s'accroupit avant de sauter (temps négatif), sauf glissade ou chute
-    a.t = state === 'jump' && (style === 0 || style === 1 || style === 5) ? -0.5 / dur : 0;
+    a.t = state === 'jump' && (style === 0 || style === 1 || style === 5 || style === 6) ? -0.5 / dur : 0;
     a.style = style;
   }
 
@@ -1214,7 +1228,7 @@ export class PlayMode {
         return;
       }
       if (next.s.role === 'terminal') {
-        if (this.planZone(a, next, a.rng.pick(next.s.zones)) || this.planLeap(a, next)) return;
+        if (this.planTarget(a, next) || this.planZone(a, next, a.rng.pick(next.s.zones)) || this.planLeap(a, next)) return;
         return this.walkToPort(a, mi, this.pickPort(a, mi, a.outPort));
       }
       const zones = next.s.zones.filter((z) => z.kind === 'jump' || next.s.role === 'tower');
@@ -1630,7 +1644,11 @@ export class PlayMode {
               a.wait = 0;
               return;
             }
-            this.jumpTo(a, a.landing.clone(), 1 + a.pos.y * 0.35, 0.8 + a.pos.y * 0.14, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
+            const l = this.local(a.mod!, a.landing.x, a.landing.z);
+            const through = a.mod!.s.model.kind === 'targetjump' && l.x > 2.5 && Math.abs(l.z) < 0.1;
+            // face à la cible avant de s'élancer
+            if (through && Math.abs(Math.atan2(Math.sin(a.yaw - a.aim), Math.cos(a.yaw - a.aim))) > 0.08) return;
+            this.jumpTo(a, a.landing.clone(), 1 + a.pos.y * 0.35, 0.8 + a.pos.y * 0.14, 'jump', through ? 6 : a.rng.pick([0, 0, 1, 1, 5]));
             return;
           }
           if (a.plan === 'sit') {
@@ -2029,7 +2047,7 @@ export class PlayMode {
       case 'jump':
       case 'fall':
         if (a.t < 0) return 'ready';
-        return a.style === 1 ? 'tuck' : a.style === 2 ? 'slipin' : a.style === 3 ? 'slide' : a.style === 4 ? 'tumble' : a.style === 5 ? 'star' : 'jump';
+        return a.style === 1 ? 'tuck' : a.style === 2 ? 'slipin' : a.style === 3 ? 'slide' : a.style === 4 ? 'tumble' : a.style === 5 ? 'star' : a.style === 6 ? 'dive' : 'jump';
     }
   }
 

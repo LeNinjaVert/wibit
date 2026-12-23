@@ -81,7 +81,7 @@ describe('assistant : modifications du parc', () => {
   it('remplace un obstacle par un module de même longueur', () => {
     const obst = base.find((m) => spec(m.type).role === 'obstacle' && spec(m.type).L === 3 && spec(m.type).ports.length === 2)!;
     const target = base.filter((m) => m.type === obst.type);
-    const to = ['hop', 'balancebar-s', 'quickjump', 'triplejump'].find((id) => id !== obst.type)!;
+    const to = ['hop', 'balancebar-s', 'quickjump'].find((id) => id !== obst.type)!;
     const r = replaceInPark(site, base, DEFAULT_PARAMS, (m) => m.type === obst.type, to, 999);
     expect(r.done).toBe(target.length);
     expect(errs(r.modules)).toEqual([]);

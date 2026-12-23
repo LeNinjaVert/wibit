@@ -253,7 +253,7 @@ export function fleetFlyout(host: FleetHost, rerender: () => void): HTMLElement 
         if (p.extend) host.apply([...host.store.project.modules, ...p.modules.map((m) => ({ ...m, uid: '' }))]);
         else host.apply(p.modules, `${host.store.project.name.replace(/ — .*$/, '')} — ${p.title}`);
         host.frame();
-        host.toast('Agencement affiché — Ctrl+Z pour revenir. Demandez votre devis pour les modules à ajouter.');
+        host.toast('Agencement affiché — Ctrl+Z pour revenir. Un conseiller peut chiffrer les modules à ajouter.');
       };
       box.appendChild(card);
     });

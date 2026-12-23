@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { MODULES, spec } from '../src/catalog/modules';
 import { moduleOBB, pointInOBB } from '../src/core/geometry';
+import { buildGraph } from '../src/core/graph';
 import { parkSteps, reboard, swimRoute } from '../src/core/reboard';
 import type { Placed, Project } from '../src/core/types';
 import { parseCommand } from '../src/assistant/commands';
@@ -103,6 +104,24 @@ describe('marches de remontée', () => {
     }
     expect(trapped).toBe(0);
     expect(far).toBeLessThanOrEqual(2);
+  }, 30000);
+
+  it('TripleJump, TargetJump et Flip finissent dans l’eau : une seule accroche, un saut au bout', () => {
+    for (const id of ['triplejump', 'targetjump', 'flip']) {
+      const s = spec(id);
+      expect(s.role, id).toBe('terminal');
+      expect(s.ports, id).toHaveLength(1);
+      expect(s.zones.some((z) => z.kind === 'jump'), id).toBe(true);
+    }
+  });
+
+  it('un parc généré ne commence pas par une Base au bout d’une impasse', () => {
+    for (let k = 0; k < 8; k++) {
+      const { modules } = generatePark(site, { ...DEFAULT_PARAMS, capacity: 60 + k * 15, audience: (['family', 'mixed', 'sport', 'kids'] as const)[k % 4], seed: `entree-${k}` });
+      const { usedPorts } = buildGraph(modules);
+      const stubs = modules.filter((m) => ['base', 'base-sus'].includes(m.type) && (usedPorts.get(m.uid)?.size ?? 0) < 2);
+      expect(stubs, `parc ${k}`).toEqual([]);
+    }
   }, 30000);
 
   it('l’assistant comprend les demandes sur les marches', () => {

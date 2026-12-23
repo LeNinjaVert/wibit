@@ -8,7 +8,7 @@ import { B, NB, forward, makeBody, mix, newPose, reach, sample, setQ, turn, worl
 
 export type Act =
   | 'walk' | 'climb' | 'stairs' | 'down' | 'stand' | 'talk' | 'laugh' | 'wave' | 'cheer' | 'sit' | 'rest'
-  | 'crawl' | 'duck' | 'leap' | 'hang' | 'slide' | 'bounce' | 'ready' | 'jump' | 'tuck' | 'star' | 'slipin' | 'tumble' | 'wobble' | 'tread' | 'swim' | 'back' | 'climbout' | 'signal';
+  | 'crawl' | 'duck' | 'leap' | 'hang' | 'slide' | 'bounce' | 'ready' | 'jump' | 'tuck' | 'dive' | 'star' | 'slipin' | 'tumble' | 'wobble' | 'tread' | 'swim' | 'back' | 'climbout' | 'signal';
 
 export interface Cue {
   act: Act;
@@ -255,6 +255,12 @@ export class Actor {
         speed = 0;
         root.pitch = 0.35 + c.k * 0.3;
         break;
+      case 'dive':
+        // plongeon à plat, bras tendus devant, qui pique vers l'eau à la fin
+        this.play('dive', 'standA', 0.16);
+        speed = 0;
+        root.pitch = 0.45 + 0.95 * smooth(clamp(c.k / 0.24, 0, 1)) + 0.5 * smooth(clamp((c.k - 0.5) / 0.5, 0, 1));
+        break;
       case 'slipin':
         this.play('slipin', 'standA', 0.35);
         lean = 0.1;
@@ -319,6 +325,12 @@ export class Actor {
         turn(p, fore, 0, s, 0, 0);
         this.bend(p, fore, 0.9, s);
       }
+    } else if (act === 'dive') {
+      this.legs(p, 0.04, 0.12, -0.06, 0.1, 0.03);
+      this.aim(p, B.armL, 0.12, 1, 0.1, 1);
+      this.aim(p, B.armR, -0.12, 1, 0.1, 1);
+      this.bend(p, B.foreL, 0.08, 1);
+      this.bend(p, B.foreR, 0.08, -1);
     } else if (act === 'star') {
       this.armsUp(p, 0.85, time);
       const o = 0.3 * Math.sin(Math.PI * c.k);
@@ -371,7 +383,7 @@ export class Actor {
     root.roll = this.roll;
     let ty = 0,
       tp = 0;
-    const free = act === 'swim' || act === 'back' ? 0.35 : act === 'laugh' || act === 'tuck' || act === 'tumble' ? 0 : 1;
+    const free = act === 'swim' || act === 'back' ? 0.35 : act === 'laugh' || act === 'tuck' || act === 'dive' || act === 'tumble' ? 0 : 1;
     if (c.look && free) {
       const hx = c.look.x - c.x,
         hz = c.look.z - c.z;

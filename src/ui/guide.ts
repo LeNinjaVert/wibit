@@ -1,9 +1,9 @@
-import { type Hint, type Step, type StepId } from '../core/steps';
+import type { Hint } from '../core/hints';
 import { icon } from './icons';
 import { esc, h } from './panels';
 
 /*
- * Assistance de l'éditeur : bulles d'aide des outils, étapes du projet, conseil du moment,
+ * Assistance de l'éditeur : bulles d'aide des outils, conseil du moment,
  * visite guidée et panneau d'aide.
  */
 
@@ -44,6 +44,8 @@ export function initTips() {
   let timer = 0;
   let shown: HTMLElement | null = null;
   let warmUntil = 0;
+  // après un clic, rien ne vient recouvrir ce que l'on a demandé tant que la souris n'a pas bougé
+  let still: { x: number; y: number } | null = null;
   const hide = () => {
     clearTimeout(timer);
     if (!card.hidden) warmUntil = performance.now() + 400;
@@ -73,43 +75,16 @@ export function initTips() {
     // d'un outil à l'autre, la bulle suivante vient tout de suite
     timer = window.setTimeout(() => show(el), performance.now() < warmUntil ? 40 : wait);
   };
-  document.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && enter(e.target, 380));
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    if (still && Math.hypot(e.clientX - still.x, e.clientY - still.y) < 12) return;
+    still = null;
+    enter(e.target, 380);
+  });
   document.addEventListener('focusin', (e) => (e.target as HTMLElement).matches?.(':focus-visible') && enter(e.target, 120));
   document.addEventListener('focusout', hide);
-  document.addEventListener('pointerdown', hide, true);
+  document.addEventListener('pointerdown', (e) => ((still = { x: e.clientX, y: e.clientY }), hide()), true);
   document.addEventListener('keydown', hide, true);
-}
-
-// ------------------------------------------------ étapes
-
-export function renderSteps(el: HTMLElement, steps: Step[], open: StepId | null, go: (id: StepId) => void) {
-  const TIP: Record<StepId, string> = {
-    site: 'Dimensions, profondeur et public accueilli.',
-    compose: 'Le catalogue des modules à poser.',
-    check: 'Règles de sécurité, score et conseils pour améliorer le parc.',
-    quote: 'Envoyez le parc à nos équipes : elles vous répondent avec un devis.',
-  };
-  // seulement ce qui change : le bouton garde le focus et la bulle ouverte
-  const key = JSON.stringify([steps, open]);
-  if (el.dataset.key === key) return;
-  el.dataset.key = key;
-  if (el.children.length !== steps.length) {
-    el.innerHTML = '';
-    for (const s of steps) {
-      const b = h(`<button class="step"><span class="step-n"></span><span class="step-t"><b></b><small></small></span></button>`);
-      b.onclick = () => go(s.id);
-      el.appendChild(b);
-    }
-  }
-  steps.forEach((s, i) => {
-    const b = el.children[i] as HTMLElement;
-    b.className = `step ${s.state} ${open === s.id ? 'on' : ''}`;
-    Object.assign(b.dataset, { step: s.id, tip: `Étape ${i + 1} : ${s.label}`, tipText: TIP[s.id], tipSide: 'bottom' });
-    b.setAttribute('aria-label', `Étape ${i + 1}, ${s.label} : ${s.sub}`);
-    b.querySelector('.step-n')!.innerHTML = s.state === 'done' ? icon('check', 13) : s.state === 'warn' ? '!' : String(i + 1);
-    b.querySelector('b')!.textContent = s.label;
-    b.querySelector('small')!.textContent = s.sub;
-  });
 }
 
 // ------------------------------------------------ conseil du moment

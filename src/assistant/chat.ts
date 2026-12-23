@@ -60,8 +60,8 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const FULL_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
-const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Recevoir mon devis'];
+const FULL_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Parler à un conseiller'];
+const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Parler à un conseiller'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
 /** Question suivante quand une information clé manque. */
@@ -157,7 +157,7 @@ export function initAssistant(host: ChatHost) {
       say('assistant', [`Pour vous montrer ${what}, il me faut votre parc.`, 'Connectez-vous pour retrouver vos parcs enregistrés, ou générez-en un et je pars de celui-là.']);
       setActions([
         ['Se connecter', () => host.login(() => void onMyPark(cmd))],
-        ['Générer un parc', () => {
+        ['Parc surprise', () => {
           host.newPark();
           void onMyPark(cmd);
         }],
@@ -172,7 +172,7 @@ export function initAssistant(host: ChatHost) {
     }
     if (!parks.length) {
       say('assistant', [`Aucun parc n’est affiché et votre compte n’en contient pas encore. Générez-en un, je vous montrerai ensuite ${what}.`]);
-      setActions([['Générer un parc', () => {
+      setActions([['Parc surprise', () => {
         host.newPark();
         void onMyPark(cmd);
       }]]);
@@ -289,7 +289,7 @@ export function initAssistant(host: ChatHost) {
       proposed = true;
       proposeBtn.querySelector('span')!.textContent = 'Proposer une autre version';
     }
-    say('assistant', [...intro, ...plan.summary, ...(plan.ok ? ['Le parc est affiché en 3D. Dites-moi ce qu’il faut changer, ou demandez votre devis.'] : [])]);
+    say('assistant', [...intro, ...plan.summary, ...(plan.ok ? ['Le parc est affiché en 3D. Dites-moi ce qu’il faut changer, ou montrez-le à un conseiller.'] : [])]);
     setChips(plan.ok ? followUps() : examples());
     host.track('assistant', { action: 'propose', capacity: b.capacity, budget: b.budget });
     proposeBtn.disabled = false;
@@ -387,7 +387,7 @@ export function initAssistant(host: ChatHost) {
       say('assistant', [...intro, 'Ouvrons la carte : cherchez votre lac et posez un point à l’endroit du parc. Ensuite, « Proposer un parc » le conçoit sur ce lac.']);
       host.openRealSite();
     } else if (action === 'quote') {
-      say('assistant', [...intro, 'Je vous ouvre la demande de devis : nos équipes reprennent ce parc et vous recontactent.']);
+      say('assistant', [...intro, 'Laissez vos coordonnées : un conseiller reprend ce parc et vous recontacte, avec un chiffrage si vous le souhaitez.']);
       host.requestQuote();
     } else if (action === 'variant' || ((action === 'generate' || keys.length) && (explicit || proposed)) || (explicit && action !== 'answer')) {
       // demande explicite, autre version, ou retouche d'un parc déjà proposé : on (re)génère

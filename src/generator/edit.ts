@@ -152,7 +152,7 @@ export function fixErrors(site: Site, mods: Placed[], params: GenParams, audienc
       const b = new Builder(site, params, makeRng(hashSeed(`fix-${k}`)));
       b.seed(cur);
       const island = new Set(e.uids);
-      const ok = b.free.filter((f) => island.has(f.uid)).some((f) => ['step', 'base-sus', 'base'].some((t) => !!b.attach(t, f)));
+      const ok = b.free.filter((f) => island.has(f.uid)).some((f) => ['step', 'step6', 'base-sus', 'base'].some((t) => !!b.attach(t, f)));
       if (ok) {
         cur = b.mods;
         notes.push('Accès ajouté à un îlot qui n’en avait pas.');

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ModuleSpec } from '../core/types';
 import { profile, rbox } from './builders';
-import { BLUE, TOP, Y0, bar, extrudeX, frogTex, hull, lathe, logo, mark, mats, numTex, pad, pads, pipe, put, slab, smooth, stdBase, sweep, type G, type P3, type Station } from './kit';
+import { BLUE, TOP, Y0, arrowTex, bar, extrudeX, frogTex, hull, lathe, logo, mark, mats, numTex, pad, pads, pipe, put, skin, slab, smooth, stdBase, sweep, type G, type P3, type Station } from './kit';
 
 /* Obstacles bas : poutres, haies, sauts, ponts, trampolines — d'après leurs rendus officiels. */
 
@@ -249,15 +249,83 @@ const target: Make = (g) => {
   pads(g, 6, 2, 0.62);
 };
 
+/** TripleJump — trois rampes côte à côte, celle du milieu plus haute, qui finissent à pic au-dessus de l'eau. */
+const tripleJump: Make = (g) => {
+  const m = mats();
+  const X0 = -1.03,
+    X1 = 1.5,
+    HW = 1;
+  const ease = (a: number, b: number, v: number) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const height = (x: number, z: number) => {
+    const u = Math.min(1, (x - X0) / (X1 - 0.28 - X0)); // plat juste avant le nez
+    const ridge = 1 - ease(0.27, 0.42, Math.abs(z));
+    return TOP + 0.5 * Math.pow(u, 0.92) + 0.31 * ridge * ease(0.12, 0.8, u);
+  };
+  const zs = Array.from({ length: 41 }, (_, i) => Math.sin(((i / 40) * 2 - 1) * (PI / 2)) * 0.35 + ((i / 40) * 2 - 1) * 0.65).map((v) => v * HW);
+  // arrondi des arêtes : r mètres avant le bord
+  const round = (d: number, r: number) => (d >= r ? 0 : r - Math.sqrt(Math.max(0, r * r - (r - d) * (r - d))));
+  const front = (z: number) => X1 - round(HW - Math.abs(z), 0.14);
+  const rows: P3[][] = [];
+  for (let i = 0; i <= 26; i++) {
+    const x = X0 + ((X1 - 0.13 - X0) * i) / 26;
+    rows.push(zs.map((z) => [Math.min(x, front(z) - 0.13), height(x, z) - round(HW - Math.abs(z), 0.09), z]));
+  }
+  // nez arrondi, puis paroi avant légèrement bombée jusqu'à l'eau
+  for (let i = 1; i <= 7; i++) {
+    const a = (i / 7) * (PI / 2);
+    rows.push(zs.map((z) => [front(z) - 0.13 + 0.13 * Math.sin(a), height(X1, z) - round(HW - Math.abs(z), 0.09) - 0.13 * (1 - Math.cos(a)), z]));
+  }
+  for (let i = 1; i <= 6; i++) {
+    const last = rows[32];
+    rows.push(zs.map((z, k) => [front(z) - 0.1 * (i / 6) ** 2, last[k][1] + (Y0 - last[k][1]) * (i / 6), z]));
+  }
+  put(g, skin(rows, m.yellow));
+  // flancs verts légèrement bombés, raccordés au nez jaune
+  const X2 = front(HW),
+    yTop = height(X1, HW) - 0.09;
+  const nose = (y: number) => {
+    const d = yTop - y; // sous l'arête
+    return d < 0.13 ? X2 - 0.13 + Math.sqrt(Math.max(0, 0.13 ** 2 - (0.13 - d) ** 2)) : X2 - 0.1 * ((d - 0.13) / (yTop - 0.13 - Y0)) ** 2;
+  };
+  for (const k of [-1, 1]) {
+    const flank: P3[][] = [];
+    for (let i = 0; i <= 30; i++) {
+      const x = X0 + ((X2 - X0) * i) / 30;
+      const y = height(x, HW) - 0.09;
+      flank.push(Array.from({ length: 16 }, (_, j) => {
+        const yy = y + (Y0 - y) * (j / 15);
+        return [Math.min(x, nose(yy)), yy, k * (HW + 0.03 * Math.sin((j / 15) * PI) * Math.min(1, (30 - i) / 5))] as P3;
+      }));
+    }
+    put(g, skin(flank, m.green, () => [0, 0, k]));
+  }
+  pad(g, -1.22, 0, PI, 2, 0.56);
+  for (const [n, z] of [[2, -0.68], [1, 0], [3, 0.68]] as const) {
+    const up = (x: number): P3 => [x, height(x, z) + 0.012, z];
+    const tilt = (x: number): P3 => [-(height(x + 0.1, z) - height(x - 0.1, z)) / 0.2, 1, 0];
+    mark(g, numTex(n), 0.26, 0.26, up(-0.72), tilt(-0.72), [1, 0, 0]);
+    mark(g, arrowTex(), 0.24, 0.6, up(-0.22), tilt(-0.22), [-1, 0, 0]);
+  }
+  for (const k of [-1, 1]) mark(g, logo(), 0.72, 0.36, [0.95, 0.27, k * 1.045], [0, 0, k]);
+};
+
 const targetJump: Make = (g) => {
   const m = mats();
   // plateforme d'élan côté connexion −x, puis paroi verte percée d'une cible, bras latéral en pente
   put(g, rbox(1.5, 0.3, 2, m.green, 0.1), -0.5, 0.03);
   put(g, rbox(0.9, 0.05, 1.1, m.yellow, 0.02), -0.45, TOP + 0.012, 0.3);
-  pads(g, 3, 2, 0.5);
+  pad(g, -1.25, 0, PI, 2, 0.5);
   put(g, rbox(1.0, 0.24, 0.5, m.green, 0.1), 0.6, 0.0, -0.75);
   const hole: [number, number][] = Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * PI * 2) * 0.46, 0.92 + Math.sin((i / 24) * PI * 2) * 0.5]);
-  const shape = new THREE.Shape([[-1.0, 0.15], [1.05, 0.15], [1.08, 1.0], [0.85, 1.5], [0.4, 1.68], [-0.4, 1.68], [-0.85, 1.5], [-1.08, 1.0]].map(([z, y]) => new THREE.Vector2(z, y)));
+  const shape = new THREE.Shape(Array.from({ length: 48 }, (_, i) => {
+    // carré aux angles très arrondis, un peu plus large que haut
+    const a = (i / 48) * PI * 2;
+    const p = (v: number) => Math.sign(v) * Math.abs(v) ** 0.52;
+    return new THREE.Vector2(p(Math.cos(a)) * 1.05, 0.8 + p(Math.sin(a)) * 0.88);
+  }));
   shape.holes.push(new THREE.Path(hole.map(([z, y]) => new THREE.Vector2(z, y))));
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.08, bevelSegments: 3, curveSegments: 16 });
   geo.rotateY(-PI / 2);
@@ -322,7 +390,6 @@ const flip: Make = (g) => {
   put(g, hull([[1.38, 2.025, Y0 - 0.02, 1.025], [1.46, 2.025, Y0 - 0.02, 1.025]], m.white, { n: 3, seg: 24, round: 0 }, 1));
   put(g, profile([[-2.9, Y0], [-1.75, Y0], [-1.72, 0.62], [-1.95, 0.9], [-2.12, 0.86], [-2.3, 0.3], [-2.9, TOP]], 1.9, m.blue, 0.07));
   put(g, rbox(0.1, 0.17, 1.6, m.yellow, 0.05), -2.88, 0.01);
-  pad(g, 2.63, 0, 0, 1.6, 0.5);
   for (const k of [-1, 1]) {
     mark(g, frogTex(BLUE), 0.8, 0.8, [0.2, 0.5, k * 1.0], side(k));
     mark(g, logo(), 0.7, 0.35, [2.05, 0.45, k * 0.98], side(k));
@@ -394,6 +461,7 @@ export const OBSTACLES: Record<string, Make> = {
   'quickjump-l': quickJump(6),
   target,
   targetjump: targetJump,
+  triplejump: tripleJump,
   'trampoline-2': trampoline(false),
   'trampoline-4': trampoline(true),
   flip,

@@ -121,7 +121,7 @@ function readBody(req) {
     });
   });
 }
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', created_at: u.created_at ?? null, access: publicAccess(u) });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', optin: !!u.optin_at, created_at: u.created_at ?? null, access: publicAccess(u) });
 const validProject = (p) => p && p.version === 1 && Array.isArray(p.modules) && p.site && typeof p.name === 'string';
 const cleanStats = (s) => {
   if (!s || typeof s !== 'object') return {};
@@ -272,7 +272,7 @@ async function api(store, req, res, path) {
   }
 
   if (req.method === 'POST' && path === '/api/auth/register') {
-    const { email, password, name, company, phone } = await readBody(req);
+    const { email, password, name, company, phone, optin } = await readBody(req);
     const e = str(email).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { error: 'Adresse e-mail invalide.' });
     if (String(password ?? '').length < 8) return send(res, 400, { error: 'Le mot de passe doit faire au moins 8 caractères.' });
@@ -282,6 +282,7 @@ async function api(store, req, res, path) {
       name: str(name, 80) || e.split('@')[0],
       company: str(company, 120),
       phone: str(phone, 40),
+      optin_at: optin === true ? new Date().toISOString() : null,
       pass: await hashPassword(String(password)),
       role: ADMIN_EMAILS.has(e) ? 'admin' : 'user',
     });
@@ -318,6 +319,8 @@ async function api(store, req, res, path) {
       patch.name = name;
     }
     for (const k of ['company', 'phone']) if (k in body) patch[k] = str(body[k], 120);
+    // accord pour être recontacté : daté quand il est donné, effacé quand il est retiré
+    if ('optin' in body && !!body.optin !== !!user.optin_at) patch.optin_at = body.optin === true ? new Date().toISOString() : null;
     if (body.newPassword) {
       if (String(body.newPassword).length < 8) return send(res, 400, { error: 'Le nouveau mot de passe doit faire au moins 8 caractères.' });
       if (!(await checkPassword(String(body.password ?? ''), user.pass))) return send(res, 400, { error: 'Mot de passe actuel incorrect.' });

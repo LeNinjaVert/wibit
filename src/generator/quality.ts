@@ -100,7 +100,8 @@ export function parkQuality(project: Project, graph = buildGraph(project.modules
   const rules = errors ? 0 : Math.max(0, 20 - warnings * 5);
 
   // circulation : part du parc où l'on peut tourner, nombre de chemins, culs-de-sac
-  const ends = issues.filter((i) => i.rule === 'R13').length;
+  // (une Base ou une Base SUS a deux raccords : en bout de chemin, elle ne mène nulle part)
+  const ends = issues.filter((i) => i.rule === 'R13').length + mods.filter((m) => ['base', 'base-sus'].includes(m.type) && (graph.adj.get(m.uid)?.size ?? 0) === 1).length;
   const share = onLoops(graph, mods).size / Math.max(1, walk.length);
   const want = pool || small ? 1 : stats.capacity < 110 ? 2 : 3;
   // en bassin, un long parcours d'un seul tenant fait le même travail qu'une boucle

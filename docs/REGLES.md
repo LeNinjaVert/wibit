@@ -104,8 +104,9 @@ Branche   := port libre d'un connecteur → Obstacle{0..3} Fin
 Boucle    := T-Connect → A → Virage → M → Virage → Bas(avec Junction) → Virage → M → Virage → B → T
 ```
 
-1. **Accès sur le rivage** : StartGate SUS / Step 6 pour les grands parcs, Base SUS pour
-   les enfants, LaunchGate pour le sportif. Orienté vers le large.
+1. **Accès sur le rivage** : Step ou Step 6, StartGate SUS pour les grands parcs et le sportif.
+   Orienté vers le large. Une Base ou une Base SUS ne sert d'entrée qu'en dernier recours : au bout
+   d'un parcours, elle ferait une impasse.
 2. **Boucle InfinityLoop** (option) : rectangle fermé dont les côtés opposés ont la même
    longueur (modules de 3 / 6 m), accroché par un T-Connect SUS. La Junction du côté opposé
    sert de départ au parcours principal → pas de cul-de-sac, flux continu.
@@ -120,9 +121,11 @@ Boucle    := T-Connect → A → Virage → M → Virage → Bas(avec Junction) 
      posé est pénalisé, le même module deux fois de suite quasi exclu), MatchTrack favorisé
      en profil sportif.
 4. **Fins de parcours** : uniquement des modules `terminal` (Slope, TakeOff, ActionLoop,
-   Springboard, Wave, Mountain, EndRise). **Rien ne peut être posé après un toboggan** :
+   Springboard, Wave, Mountain, EndRise, TripleJump, TargetJump, Flip). **Rien ne peut être posé
+   après un toboggan ou un saut** :
    ces modules n'ont qu'une connexion, et leur zone de sortie doit être libre.
    Le grand toboggan demandé (Wave / Mountain / ActionLoop) est fortement prioritaire.
+   Un parc de 100 places ou plus en a au moins deux.
 5. **Branches** : les ports libres des jonctions sont développés en courtes branches
    (1 à 4 modules + fin) jusqu'à atteindre la capacité visée.
 6. **Culs-de-sac** : les extrémités libres d'obstacles reçoivent un Slope / TakeOff.

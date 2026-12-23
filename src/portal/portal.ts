@@ -25,7 +25,7 @@ import { eur, num } from '../io/export';
 import { loadRealModels } from '../models/glb';
 import { renderThumbnails } from '../scene/thumbnails';
 import { LITTLE_LIMITS } from '../core/edition';
-import { PRIVACY, account } from '../ui/account';
+import { PRIVACY, account, optinField } from '../ui/account';
 import { isMax, priceText } from '../ui/access';
 import { LOGO, icon } from '../ui/icons';
 import { parseInventory } from '../ui/season';
@@ -908,6 +908,7 @@ function renderProfile(main: HTMLElement) {
         <label class="field full">Nom<input data-k="name" value="${esc(u!.name ?? '')}" autocomplete="name"></label>
         <label class="field full">Société / site<input data-k="company" value="${esc(u!.company ?? '')}" autocomplete="organization"></label>
         <label class="field full">Téléphone<input data-k="phone" type="tel" value="${esc(u!.phone ?? '')}" autocomplete="tel"></label>
+        ${optinField(u!.optin)}
       </div><div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div></div>
       <div class="card"><h2>Mot de passe</h2><div class="fields">
         <label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>
@@ -920,7 +921,7 @@ function renderProfile(main: HTMLElement) {
   const v = (k: string) => main.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
   main.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
     try {
-      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim() });
+      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim(), optin: main.querySelector<HTMLInputElement>('[name=optin]')!.checked });
       toast('Profil enregistré');
       shell();
       go();
