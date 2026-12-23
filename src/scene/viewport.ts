@@ -10,13 +10,13 @@ import type { Project } from '../core/types';
 import { buildTerrain } from './terrain';
 import { createWater, type Water } from './water';
 import { DECOR, decorModel, groundY } from './decor';
-import { realModel } from '../models/glb';
 import { isOffshore } from '../editor/flag';
 import { findSnap } from '../core/snap';
 import type { Placed } from '../core/types';
 import type { Store } from '../editor/store';
 import { RULES, edgeMarginOf } from '../rules/validate';
 import { buildModel } from '../models/builders';
+import { setYaw } from './pose';
 import { visibilityGrid, watchRange } from '../core/surveillance';
 
 export interface ViewOptions {
@@ -165,14 +165,6 @@ export class Viewport {
   private marquee: { x0: number; y0: number; el: HTMLDivElement; additive: boolean; base: string[] } | null = null;
   onFlag?: (x: number, z: number) => void;
   private decorObjs = new Map<string, { type: string; root: THREE.Group; ring: THREE.LineLoop }>();
-  /** Modèles 3D réalistes (GLB) quand ils existent, sinon rendu procédural. */
-  realistic = true;
-  /** Reconstruit tous les modules (après chargement des modèles réalistes ou changement d'affichage). */
-  rebuildModules() {
-    for (const o of this.objs.values()) this.scene.remove(o.root);
-    this.objs.clear();
-    this.sync();
-  }
   /** Aménagement sélectionné (gradins, transats…). */
   decorSelected: string | null = null;
   /** Sélection d'un aménagement (null : aucun). */
@@ -566,7 +558,7 @@ export class Viewport {
       }
       if (!o) o = this.createObj(m);
       o.root.position.set(m.x, 0, m.z);
-      o.root.rotation.y = m.rot;
+      setYaw(o.root, m.rot);
       const flag = derived.flagged.get(m.uid);
       const sel = selection.has(m.uid);
       const lm = (o.outline.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
@@ -591,7 +583,7 @@ export class Viewport {
     const s = spec(m.type);
     const root = new THREE.Group();
     root.userData.uid = m.uid;
-    const model = (this.realistic ? realModel(s) : null) ?? buildModel(s);
+    const model = buildModel(s);
     model.traverse((c) => (c.userData.uid = m.uid));
     root.add(model);
     const outline = selectionFrame(s.L, s.W);

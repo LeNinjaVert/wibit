@@ -4,7 +4,6 @@ import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS } from '../catalog/modules';
 import type { ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
-import { realModel } from '../models/glb';
 import './moduleSheet.css';
 
 /*
@@ -106,7 +105,7 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
   const water = new THREE.Mesh(new THREE.CircleGeometry(Math.max(s.L, s.W) * 1.1, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5aa9d6, transparent: true, opacity: 0.35, roughness: 0.2 }));
   water.position.y = -0.01;
   scene.add(water);
-  const m = realModel(s) ?? buildModel(s);
+  const m = buildModel(s);
   scene.add(m);
   const box = new THREE.Box3().setFromObject(m);
   const c = box.getCenter(new THREE.Vector3());

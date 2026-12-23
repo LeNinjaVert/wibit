@@ -1,3 +1,5 @@
+@import "../admin/admin.css";
+@import "../ui/dialog.css";
 /* Espace client (/compte) : complète la feuille de l'administration (cadre, cartes, tableaux, tiroir). */
 
 .top a.mark {

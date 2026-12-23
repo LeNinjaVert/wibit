@@ -1,0 +1,120 @@
+/*
+ * Fenêtres et en-têtes : bandeau d'eau dont la vague citron puis blanche porte de vrais modules du catalogue.
+ * Partagé par l'éditeur et l'espace client.
+ */
+.dlg-head,
+.fly-head,
+.assistant-panel header,
+.catalog-head,
+.module-sheet header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-bottom: 0;
+  background: linear-gradient(105deg, #003865 25%, #005a9c 72%, #0b7fc4);
+  color: #fff;
+}
+.dlg-head {
+  padding: 22px 24px 40px;
+}
+.dlg-head::before,
+.dlg-head::after,
+.fly-head::before,
+.fly-head::after,
+.assistant-panel header::before,
+.assistant-panel header::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: -120px;
+  bottom: -1px;
+  height: 22px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='22'%3E%3Cpath d='M0 9q30-14 60 0t60 0v13H0z' fill='%23c8d400'/%3E%3C/svg%3E") repeat-x;
+  animation: dlg-wave 9s linear infinite;
+}
+.dlg-head::after,
+.fly-head::after,
+.assistant-panel header::after {
+  height: 17px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='17'%3E%3Cpath d='M0 7q30-12 60 0t60 0v10H0z' fill='%23fff'/%3E%3C/svg%3E");
+}
+@keyframes dlg-wave {
+  to {
+    transform: translateX(-120px);
+  }
+}
+/* modules posés sur la vague */
+.dlg-head:has(.dlg-art) {
+  padding-right: 230px;
+}
+.dlg-art {
+  position: absolute;
+  z-index: -1;
+  right: 14px;
+  bottom: 2px;
+  display: flex;
+  align-items: flex-end;
+}
+.dlg-art i {
+  display: block;
+  width: 118px;
+  height: 84px;
+  background: center bottom / contain no-repeat;
+  filter: drop-shadow(0 5px 4px rgba(0, 25, 50, 0.35));
+  animation: dlg-float 4.2s ease-in-out infinite;
+}
+.dlg-art i + i {
+  margin-left: -18px;
+  animation-delay: -2.1s;
+}
+@keyframes dlg-float {
+  50% {
+    transform: translateY(-4px) rotate(-1.4deg);
+  }
+}
+dialog[open] {
+  animation: dlg-in 0.3s cubic-bezier(0.2, 1.15, 0.4, 1);
+}
+dialog[open]::backdrop {
+  animation: dlg-fade 0.2s ease-out;
+}
+@keyframes dlg-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+@keyframes dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 560px) {
+  .dlg-head:has(.dlg-art) {
+    padding-right: 118px;
+  }
+  .dlg-art {
+    right: 4px;
+  }
+  .dlg-art i {
+    width: 100px;
+    height: 70px;
+  }
+  .dlg-art i + i {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  dialog[open]::backdrop,
+  .dlg-art i,
+  .dlg-head::before,
+  .dlg-head::after,
+  .fly-head::before,
+  .fly-head::after,
+  .assistant-panel header::before,
+  .assistant-panel header::after {
+    animation: none;
+  }
+}

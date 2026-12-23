@@ -22,6 +22,11 @@ export const h = (html: string) => {
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const level = (n: number) => `<span class="level" title="Difficulté ${n}/5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 export const sizeOf = (s: ModuleSpec) => s.displaySize ?? `${num(s.L)} × ${num(s.W)} m`;
+/** Image d'un module en fond d'élément ; posée tout de suite si elle est prête, sinon dès qu'elle l'est (`showArt`). */
+export const moduleArt = (id: string) => `<i data-art="${id}"${thumbs.get(id) ? ` style="background-image:url(${thumbs.get(id)})"` : ''}></i>`;
+export const showArt = (id: string) => document.querySelectorAll<HTMLElement>(`[data-art="${id}"]`).forEach((e) => (e.style.backgroundImage = `url(${thumbs.get(id)})`));
+/** Modules qui flottent sur la vague d'un en-tête. */
+export const headArt = (...ids: string[]) => `<span class="dlg-art" aria-hidden="true">${ids.map(moduleArt).join('')}</span>`;
 const thumbImg = (id: string) => (thumbs.get(id) ? `<img alt="" src="${thumbs.get(id)}">` : '');
 
 const SHORT_CAT: Record<Category, string> = {
@@ -355,7 +360,6 @@ export function siteFlyout(store: Store, onChange: () => void, gps = true): HTML
   const { site, audience } = store.project;
   const pool = site.kind === 'pool';
   const el = h(`<div>
-    <h3>${pool ? 'Bassin de piscine' : "Plan d'eau"}</h3>
     <div class="fields">
       <label class="field">Longueur${pool ? '' : ' (rivage)'}<input type="number" min="${pool ? 8 : 15}" max="400" step="${pool ? 0.5 : 1}" data-k="length" value="${site.length}"></label>
       <label class="field">Largeur<input type="number" min="${pool ? 6 : 15}" max="400" step="${pool ? 0.5 : 1}" data-k="width" value="${site.width}"></label>

@@ -1,6 +1,6 @@
 import type { Project } from '../core/types';
 import { parseProject } from '../io/export';
-import { esc, h } from './panels';
+import { esc, h, headArt } from './panels';
 import { LOGO, icon } from './icons';
 
 /*
@@ -194,6 +194,7 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
             <li>${icon('check', 16)} Un conseiller pour en parler, si vous voulez</li>
             <li>${icon('check', 16)} Une place dans la galerie, avec ses coups de cœur</li>
           </ul>
+          ${headArt('slope', 'dome')}
         </aside>
         <form class="auth-form" method="dialog">
           <div class="auth-tabs">
@@ -263,7 +264,7 @@ export interface ParksHost {
 /** Panneau « Mes parcs » (comptes). */
 export function parksFlyout(host: ParksHost, rerender: () => void): HTMLElement {
   if (!account.loggedIn) {
-    const el = h(`<div><h3>Mes parcs</h3>
+    const el = h(`<div>
       <div class="empty">Connectez-vous pour enregistrer vos parcs en ligne, les retrouver partout et importer un parc existant.</div>
       <div class="btn-row"><button class="btn primary" data-a="login">Se connecter / créer un compte</button></div></div>`);
     el.querySelector<HTMLElement>('[data-a=login]')!.onclick = host.login;

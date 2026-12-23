@@ -1,6 +1,5 @@
 import { APP_NAME, CLIENT_NAME, PRODUCT_NAME } from './brand';
 import { MODULES, spec } from './catalog/modules';
-import { hasRealModel, loadRealModels } from './models/glb';
 import { attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
 import { Store } from './editor/store';
@@ -27,7 +26,7 @@ import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
+import { BLOCKS, esc, h, headArt, initCatalog, moduleArt, showArt, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
 import { helpFlyout, initTips, offerTour, renderHint, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
 import { hintFor } from './core/hints';
 import { rangeShort } from './core/edition';
@@ -40,22 +39,13 @@ import { openPublish } from './ui/publish';
 
 const store = new Store();
 const viewport = new Viewport(document.getElementById('viewport')!, store);
-// modèles 3D réalistes (GLB de public/models, générés par IA depuis les rendus officiels puis recalés aux dimensions)
 const onThumb = (id: string, url: string) => {
   thumbs.set(id, url);
   catalog.setThumb(id);
+  showArt(id);
   // rafraîchie si la barre montre ce module, y compris quand elle reprend ceux du parc affiché
   if (quickModules().includes(id)) refreshHotbar();
 };
-/** Modèles réalistes prêts ou réorientés : scène et vignettes à jour. */
-function refreshRealModels() {
-  viewport.rebuildModules();
-  renderThumbnails(MODULES.filter((m) => hasRealModel(m.id)), onThumb);
-}
-void loadRealModels(
-  (id) => MODULES.find((m) => m.id === id) ?? null,
-  () => refreshRealModels(),
-);
 // accès console pour démonstration / tests automatisés
 (window as any).__app = { store, viewport };
 // réglages du générateur par défaut : aucune option imposée (ni boucle InfinityLoop, ni grand toboggan, ni modules autonomes)
@@ -399,25 +389,44 @@ function openGeneratorDialog() {
   const p = { ...genParams, audience: store.project.audience, ...(max ? {} : { shape: undefined, budget: 0, course: false }) };
   const seg = (k: string, opts: [string, string][], cur: string) =>
     `<div class="seg" data-seg="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  const check = (k: keyof GenParams, label: string) => `<label class="check-pill"><input type="checkbox" data-k="${k}" ${p[k] ? 'checked' : ''}> ${label}</label>`;
+  const option = (k: keyof GenParams, art: string, label: string, text: string) =>
+    `<label class="option ${p[k] ? 'on' : ''}"><input type="checkbox" data-k="${k}" ${p[k] ? 'checked' : ''}>${moduleArt(art)}<span><b>${label}</b><small>${text}</small></span></label>`;
+  // un module et quelques mots par public
+  const who: Record<GenParams['audience'], [string, string]> = {
+    kids: ['hop', 'De 6 à 12 ans'],
+    family: ['dome', 'Petits et grands'],
+    sport: ['monkeybars', 'Ados et adultes'],
+    mixed: ['trampoline-4', 'Du calme au sport'],
+  };
+  const audiences = Object.keys(AUDIENCE_LIMITS) as GenParams['audience'][];
   dlg.innerHTML = `
-    <div class="dlg-head"><h2>Un parc sur mesure</h2><p>Un parc complet et cohérent : accès, parcours rythmé, jonctions, boucle, toboggans en fin de parcours, surveillance et balisage.</p></div>
-    <div class="dlg-body"><div class="fields">
-      <label class="field full">Public${seg('audience', (Object.keys(AUDIENCE_LIMITS) as GenParams['audience'][]).map((a) => [a, AUDIENCE_LIMITS[a].label.split(' (')[0]]), p.audience)}</label>
+    <div class="dlg-head"><h2>Un parc sur mesure</h2><p>Dites-nous pour qui et pour combien de monde&nbsp;: le parc se construit tout seul.</p>${headArt('slope', 'guardtower')}</div>
+    <div class="dlg-body">
+      <section><h3>Pour qui ?</h3><div class="pick" data-seg="audience">${audiences.map((a) => `<button type="button" data-v="${a}" class="${a === p.audience ? 'on' : ''}" aria-pressed="${a === p.audience}"><span class="pool">${moduleArt(who[a][0])}</span><b>${AUDIENCE_LIMITS[a].label.split(' (')[0]}</b><small>${who[a][1]}</small></button>`).join('')}</div></section>
       ${max ? `<label class="field full">Forme du parc${seg('shape', [['', 'Libre'], ...(Object.entries(SHAPE_LABELS) as [string, string][])], p.shape ?? '')}</label>` : ''}
-      <label class="field full">Capacité visée<div class="range-row"><input type="range" min="15" max="250" step="5" data-k="capacity" value="${p.capacity}"><output>${p.capacity}</output></div></label>
+      <section><div class="size-head"><h3>Combien de personnes en même temps ?</h3><output data-a="size"></output></div>
+        <div class="crowd" aria-hidden="true">${'<i></i>'.repeat(25)}</div>
+        <input class="water-range" type="range" min="15" max="250" step="5" data-k="capacity" value="${p.capacity}" aria-label="Nombre de personnes en même temps"></section>
       ${max ? `<label class="field full">Intensité<div class="range-row"><input type="range" min="1" max="5" step="1" data-k="intensity" value="${p.intensity}"><output>${p.intensity}</output></div></label>
-      <label class="field full">Budget maximum (HT, produits à prévoir inclus)<div class="range-row"><input type="range" min="0" max="1000000" step="10000" data-k="budget" value="${p.budget ?? 0}"><output>${p.budget ? eur(p.budget) : 'Sans limite'}</output></div></label>
-      <div class="field full">Options<div class="checks">${check('loop', 'Boucle InfinityLoop')}${check('bigSlide', 'Grand toboggan')}${check('standalones', 'Modules autonomes')}</div></div>
-      <label class="field full">Variante<input data-k="seed" value="${esc(p.seed)}"></label>` : `<div class="field full">Options<div class="checks">${check('bigSlide', 'Grand toboggan')}</div></div>`}
+      <label class="field full">Budget maximum (HT, produits à prévoir inclus)<div class="range-row"><input type="range" min="0" max="1000000" step="10000" data-k="budget" value="${p.budget ?? 0}"><output>${p.budget ? eur(p.budget) : 'Sans limite'}</output></div></label>` : ''}
+      <section><h3>Un petit plus ?</h3><div class="options">${option('bigSlide', 'slope', 'Un grand toboggan', 'Pour finir le parcours en beauté')}${max ? option('loop', 'curve', 'Boucle InfinityLoop', 'On tourne sans s’arrêter') + option('standalones', 'saturn', 'Modules autonomes', 'À l’écart du parcours') : ''}</div></section>
+      ${max ? `<label class="field full">Variante (la même redonne toujours le même parc)<input data-k="seed" value="${esc(p.seed)}"></label>` : ''}
     </div>
-    <div class="note">Plan d'eau : ${num(store.project.site.length)} × ${num(store.project.site.width)} m, profondeur ${num(store.project.site.depth)} m.${max ? ' Une même variante redonne toujours le même parc.' : ''}</div></div>
-    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button>${max ? '<button class="btn" data-a="reseed">Autre variante</button>' : ''}<button class="btn primary" data-a="go">Générer</button></div>`;
+    <div class="dlg-foot"><span class="where">Sur votre ${store.project.site.kind === 'pool' ? 'bassin' : 'plan d’eau'} de ${num(store.project.site.length)} × ${num(store.project.site.width)} m</span><button class="btn" data-a="cancel">Annuler</button>${max ? '<button class="btn" data-a="reseed">Autre variante</button>' : ''}<button class="btn-generate" data-a="go">${BLOCKS}<span>Créer mon parc</span></button></div>`;
+  const size = () => {
+    const c = p.capacity;
+    dlg.querySelector('[data-a=size]')!.innerHTML = `<b>${c}</b> · ${c < 50 ? 'petit parc' : c < 120 ? 'parc moyen' : c < 190 ? 'grand parc' : 'très grand parc'}`;
+    dlg.querySelectorAll('.crowd i').forEach((x, i) => x.classList.toggle('in', i < Math.round(c / 10)));
+    dlg.querySelector<HTMLElement>('.water-range')!.style.setProperty('--v', `${((c - 15) / 235) * 100}%`);
+  };
+  size();
   dlg.querySelectorAll<HTMLElement>('[data-seg]').forEach((g) =>
     g.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
       b.onclick = () => {
-        g.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
-        b.classList.add('on');
+        g.querySelectorAll('button').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
         (p as any)[g.dataset.seg!] = b.dataset.v || undefined;
       };
     }),
@@ -425,11 +434,20 @@ function openGeneratorDialog() {
   dlg.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
     r.oninput = () => {
       const v = Number(r.value);
+      if (r.dataset.k === 'capacity') {
+        p.capacity = v;
+        return size();
+      }
       (r.nextElementSibling as HTMLOutputElement).value = r.dataset.k === 'budget' ? (v ? eur(v) : 'Sans limite') : r.value;
       (p as any)[r.dataset.k!] = v;
     };
   });
-  dlg.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((c) => (c.onchange = () => ((p as any)[c.dataset.k!] = c.checked)));
+  dlg.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((c) => {
+    c.onchange = () => {
+      (p as any)[c.dataset.k!] = c.checked;
+      c.closest('.option')!.classList.toggle('on', c.checked);
+    };
+  });
   const seedIn = dlg.querySelector<HTMLInputElement>('[data-k=seed]');
   if (seedIn) {
     seedIn.oninput = () => (p.seed = seedIn.value || 'parc');
@@ -446,6 +464,7 @@ function openGeneratorDialog() {
     runGenerator(genParams);
   };
   dlg.showModal();
+  dlg.querySelector<HTMLElement>('.pick .on')?.focus();
 }
 
 /** Bassins de piscine proposés : [longueur, largeur, libellé]. */
@@ -465,7 +484,7 @@ function openStartDialog() {
   let pool = 0;
   dlg.innerHTML = `
     ${store.project.modules.length ? `<button class="icon-btn dlg-x" data-a="close" aria-label="Fermer et garder mon parc">${icon('x', 18)}</button>` : ''}
-    <div class="dlg-head">${isMax() ? `<h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p>` : `<h2>Dessinez votre parc aquatique</h2><p>Choisissez un plan d’eau : votre premier parc apparaît tout de suite. À vous de le transformer, de le voir vivre et de le partager.</p>`}</div>
+    <div class="dlg-head">${isMax() ? `<h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p>` : `<h2>Dessinez votre parc aquatique</h2><p>Choisissez un plan d’eau&nbsp;: votre premier parc apparaît tout de suite. À vous de le transformer, de le voir vivre et de le partager.</p>`}${headArt('actiontower-xl', 'slope')}</div>
     <div class="dlg-body start">
       <div class="mode-cards">
         <div class="mode-card">
@@ -661,6 +680,23 @@ const LAYERS: [keyof Viewport['opts'], string][] = [
   ['watch', 'Zones de surveillance et angles morts'],
 ];
 
+/** Bandeau d'un panneau : ce qu'on y trouve, et de quoi le fermer. */
+function flyoutHead(name: string): HTMLElement | null {
+  const { kind, length } = store.project.site;
+  const pool = kind === 'pool';
+  const heads: Record<string, [string, string, string]> = {
+    site: ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Ses dimensions, votre public, ses abords' : 'Ses dimensions, ou votre vrai lac'],
+    templates: ['layout', 'Modèles', pool ? `Idées pour un bassin de ${length >= 40 ? 50 : 25} m` : 'Des parcs pour s’inspirer'],
+    layers: ['layers', 'Affichage', 'Les repères visibles sur l’eau'],
+    help: ['help', 'Aide', 'Les bons gestes, en deux mots'],
+    parks: ['cloud', 'Mes parcs', 'Gardés dans votre espace'],
+  };
+  if (!heads[name]) return null;
+  const [ic, title, sub] = heads[name];
+  const head = h(`<div class="fly-head"><span class="badge">${icon(ic, 21)}</span><div><h2>${title}</h2><span>${sub}</span></div><button class="icon-btn" aria-label="Fermer">${icon('x', 17)}</button></div>`);
+  head.querySelector('button')!.onclick = closeFlyout;
+  return head;
+}
 function openFlyout(name: string) {
   const el = $('#flyout');
   if (flyout === name) return closeFlyout();
@@ -672,6 +708,8 @@ function openFlyout(name: string) {
   }
   flyout = name;
   el.innerHTML = '';
+  const head = flyoutHead(name);
+  if (head) el.appendChild(head);
   if (name === 'site' && store.project.site.kind !== 'pool') {
     const real = h(`<button class="btn primary real-btn">${icon('waves', 16)} Choisir mon site réel sur la carte</button>`);
     real.onclick = () => {
@@ -710,6 +748,7 @@ function openFlyout(name: string) {
     flyout = 'parks';
     const draw = () => {
       el.innerHTML = '';
+      el.appendChild(flyoutHead('parks')!);
       const tabs = h(`<div class="flyout-tabs"><button data-t="projects" class="${parksTab === 'projects' ? 'on' : ''}">Mes projets</button><button data-t="fleet" class="${parksTab === 'fleet' ? 'on' : ''}">Mes modules</button></div>`);
       tabs.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
         b.onclick = () => {
@@ -771,7 +810,6 @@ function openFlyout(name: string) {
     const isPool = lake.kind === 'pool';
     const sizeClass = (L: number) => (L >= 40 ? 50 : 25);
     const items = TEMPLATES.filter((t) => (t.site.kind === 'pool') === isPool && (!isPool || sizeClass(t.site.length) === sizeClass(lake.length)));
-    el.appendChild(h(`<h3>${isPool ? `Idées pour un bassin de ${sizeClass(lake.length)} m` : 'Des parcs pour s’inspirer'}</h3>`));
     const list = h(`<div class="tpl-list"></div>`);
     for (const t of items) {
       const where = isPool ? `Sur votre bassin de ${String(lake.length).replace('.', ',')} × ${String(lake.width).replace('.', ',')} m` : `Plan d’eau de ${t.site.length} × ${t.site.width} m`;
@@ -862,7 +900,6 @@ function openFlyout(name: string) {
     el.appendChild(saved);
   }
   if (name === 'layers') {
-    el.appendChild(h(`<h3>Affichage</h3>`));
     for (const [k, label] of LAYERS) {
       if (!isMax() && (k === 'watch' || k === 'anchors')) continue;
       const row = h(`<button class="switch-row"><span>${label}</span><span class="switch ${viewport.opts[k] ? 'on' : ''}"></span></button>`);
@@ -1182,7 +1219,7 @@ function requestQuote() {
     const guest = !account.loggedIn;
     dlg.innerHTML = `
     <form method="dialog" class="quote-form">
-    <div class="dlg-head"><h2>${isMax() ? 'Demander un devis' : 'Parler de ce parc'}</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous : implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p></div>
+    <div class="dlg-head"><h2>${isMax() ? 'Demander un devis' : 'Parler de ce parc'}</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('dome', 'guardtower')}</div>
     <div class="dlg-body">
       <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${isMax() ? priceText(st.total) : rangeShort(st.total)}</b><span>${isMax() ? 'estimation' : 'fourchette'} HT</span></div></div>
       ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : on les règle avec vous.</div>` : ''}
@@ -1898,7 +1935,6 @@ fetch('/api/catalog')
       applyOverrides(r.overrides);
       store.update(() => {}, false);
       catalog.redraw();
-      if (Object.values(r.overrides as Record<string, { modelRot?: number }>).some((o) => o.modelRot)) refreshRealModels();
     }
   })
   .catch(() => {});

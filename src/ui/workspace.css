@@ -1245,6 +1245,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 /* Chrome n'actualise pas la vue 3D derrière un panneau opaque qui défile : un voile imperceptible l'y oblige */
 .flyout,
 .catalog,
+.assistant-panel,
 .hud {
   opacity: 0.999;
 }

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { ModuleSpec } from '../core/types';
 import { flatShape, profile, rbox, tube } from './builders';
-import { TOP, Y0, arrowTex, decalMesh, extrudeX, frogTex, logoTex, mats, put, slopeDecal, stdBase, textTex, wallDecal, type G } from './kit';
+import { TOP, Y0, decalMesh, extrudeX, frogTex, logoTex, mats, put, slopeDecal, stdBase, type G } from './kit';
+import { FUN } from './fun';
 import { CONNECTORS } from './connectors';
 import { OBSTACLES } from './obstacles';
 import { STANDALONE } from './standalone';
@@ -155,53 +156,6 @@ function actionTowerXL(g: G) {
   slopeDecal(g, logoTex('#f4f4f0', '#2f6fc2'), 0.9, 0.45, -1.48, 2.06, zr);
 }
 
-/** GuardTower — 6 × 3 × 4 m : poste de surveillance en sablier, plateforme haute, toboggan vert, cadre bleu. */
-function guardTower(g: G) {
-  const m = mats();
-  const cx = -1.5; // axe de la tour (moitié arrière du module)
-  // cadre de base : boudins bleus sur les deux longs côtés et à l'arrière
-  for (const s of [-1, 1]) put(g, tube([[-2.85, 0.03, s * 1.35], [1.6, 0.03, s * 1.35]], 0.15, m.blue));
-  put(g, tube([[-2.85, 0.03, -1.35], [-2.85, 0.03, 1.35]], 0.15, m.blue));
-  // toboggan vert : de la taille du sablier jusqu'au plot avant, s'élargissant vers le bas
-  const top: [number, number] = [-0.95, 1.8],
-    bot: [number, number] = [2.3, 0.16];
-  const theta = Math.atan2(top[1] - bot[1], bot[0] - top[0]);
-  const ls = Math.hypot(bot[0] - top[0], top[1] - bot[1]);
-  const slab = flatShape([[0, -0.62], [ls * 0.75, -1.45], [ls, -1.45], [ls, 1.45], [ls * 0.75, 1.45], [0, 0.62]], 0.2, m.green, [], 0.06);
-  slab.rotation.z = -theta;
-  put(g, slab, top[0], top[1] - 0.2, 0);
-  put(g, rbox(0.7, 0.3, 3.0, m.green, 0.12), 1.95, Y0 + 0.15);
-  put(g, rbox(0.72, 0.3, 1.6, m.blue, 0.12), 2.64, Y0 + 0.15);
-  put(g, rbox(0.1, 0.15, 1.2, m.yellow, 0.04), 2.965, Y0 + 0.1);
-  const mid = 0.5;
-  slopeDecal(g, arrowTex(), 0.3, 0.9, top[0] + (bot[0] - top[0]) * mid + 0.02, top[1] + (bot[1] - top[1]) * mid + 0.04, 0.3, theta);
-  // sablier : 4 jambes basses (bleues à l'arrière, vertes à l'avant) vers la taille, 4 jambes jaunes vers la plateforme
-  const waistY = 1.9,
-    platY = 3.58;
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const wx = cx + sx * 0.5,
-        wz = sz * 0.48;
-      put(g, tube([[cx + sx * 1.3, 0.05, sz * 1.3], [wx, waistY, wz]], 0.16, sx < 0 ? m.blue : m.green));
-      put(g, tube([[wx, waistY + 0.35, wz], [cx + sx * 1.22, platY, sz * 1.22]], 0.15, m.yellow));
-    }
-  // taille : bandeau jaune avec le logo, tourné vers le toboggan
-  put(g, rbox(1.25, 0.6, 1.2, m.yellow, 0.1), cx, waistY + 0.18);
-  wallDecal(g, logoTex('#f4f4f0', '#2f6fc2'), 0.9, 0.45, cx + 0.64, waistY + 0.2, 0);
-  // plateforme : dessus jaune, pourtour en boudin vert, marquages rouges
-  put(g, rbox(2.75, 0.3, 2.75, m.yellow, 0.1), cx, platY + 0.15);
-  const rim: [number, number, number][] = [
-    [cx - 1.38, platY + 0.1, -1.38],
-    [cx + 1.38, platY + 0.1, -1.38],
-    [cx + 1.38, platY + 0.1, 1.38],
-    [cx - 1.38, platY + 0.1, 1.38],
-  ];
-  for (let i = 0; i < 4; i++) put(g, tube([rim[i], rim[(i + 1) % 4]], 0.13, m.green));
-  slopeDecal(g, frogTex('#d6262e'), 0.8, 0.8, cx, platY + 0.31, 0);
-  wallDecal(g, textTex('GUARD TOWER', '#d6262e'), 1.5, 0.28, cx + 1.52, platY + 0.1, 0);
-  wallDecal(g, textTex('GUARD TOWER', '#d6262e'), 1.5, 0.28, cx, platY + 0.1, 1.52, 0);
-}
-
 /** Modules modélisés à la main, par identifiant du catalogue. */
 export const HANDMADE: Record<string, (g: G, s: ModuleSpec) => void> = {
   junction,
@@ -209,10 +163,9 @@ export const HANDMADE: Record<string, (g: G, s: ModuleSpec) => void> = {
   slide,
   cliff,
   'actiontower-xl': actionTowerXL,
-  guardtower: guardTower,
   ...CONNECTORS,
   ...OBSTACLES,
   ...TOWERS,
   ...STANDALONE,
+  ...FUN,
 };
-export const isHandmade = (id: string) => id in HANDMADE;

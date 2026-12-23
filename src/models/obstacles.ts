@@ -12,7 +12,7 @@ const st = (p: P3, w: number, h: number): Station => ({ p, w, h });
 const side = (k: number, tilt = 0): P3 => [0, tilt, k];
 
 /** Boudin transversal bicolore (couleur, blanc, couleur, blanc, couleur) entre z = ±w/2. */
-function stripedLog(g: G, x: number, y: number, w: number, r: number, c: THREE.Material) {
+export function stripedLog(g: G, x: number, y: number, w: number, r: number, c: THREE.Material) {
   const m = mats();
   const q = w / 5;
   const seg = (z: number, len: number, mt: THREE.Material) => {

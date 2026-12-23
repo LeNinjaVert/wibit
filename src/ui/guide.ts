@@ -241,7 +241,7 @@ export interface HelpHost {
   close: () => void;
 }
 export function helpFlyout(topics: HelpTopic[], keys: [string, string][], host: HelpHost): HTMLElement {
-  const el = h(`<div class="help"><h3>Aide</h3>
+  const el = h(`<div class="help">
     <div class="help-top"><button class="btn primary" data-a="tour">${icon('play', 13)} Visite guidée</button><button class="btn" data-a="ask">${icon('chat', 16)} Demander à l’assistant</button></div>
     <h4>Comment faire</h4><div class="help-list"></div>
     <button class="switch-row" data-a="hints" role="switch" aria-checked="${mem.hints}"><span>Conseils pendant que je travaille</span><span class="switch ${mem.hints ? 'on' : ''}"></span></button>

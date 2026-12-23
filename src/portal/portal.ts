@@ -22,7 +22,6 @@ import {
   type UnitStatus,
 } from '../core/fleet';
 import { eur, num } from '../io/export';
-import { loadRealModels } from '../models/glb';
 import { renderThumbnails } from '../scene/thumbnails';
 import { LITTLE_LIMITS } from '../core/edition';
 import { PRIVACY, account, optinField } from '../ui/account';
@@ -1003,11 +1002,6 @@ async function start() {
   }
   shell();
   go();
-  // vignettes : modèles réalistes s'il y en a, puis rendus procéduraux
-  void loadRealModels((id) => MODULES.find((m) => m.id === id) ?? null, () => {
-    for (const id of [...thumbs.keys()]) thumbs.delete(id);
-    go();
-  });
 }
 account.onChange(() => document.querySelector('.side') && (shell(), go()));
 window.addEventListener('hashchange', () => account.loggedIn && go());

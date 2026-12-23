@@ -62,9 +62,7 @@ Parcours client : deux questions (pour qui, où : lac type ou vrai lac sur la ca
 | Modes séparés | Piscine d'un côté, lacs et sites réels de l'autre : dernières générations, modèles, projets enregistrés (« Mes projets de piscine » / « de parc ») et assistant (exemples, réponses rapides, cahier des charges) ne se mélangent pas. En piscine, « Remodeler le bassin » (forme libre ou bouton « Forme lagon ») ; un bassin de forme libre n'a pas de lignes de nage ni de plots. |
 | Plage en cinématique | Pendant la visite, sur un lac ou un vrai terrain : petit ponton en bois jusqu'au début de l'eau devant l'accès, caisse et file d'attente, vendeur de glaces, palmiers ; un plan de caméra « arrivée à la plage » les montre. |
 | Visuels officiels | `npm run refs:wibit` lit la page « All modules » de wibitsports.com et écrit `src/catalog/references.json` (89 modules : référence, dimensions, hauteur, profondeur, rendu produit, photos). L'inspecteur d'un module affiche son visuel officiel. |
-| Modèles 3D réalistes (désactivés) | `MESHY_API_KEY=… npm run models:meshy -- guardtower actiontower-xl` (ou `--all`) génère des GLB avec Meshy (Image to 3D) à partir des rendus officiels, dans `public/models/` + `index.json`. L'application les charge automatiquement à la place du rendu procédural (recalés sur l'emprise et la hauteur du module). |
-| Modules modélisés à la main | `src/models/handmade.ts` : Junction, BalanceBeam, Slide, Cliff, ActionTower XL et GuardTower modélisés en vraie géométrie d'après leur rendu officiel (volumes extrudés, tubes, symétries exactes, dimensions de la fiche, logos et marquages). Prioritaires sur les reconstructions automatiques ; étiquette « 3D modélisée » dans `/catalogue`. |
-| Conversion 2D → 3D | `scripts/model3d/` : conversion des rendus officiels en GLB avec TripoSR (open source, CPU), couleurs ramenées à la palette officielle Wibit (jaune, vert, bleu). Les modèles procéduraux utilisent aussi cette palette. |
+| Modèles 3D | Les 89 modules sont dessinés en code, sans fichier 3D externe : `src/models/handmade.ts`, `fun.ts` (GuardTower, Dome, Bend, DipBars, Deck3, Hop, WiggleBoard), `obstacles.ts` et `builders.ts`, d'après les rendus officiels et les dimensions des fiches. Les postes des maîtres-nageurs sont dans `src/catalog/posts.ts` (GuardTower : plateforme du milieu, sous le toit). |
 | Catalogue 2D / 3D | Page `/catalogue` (lien « Fiches 2D / 3D » dans le catalogue de l'outil) : pour chaque module, rendu produit officiel à côté de sa version 3D, dimensions officielles et de l'outil, hauteur, profondeur, capacité, prix ; recherche, filtres par gamme, visionneuse 3D en rotation libre, impression / PDF. |
 | Site réel | « Partir de mon site réel » (fenêtre de démarrage ou panneau Plan d'eau) : recherche d'adresse ou de lac, navigation libre sur carte satellite (uniquement pour choisir l'endroit), point posé à l'endroit du parc. Le contour réel du plan d'eau est détecté (OpenStreetMap / Overpass, ou contour du lac trouvé par la recherche) ou dessiné à la main. Par défaut le plan d'eau entier (jusqu'à 1,5 km) devient l'espace aquatique du projet ; au-delà, une zone de travail orientée sur la berge la plus proche, avec les vraies berges autour. La 3D garde le décor stylisé habituel (sable, herbe) : seule la géographie est reprise. Géoréférencé (plan d'ancrage GPS exact). |
 | Assistant | Bouton « Assistant » (et lien dans la fenêtre de départ) : le client écrit sa demande en français (« budget 500 000 €, 200 personnes, parcours sportif chronométré »), l'assistant rassemble le cahier des charges au fil de la conversation (budget, capacité, public, intensité, toboggan, boucle, parcours chronométré d'un seul tenant, taille du plan d'eau), pose les questions qui manquent, affiche une fiche récapitulative ; le bouton « Proposer ce parc » (ou « Proposer un parc d'après notre échange », ou une demande comme « vas-y, propose ») génère le parc et le résume (capacité atteinte, budget, longueur du parcours, points forts) ; relances « moins cher », « plus grand », « une autre version »… Compréhension locale par défaut ; avec `ANTHROPIC_API_KEY` sur le serveur, Claude interprète les demandes libres (limité à 20 messages/min et 200/jour par adresse IP). |
@@ -92,7 +90,7 @@ src/
   core/                  géométrie 2D (rotation, OBB, aimantation), graphe de connexions
   rules/validate.ts      moteur de règles R01–R15 + statistiques / devis
   generator/             générateur de parcs (grammaire + retour arrière + sélection par score)
-  models/builders.ts     modèles 3D procéduraux (three.js) — à remplacer par les glTF Wibit
+  models/builders.ts     modèles 3D dessinés en code (three.js)
   scene/                 viewport 3D (interaction, surcouches), vignettes du catalogue
   editor/store.ts        état, sélection, historique
   ui/, io/               panneaux, dialogues, exports
@@ -102,8 +100,7 @@ docs/REGLES.md           règles de conception proposées (à valider avec Wibit
 Le moteur (catalogue, règles, générateur) n'a **aucune dépendance à three.js** : il est
 testable en Node et réutilisable côté serveur.
 
-### Brancher les vrais modèles 3D
+### Modifier un modèle 3D
 
-`buildModel(spec)` dans `src/models/builders.ts` est le seul point d'entrée : il suffira
-d'y charger un glTF par `spec.id` (GLTFLoader) en conservant le repère
-(x = longueur, z = largeur, y = hauteur, ligne d'eau en y = 0).
+`buildModel(spec)` dans `src/models/builders.ts` est le seul point d'entrée. Repère : x = longueur,
+z = largeur, y = hauteur, ligne d'eau en y = 0. `tests/models.test.ts` vérifie les 89 modules.

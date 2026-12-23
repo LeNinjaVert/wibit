@@ -27,7 +27,7 @@
     return null;
   };
   const network = window.fetch.bind(window);
-  // version en un seul fichier : modèles et personnages sont dans la page
+  // version en un seul fichier : personnages sont dans la page
   const real = async (input, init) => {
     const name = /^https:\/\/apercu\.invalid\/([^?]+)/.exec(typeof input === 'string' ? input : input.url)?.[1];
     if (!name) return network(input, init);
@@ -38,8 +38,8 @@
     const url = typeof input === 'string' ? input : input.url;
     const at = url.startsWith('/api/') ? url.slice(4) : null;
     if (at === null) {
-      if (!/\.(glb|bin)$/.test(url)) return real(input, init);
-      // modèles et personnages : livrés en base64, certains hébergements refusent ces formats
+      if (!/\.bin$/.test(url)) return real(input, init);
+      // personnages : livrés en base64, certains hébergements refusent ces formats
       const r = await real(`${url}.json`);
       if (!r.ok) return r;
       const text = atob((await r.json()).data);

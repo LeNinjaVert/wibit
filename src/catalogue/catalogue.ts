@@ -3,8 +3,6 @@ import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS, MODULES, applyOverrides } from '../catalog/modules';
 import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
-import { hasRealModel, loadRealModels, realModel } from '../models/glb';
-import { isHandmade } from '../models/handmade';
 import { account } from '../ui/account';
 import { isMax } from '../ui/access';
 import { openModuleSheet } from '../ui/moduleSheet';
@@ -52,7 +50,6 @@ const list = app.querySelector<HTMLElement>('.list')!;
 
 function card(s: ModuleSpec): string {
   const r = refs[s.id];
-  const kind = isHandmade(s.id) ? '<span class="tag hand">3D modélisée</span>' : hasRealModel(s.id) ? '<span class="tag real">3D réaliste</span>' : '<span class="tag">3D procédurale</span>';
   const img = r?.render ? `<img src="${esc(webp(r.render))}" data-orig="${esc(r.render)}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg">Pas de rendu officiel</div>`;
   const shot = shots.get(s.id);
   return `<article class="card" data-id="${s.id}">
@@ -62,7 +59,7 @@ function card(s: ModuleSpec): string {
     </div>
     <div class="pair">
       <figure class="side"><figcaption>Officiel (2D)</figcaption>${img}</figure>
-      <figure class="side three"><figcaption>Outil (3D) ${kind}</figcaption>
+      <figure class="side three"><figcaption>Outil (3D) </figcaption>
         ${shot ? `<img src="${shot}" alt="">` : '<div class="pending">Rendu 3D…</div>'}
         <button class="rotate" data-a="view">Tourner en 3D</button></figure>
     </div>
@@ -86,7 +83,7 @@ function draw() {
 // ---------------------------------------------------------------- rendus 3D (un seul contexte WebGL)
 
 function model(s: ModuleSpec) {
-  return realModel(s) ?? buildModel(s);
+  return buildModel(s);
 }
 
 function renderShots(onDone: () => void) {
@@ -172,13 +169,11 @@ list.addEventListener(
   true,
 );
 
-// modèles faits main, modèles réalistes (GLB) s'il y en a, puis rendus procéduraux
-// réglages de l'administration (orientation des modèles 3D, modules masqués…) avant le premier rendu
+// réglages de l'administration (prix, modules masqués…) avant le premier rendu
 void fetch('/api/catalog')
   .then((r) => (r.ok ? r.json() : null))
   .then((r) => r?.overrides && applyOverrides(r.overrides))
   .catch(() => undefined)
-  .then(() => loadRealModels((id) => MODULES.find((m) => m.id === id) ?? null, () => undefined))
   .finally(() => {
   draw();
   renderShots(() => document.body.classList.add('ready'));
