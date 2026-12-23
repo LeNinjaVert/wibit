@@ -8,6 +8,7 @@ import { AUDIENCE_LIMITS, edgeMarginOf } from '../rules/validate';
 import { icon } from './icons';
 import { openModuleSheet, type SheetOptions } from './moduleSheet';
 import { AXIS_LABEL, type Axis, type ParkScore } from '../core/score';
+import { tipAttrs } from './guide';
 import { rangeShort } from '../core/edition';
 import { canUseModule, isMax, openUpgrade, priceText } from './edition';
 
@@ -141,18 +142,18 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: string) => void, onCatalog: () => void) {
   const bar = document.getElementById('hotbar')!;
   bar.innerHTML = '';
-  const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" title="Catalogue (C)">${icon(catalogOpen ? 'x' : 'grid', 20)}<span>${catalogOpen ? 'Fermer' : 'Catalogue'}</span></button>`);
+  const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" ${tipAttrs(catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module', catalogOpen ? '' : 'Ouvre le catalogue : choisissez un module, il se pose dans le parc.', 'C', 'top')}>${icon(catalogOpen ? 'x' : 'plus', 18)}<span>${catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module'}</span></button>`);
   cat.onclick = onCatalog;
   bar.appendChild(cat);
   if (catalogOpen) return;
+  bar.appendChild(
+    h(`<div class="gen-split"><button class="btn-generate" data-action="random" ${tipAttrs('Générer un parc', 'Construit un parc complet et cohérent sur votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${icon('shuffle', 18)}<span>Générer un parc</span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Réglages du générateur', 'Budget, capacité, public, style et forme du parc.', '', 'top')}>${icon('settings', 17)}</button></div>`),
+  );
+  if (!recent.length) return;
   bar.appendChild(h(`<span class="vsep"></span>`));
-  if (!recent.length) {
-    bar.appendChild(h(`<span class="hint">Ouvrez le catalogue pour poser votre premier module.</span>`));
-    return;
-  }
   recent.slice(0, 9).forEach((id, i) => {
     const s = spec(id);
-    const b = h(`<button class="slot" title="${esc(s.name)} — touche ${i + 1}"><span class="num">${i + 1}</span>${thumbImg(id)}</button>`);
+    const b = h(`<button class="slot" ${tipAttrs(s.name, `${sizeOf(s)}. Cliquez pour l’ajouter, ou glissez-le sur l’eau.`, String(i + 1), 'top')}><span class="slot-img">${thumbImg(id) || icon('package', 20)}</span><span class="slot-name">${esc(s.name)}</span></button>`);
     b.onclick = () => onAdd(id);
     b.draggable = true;
     b.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/wibit-module', id));
@@ -170,6 +171,8 @@ export interface HudHandlers {
   pick: (uids: string[]) => void;
   quote: () => void;
   business: () => void;
+  fix: () => void;
+  toggled: () => void;
   publish: () => void;
 }
 
@@ -183,12 +186,15 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
   const errors = issues.filter((i) => i.level === 'error').length;
   const warnings = issues.filter((i) => i.level === 'warning').length;
   const lvl = !st.modules ? 'info' : errors ? 'error' : warnings ? 'warning' : 'ok';
-  const label = !st.modules ? 'Aucun module' : errors ? `${errors} erreur${errors > 1 ? 's' : ''}${warnings ? ` · ${warnings} alerte${warnings > 1 ? 's' : ''}` : ''}` : warnings ? `${warnings} alerte${warnings > 1 ? 's' : ''}` : 'Parc conforme';
-  const again = () => renderHud(store, score, on);
+  const label = !st.modules ? 'Aucun module' : errors ? `${errors} point${errors > 1 ? 's' : ''} à corriger` : warnings ? `Conforme, ${warnings} conseil${warnings > 1 ? 's' : ''}` : 'Parc conforme';
+  const again = () => {
+    renderHud(store, score, on);
+    on.toggled();
+  };
   const max = isMax();
   el.classList.toggle('collapsed', hudCollapsed);
   if (hudCollapsed) {
-    el.innerHTML = `<button class="hud-pill" title="${label}. Déplier le tableau de bord">${st.modules ? ring(score) : `<span class="dot ${lvl}"></span>`}<b>${max ? eur(st.total) : rangeShort(st.total)}</b><span>${st.capacity} pers.</span>${lvl === 'error' || lvl === 'warning' ? `<span class="dot ${lvl}"></span>` : ''}${icon('chevron', 16)}</button>`;
+    el.innerHTML = `<button class="hud-pill" ${tipAttrs('Bilan du parc', `${label}. Cliquez pour voir le détail, le score et les conseils.`)}>${st.modules ? ring(score) : `<span class="dot ${lvl}"></span>`}<b>${max ? eur(st.total) : rangeShort(st.total)}</b><span>${st.capacity} pers.</span>${lvl === 'error' || lvl === 'warning' ? `<span class="dot ${lvl}"></span>` : ''}${icon('chevron', 16)}</button>`;
     el.querySelector<HTMLElement>('.hud-pill')!.onclick = () => {
       hudCollapsed = false;
       again();
@@ -196,7 +202,7 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
     return;
   }
   el.innerHTML = `
-    <div class="hud-total ${max ? '' : 'range'}"><b>${priceText(st.total)}</b><span>${max ? 'HT estimé' : 'HT, fourchette indicative'}</span><button class="icon-btn hud-fold" title="Replier">${icon('chevron', 16)}</button></div>
+    <div class="hud-total ${max ? '' : 'range'}"><b>${priceText(st.total)}</b><span>${max ? 'HT estimé' : 'HT, fourchette indicative'}</span><button class="icon-btn hud-fold" aria-label="Replier le bilan">${icon('chevron', 16)}</button></div>
     <div class="stats">
       <div class="stat"><b>${st.capacity}</b><span>personnes</span></div>
       <div class="stat"><b>${st.modules}</b><span>modules</span></div>
@@ -212,6 +218,11 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
       list.appendChild(b);
     }
     el.appendChild(list);
+    if (errors) {
+      const f = h(`<div class="hud-fix"><button class="btn">${icon('wrench', 15)} Corriger automatiquement</button></div>`);
+      f.querySelector('button')!.onclick = on.fix;
+      el.appendChild(f);
+    }
   }
   if (st.modules) {
     el.appendChild(
@@ -256,6 +267,10 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
 }
 /** Déplie le tableau de bord (mission « score »). */
 export const unfoldHud = () => (hudCollapsed = false);
+export const foldHud = () => (hudCollapsed = true);
+export const hudOpen = () => !hudCollapsed;
+/** Étape « Vérification » : bilan déplié, points à corriger visibles. */
+export const openCheck = () => ((hudCollapsed = false), (rulesOpen = true));
 
 // ------------------------------------------------ inspecteur (sélection)
 
@@ -283,7 +298,7 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
   if (!sel.length) return;
   if (sel.length > 1) {
     const price = sel.reduce((a, m) => a + spec(m.type).price, 0);
-    el.innerHTML = `<div class="insp-head"><div><b>${sel.length} modules sélectionnés</b><div class="desc">${isMax() ? `${eur(price)} HT · ` : ''}glissez l'un d'eux pour tout déplacer, Suppr pour tout supprimer</div></div></div>`;
+    el.innerHTML = `<div class="insp-head"><div><b>${sel.length} modules sélectionnés</b><div class="desc">${isMax() ? `${eur(price)} HT · ` : ''}déplacez, pivotez ou dupliquez tout le groupe</div></div></div>`;
   } else {
     const m = sel[0];
     const s = spec(m.type);
@@ -291,25 +306,25 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
     const issues = store.derived.issues.filter((i) => i.uids.includes(m.uid) && i.level !== 'info');
     el.innerHTML = `
       <div class="insp-head">${thumbImg(s.id)}<div><b>${esc(s.name)}</b><div class="desc">${esc(s.desc)}</div></div></div>
-      <div class="chips">
-        <span class="chip"><b>${sizeOf(s)}</b></span><span class="chip">H <b>${num(s.H)} m</b></span>
-        <span class="chip">Prof. <b>${num(s.depth, 2)} m</b></span>
-        <span class="chip"><b>${s.role === 'watch' ? 'Surveillance' : s.cap + ' pers.'}</b></span>
-        <span class="chip">Connexions <b>${used}/${s.ports.length}</b></span>
-        ${isMax() ? `<span class="chip"><b>${eur(s.price)}</b></span>` : ''}
-        ${s.role === 'watch' && isMax() ? `<span class="chip watch">Portée <b>${watchRange(s)} m</b></span><span class="chip watch">Voit <b>${Math.round(coverage(store.project.modules, [m]).ratio * 100)} %</b> du parc</span>` : ''}
-      </div>
+      <dl class="facts">
+        <div><dt>Taille</dt><dd>${sizeOf(s)}</dd></div>
+        <div><dt>Hauteur</dt><dd>${num(s.H)} m</dd></div>
+        <div><dt>Eau nécessaire</dt><dd>${num(s.depth, 2)} m</dd></div>
+        <div><dt>${s.role === 'watch' ? 'Rôle' : 'Capacité'}</dt><dd>${s.role === 'watch' ? 'Surveillance' : `${s.cap} pers.`}</dd></div>
+        ${s.ports.length ? `<div><dt>Côtés reliés</dt><dd>${used} sur ${s.ports.length}</dd></div>` : ''}
+        ${isMax() ? `<div><dt>Prix HT</dt><dd>${eur(s.price)}</dd></div>` : ''}
+        ${s.role === 'watch' && isMax() ? `<div><dt>Portée</dt><dd>${watchRange(s)} m</dd></div><div><dt>Parc visible</dt><dd>${Math.round(coverage(store.project.modules, [m]).ratio * 100)} %</dd></div>` : ''}
+      </dl>
       ${s.role === 'watch' && isMax() ? '<div class="note" style="margin-top:6px">Zone verte : eau visible depuis ce poste · rouge : angles morts derrière les modules hauts.</div>' : ''}
       ${issues.length ? `<div class="issue-list">${issues.map((i) => `<div class="issue"><span class="dot ${i.level}"></span><span>${esc(i.message)}</span></div>`).join('')}</div>` : ''}
       ${officialVisual(s.id)}`;
   }
   const actions = h(`<div class="insp-actions">
-      <button class="icon-btn" data-a="l" title="Pivoter à gauche (R)">${icon('rotl', 18)}</button>
-      <button class="icon-btn" data-a="r" title="Pivoter à droite">${icon('rotr', 18)}</button>
-      <button class="icon-btn" data-a="dup" title="Dupliquer (Ctrl+D)">${icon('copy', 18)}</button>
-      <button class="icon-btn" data-a="focus" title="Centrer la vue (F)">${icon('focus', 18)}</button>
-      <span class="spacer"></span>
-      <button class="icon-btn danger" data-a="del" title="Supprimer (Suppr)">${icon('trash', 18)}</button>
+      <button data-a="l" ${tipAttrs('Pivoter à gauche', 'Un quart de tour. Maj+R tourne de 15°.', 'R', 'top')}>${icon('rotl', 18)}<span>Gauche</span></button>
+      <button data-a="r" ${tipAttrs('Pivoter à droite', 'Un quart de tour.', '', 'top')}>${icon('rotr', 18)}<span>Droite</span></button>
+      <button data-a="dup" ${tipAttrs('Dupliquer', 'Pose une copie juste à côté.', 'Ctrl+D', 'top')}>${icon('copy', 18)}<span>Dupliquer</span></button>
+      <button data-a="focus" ${tipAttrs('Centrer la vue', 'Rapproche la caméra de la sélection.', 'F', 'top')}>${icon('focus', 18)}<span>Centrer</span></button>
+      <button data-a="del" class="danger" ${tipAttrs('Supprimer', 'Retire la sélection du parc. Annuler la ramène.', 'Suppr', 'top')}>${icon('trash', 18)}<span>Supprimer</span></button>
     </div>`);
   actions.querySelector<HTMLElement>('[data-a=l]')!.onclick = () => hd.rotate(90);
   actions.querySelector<HTMLElement>('[data-a=r]')!.onclick = () => hd.rotate(-90);

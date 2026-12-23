@@ -92,6 +92,8 @@ export const account = {
   })(),
   /** Identifiant serveur du parc affiché (null = jamais enregistré). */
   currentParkId: null as number | null,
+  /** Dernière version enregistrée dans le compte, pour savoir s'il reste des modifications. */
+  savedProject: '',
 
   get loggedIn() {
     return !!this.token && !!this.user;
@@ -151,13 +153,18 @@ export const account = {
   },
 
   list: () => account.call<{ parks: ParkSummary[] }>('GET', '/parks').then((r) => r.parks),
-  load: (id: number) => account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${id}`).then((r) => r.park),
+  load: (id: number) =>
+    account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${id}`).then((r) => {
+      account.savedProject = JSON.stringify(r.park.project);
+      return r.park;
+    }),
   remove: (id: number) => account.call('DELETE', `/parks/${id}`),
 
   async save(project: Project, asNew = false, stats?: ProjectStats, forQuote = false): Promise<number> {
     const id = asNew ? null : this.currentParkId;
     const r = id ? await this.call<{ park: { id: number } }>('PUT', `/parks/${id}`, { project, stats }) : await this.call<{ park: { id: number } }>('POST', '/parks', { project, stats, for_quote: forQuote });
     this.currentParkId = r.park.id;
+    this.savedProject = JSON.stringify(project);
     return r.park.id;
   },
 
@@ -172,6 +179,8 @@ export const PRIVACY = 'Vos coordonnées servent à CDLD pour gérer votre compt
  * elle propose aussi de continuer sans compte.
  */
 export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; onSkip?: () => void; onCancel?: () => void; reason?: string; title?: string; mode?: 'login' | 'register' } = {}) {
+  // aperçu hors ligne (scripts/preview) : le compte de démonstration s'ouvre sans rien demander
+  if (import.meta.env.VITE_APERCU) return void account.auth('login', '', '').then(onDone);
   const dlg = document.getElementById('auth-dialog') as HTMLDialogElement;
   let mode: 'login' | 'register' = opts.mode ?? 'login';
   const draw = (err = '') => {

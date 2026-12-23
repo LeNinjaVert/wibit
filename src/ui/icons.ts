@@ -21,6 +21,8 @@ const P: Record<string, string> = {
   save: `<path d="M4 4h12l4 4v12H4z" ${F}/><path d="M4 4h12l4 4v12H4zM8 4v5h7V4M8 20v-6h8v6"/>`,
   download: '<path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/>',
   folder: `<path d="M3 6h7l2 2h9v11H3z" ${F}/><path d="M3 6h7l2 2h9v11H3z"/>`,
+  minus: '<path d="M5 12h14"/>',
+  bulb: `<path d="M8.5 14.5a6 6 0 117 0c-.8.6-1 1.300-1 2.500h-5c0-1.200-.2-1.900-1-2.500z" ${F}/><path d="M8.500 14.500a6 6 0 117 0c-.8.6-1 1.300-1 2.500h-5c0-1.200-.2-1.900-1-2.500zM10 20.500h4"/>`,
   plus: '<path d="M12 5v14M5 12h14"/>',
   shuffle: '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c2 0 3.2-1.6 4.2-3.6M14 8.6c1-1 2-1.6 3.5-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   settings: `<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1" ${S}/><rect x="7" y="10" width="4" height="4" rx="1" ${S}/><rect x="15" y="16" width="4" height="4" rx="1" ${S}/>`,

@@ -7,3 +7,4 @@ data/
 # conversion 3D (dépendances locales)
 scripts/model3d/TripoSR/
 .venv-3d/
+dist-apercu

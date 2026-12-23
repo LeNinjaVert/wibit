@@ -63,9 +63,16 @@ select {
 [hidden] {
   display: none !important;
 }
-.viewport,
-.viewport canvas {
+/* la scène occupe l'espace laissé par la barre du haut et la colonne d'outils ; tout l'écran pendant Play */
+.viewport {
   position: fixed;
+  inset: var(--top) 0 0 var(--rail);
+}
+body.playing .viewport {
+  inset: 0;
+}
+.viewport canvas {
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -121,28 +128,6 @@ select {
   width: 30px;
   height: 30px;
 }
-.divider {
-  width: 1px;
-  height: 24px;
-  background: rgba(255, 255, 255, 0.18);
-}
-.project-name {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 6px 8px;
-  width: 260px;
-  color: #fff;
-  font-weight: 600;
-}
-.project-name:hover {
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.project-name:focus {
-  outline: none;
-  border-color: var(--lime);
-  background: var(--navy-3);
-}
 .spacer {
   flex: 1;
 }
@@ -173,14 +158,6 @@ select {
 .topbar .icon-btn:hover {
   background: var(--navy-2);
   color: #fff;
-}
-.gen-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 6px;
-  padding-left: 12px;
-  border-left: 1px solid rgba(255, 255, 255, 0.18);
 }
 .btn-generate {
   display: flex;
@@ -214,21 +191,6 @@ select {
 .btn-play:hover {
   background: var(--navy-2);
   border-color: #fff;
-}
-.user-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: #c5d6e6;
-  margin-left: 4px;
-  font-weight: 600;
-}
-.user-btn:hover {
-  background: var(--navy-2);
-  color: #fff;
 }
 .avatar {
   width: 28px;
@@ -273,20 +235,6 @@ select {
   background: var(--sky);
   color: var(--navy);
 }
-.tool.on {
-  background: var(--navy);
-  color: var(--lime);
-}
-.tool.on::before {
-  content: '';
-  position: absolute;
-  left: -8px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--lime);
-}
 .tool .key {
   position: absolute;
   right: 3px;
@@ -300,22 +248,6 @@ select {
   background: var(--line);
   margin: 6px 0;
 }
-.tool[data-tip]:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 54px;
-  top: 50%;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  background: var(--navy);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 5px 9px;
-  border-radius: 4px;
-  pointer-events: none;
-}
-
 /* ------------------------------------------------ panneaux latéraux */
 .flyout {
   position: fixed;
@@ -665,48 +597,9 @@ select {
   height: 100%;
   object-fit: contain;
 }
-.slot .num {
-  position: absolute;
-  left: 0;
-  top: 0;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 0 0 4px 0;
-  background: var(--navy);
-  color: #fff;
-  font: 700 10px/16px Inter, sans-serif;
-}
 .slot.empty-slot {
   opacity: 0.35;
   pointer-events: none;
-}
-.slot-catalog {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 80px;
-  height: 64px;
-  border-radius: 6px;
-  background: var(--navy);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 800;
-}
-.slot-catalog .ico {
-  color: var(--lime);
-}
-.slot-catalog:hover {
-  background: var(--navy-2);
-}
-.slot-catalog.on {
-  background: var(--soft);
-  color: var(--navy);
-}
-.slot-catalog.on .ico {
-  color: var(--navy);
 }
 .hotbar .vsep {
   width: 1px;
@@ -714,13 +607,6 @@ select {
   background: var(--line);
   margin: 0 4px;
 }
-.hotbar .hint {
-  color: var(--muted);
-  font-size: 13px;
-  padding: 0 10px;
-  max-width: 260px;
-}
-
 /* ------------------------------------------------ tableau de bord */
 .hud {
   position: fixed;
@@ -921,36 +807,6 @@ select {
   color: var(--muted);
   font-size: 12.5px;
 }
-.insp-actions {
-  display: flex;
-  gap: 2px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line-soft);
-}
-.insp-actions .icon-btn.danger:hover {
-  color: var(--red);
-  background: #fdecec;
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 10px;
-}
-.chip {
-  background: var(--soft);
-  border: 1px solid var(--line-soft);
-  border-radius: 4px;
-  padding: 2px 7px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.chip b {
-  color: var(--ink);
-  font-weight: 700;
-}
-
 /* ------------------------------------------------ divers */
 .tooltip {
   position: fixed;
@@ -1441,16 +1297,9 @@ body.play-idle .play-bar {
 }
 
 @media (max-width: 900px) {
-  .hud {
-    display: none;
-  }
   .catalog {
     width: calc(100% - var(--rail) - 20px);
   }
-  .project-name {
-    width: 140px;
-  }
-  .btn-generate span,
   .brand-name {
     display: none;
   }
@@ -2516,12 +2365,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   line-height: 1.1;
   font-weight: 700;
 }
-.tool.on::before {
-  left: -6px;
-}
-.tool[data-tip]:hover::after {
-  display: none;
-}
 .tool-sep {
   flex: none;
   margin: 5px 0;
@@ -2547,30 +2390,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   border-radius: 50%;
   background: var(--lime);
   color: var(--navy);
-}
-@media (max-height: 790px) {
-  .tool-name {
-    display: none;
-  }
-  .tool {
-    min-height: 40px;
-  }
-  :root {
-    --rail: 60px;
-  }
-  .tool {
-    width: 46px;
-  }
-  .tool-lock {
-    right: 4px;
-  }
-}
-.btn-missions b {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--lime);
-  color: var(--lime-ink);
-  font-size: 12.5px;
 }
 .menu button.locked > span:first-of-type {
   color: var(--muted);
@@ -2709,9 +2528,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 .brand-name {
   white-space: nowrap;
 }
-.gen-group {
-  flex: none;
-}
 @media (max-width: 1320px) {
   .user-btn > span:not(.avatar) {
     display: none;
@@ -2720,11 +2536,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 @media (min-width: 761px) and (max-width: 1360px) {
   .inspector {
     bottom: 104px;
-  }
-  .project-name {
-    flex: 0 1 170px;
-    width: 170px;
-    min-width: 60px;
   }
 }
 @media (max-width: 760px) {
@@ -2788,8 +2599,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
     gap: 6px;
     padding-right: 6px;
   }
-  .topbar .divider,
-  .project-name,
   .brand-name,
   #top-actions [data-action='undo'],
   #top-actions [data-action='redo'],

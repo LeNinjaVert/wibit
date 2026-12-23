@@ -3,7 +3,7 @@ import { MODULES, spec } from './catalog/modules';
 import { hasRealModel, loadRealModels } from './models/glb';
 import { attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
-import { Store, emptyProject } from './editor/store';
+import { Store } from './editor/store';
 import { naturalOutline } from './core/region';
 import { followStroke } from './generator/freehand';
 import { ACCESSORY_FACTOR, DEFAULT_PARAMS, SHAPE_LABELS, addToPark, extendPark, generatePark, type GenParams } from './generator/generator';
@@ -27,7 +27,10 @@ import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, unfoldHud } from './ui/panels';
+import { esc, h, initCatalog, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, unfoldHud, foldHud, hudOpen, openCheck } from './ui/panels';
+import { helpFlyout, initTips, offerTour, renderHint, renderSteps, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
+import { hintFor, projectSteps, type StepId } from './core/steps';
+import { rangeShort } from './core/edition';
 import { type Feature } from './core/edition';
 import { MISSIONS, type MissionId } from './core/missions';
 import { parkScore, type ParkScore } from './core/score';
@@ -42,7 +45,8 @@ const viewport = new Viewport(document.getElementById('viewport')!, store);
 const onThumb = (id: string, url: string) => {
   thumbs.set(id, url);
   catalog.setThumb(id);
-  if (recent.includes(id)) refreshHotbar();
+  // rafraîchie si la barre montre ce module, y compris quand elle reprend ceux du parc affiché
+  if (quickModules().includes(id)) refreshHotbar();
 };
 /** Modèles réalistes prêts ou réorientés : scène et vignettes à jour. */
 function refreshRealModels() {
@@ -112,7 +116,19 @@ $('.brand-mark').innerHTML = LOGO;
 let toastTimer = 0;
 function toast(msg: string, ms = 3400) {
   const t = $('#toast');
-  t.textContent = msg;
+  // « Ctrl+Z pour annuler » devient un vrai bouton
+  const undo = /\s*(?:—|·|\.)?\s*Ctrl\+Z pour (annuler|revenir)\.?/;
+  const m = undo.exec(msg);
+  t.textContent = msg.replace(undo, '');
+  if (m) {
+    const b = h(`<button class="toast-undo">${m[1] === 'annuler' ? 'Annuler' : 'Revenir en arrière'}</button>`);
+    b.onclick = () => {
+      store.undo();
+      t.hidden = true;
+    };
+    t.appendChild(b);
+    ms = Math.max(ms, 6000);
+  }
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (t.hidden = true), ms);
@@ -213,6 +229,7 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
   const site = opts.site ?? store.project.site;
   // départ du parc : drapeau posé sur la berge (s'il y en a un)
   const res = generatePark(site, { ...params, start: site.start });
+  const had = store.project.modules.length > 0;
   if (!res.modules.length) {
     toast(res.log[0] ?? 'Génération impossible sur ce plan d’eau.');
     return;
@@ -227,7 +244,7 @@ function runGenerator(params: GenParams, opts: { site?: Project['site']; name?: 
   // composition du parc, telle que le générateur l'a pensée (secteurs, ligne de vitesse, repos)
   const zones = res.log.filter((l) => /^(Secteurs|Ligne de vitesse) :|plateformes de repos/.test(l)).join('\n');
   if (params.shape && res.log[0]?.startsWith('Forme')) toast(res.log[0], 6000);
-  else toast(`${st.modules} modules · ${st.capacity} personnes · ${priceText(st.total)}${st.loops ? ' · boucle' : ''}${params.shape ? ` · forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''} — variante « ${params.seed} »${zones ? `\n${zones}` : ''}`, zones ? 9000 : undefined);
+  else toast(`Nouveau parc : ${st.modules} modules, ${st.capacity} personnes, ${priceText(st.total)}${params.shape ? `, forme ${SHAPE_LABELS[params.shape].toLowerCase()}` : ''}${zones ? `\n${zones}` : ''}${had ? ' — Ctrl+Z pour revenir' : ''}`, zones ? 9000 : undefined);
 }
 
 /** Parc de la galerie dont le projet affiché est parti (repris à la publication). */
@@ -389,6 +406,7 @@ function openStartDialog() {
   const dlg = $<HTMLDialogElement>('#start-dialog');
   let pool = 0;
   dlg.innerHTML = `
+    ${store.project.modules.length ? `<button class="icon-btn dlg-x" data-a="close" aria-label="Fermer et garder mon parc">${icon('x', 18)}</button>` : ''}
     <div class="dlg-head">${isMax() ? `<h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p>` : `<h2>Dessinez votre parc aquatique</h2><p>Choisissez un plan d’eau : votre premier parc apparaît tout de suite. À vous de le transformer, de le voir vivre et de le partager.</p>`}</div>
     <div class="dlg-body start">
       <div class="mode-cards">
@@ -416,6 +434,7 @@ function openStartDialog() {
         <a class="link-btn" href="/galerie">S’inspirer de la galerie</a>
       </div>
     </div>`;
+  dlg.querySelector<HTMLElement>('[data-a=close]')?.addEventListener('click', () => dlg.close());
   dlg.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => {
     b.onclick = () => {
       pool = Number(b.dataset.p);
@@ -427,7 +446,13 @@ function openStartDialog() {
     genParams = { ...genParams, audience: store.project.audience, ...params, seed: randomSeed() };
     runGenerator(genParams, { site });
     if (site.kind === 'pool') store.update((p) => (p.decor = defaultPoolDecor(p.site, decorUid)), false);
-    toast(`Voici un premier parc : « Générer un parc » en propose un autre, ${isMax() ? 'le catalogue et le stylo permettent' : 'le catalogue permet'} de l’ajuster.`, 6500);
+    account.currentParkId = null; // nouveau projet : il ne remplace pas le parc ouvert dans le compte
+    quoted = false;
+    if (tourOffered() || innerWidth < 900) toast(`Voici un premier parc. « Générer un parc » en propose un autre, ${isMax() ? 'le catalogue et le stylo permettent' : 'le catalogue permet'} de l’ajuster.`, 6500);
+    else {
+      $('#toast').hidden = true;
+      offerTour(startTour);
+    }
   };
   const go = (mode: string) => {
     track('start_mode', { mode });
@@ -442,6 +467,8 @@ function openStartDialog() {
       dlg.close();
       void openRealSite(() => {
         genParams = { ...genParams, audience: store.project.audience, capacity: 80, course: false, seed: randomSeed() };
+        account.currentParkId = null;
+        quoted = false;
         runGenerator(genParams);
       });
     }
@@ -500,10 +527,12 @@ const catalog = initCatalog(store, (t) => addModule(t), () => {
   refreshHotbar();
   refreshRail();
 });
+/** Barre du bas : modules récents ou, si rien n'a encore été posé à la main, ceux du parc affiché. */
+function quickModules(): string[] {
+  return (recent.length ? recent : [...new Set(store.project.modules.map((m) => m.type))]).filter(canUseModule).slice(0, 9);
+}
 function refreshHotbar() {
-  // rien de posé à la main encore : on propose les modules du parc affiché
-  const quick = (recent.length ? recent : [...new Set(store.project.modules.map((m) => m.type))]).filter(canUseModule).slice(0, 9);
-  renderHotbar(quick, catalog.isOpen(), (t) => addModule(t), () => {
+  renderHotbar(quickModules(), catalog.isOpen(), (t) => addModule(t), () => {
     closeFlyout();
     catalog.toggle();
   });
@@ -514,6 +543,8 @@ renderThumbnails(MODULES, onThumb);
 
 type Tool = 'select' | 'hand' | 'pen' | 'shore' | 'flag';
 let tool: Tool = 'select';
+/** Demande de devis envoyée pour le parc affiché. */
+let quoted = false;
 let flyout: string | null = null;
 let parksTab: 'projects' | 'fleet' = 'projects';
 
@@ -554,11 +585,11 @@ function setTool(t: Tool) {
   }
   if (t === 'flag') {
     catalog.close();
-    toast('Drapeau : cliquez à l’endroit où le parc doit commencer, sur la berge ou en pleine eau. Échap pour annuler.', 4500);
+    closeFlyout();
   }
   if (t === 'pen') {
     catalog.close();
-    toast('Stylo : tracez le parcours sur l’eau, relâchez pour poser les modules. Échap pour quitter.', 4500);
+    closeFlyout();
   }
   refreshRail();
 }
@@ -802,28 +833,7 @@ function openFlyout(name: string) {
     el.appendChild(profileFlyout());
   }
   if (name === 'help') {
-    el.appendChild(
-      h(`<div><h3>Commandes</h3><div class="keys">
-        <kbd>Clic</kbd><span>Sélectionner, glisser pour déplacer</span>
-        <kbd>Glisser sur l'eau</kbd><span>Sélectionner une zone (Maj : ajouter)</span>
-        <kbd>Double-clic</kbd><span>Recentrer la vue sur ce point</span>
-        <kbd>Clic molette</kbd><span>Tourner la caméra (avec n'importe quel outil)</span>
-        <kbd>H</kbd><span>Main : glisser pour tourner la caméra</span>
-        <kbd>Clic droit</kbd><span>Déplacer la vue</span>
-        <kbd>Molette</kbd><span>Zoom</span>
-        <kbd>C</kbd><span>Catalogue</span>
-        <kbd>1 – 9</kbd><span>Poser un module récent</span>
-        <kbd>P</kbd><span>Stylo (tracé à main levée)</span>
-        <kbd>B</kbd><span>Remodeler le rivage (ou clic sur la plage)</span>
-        <kbd>D</kbd><span>Drapeau de départ : où commence le parc</span>
-        <kbd>G</kbd><span>Générer un parc</span>
-        <kbd>R / Maj+R</kbd><span>Pivoter de 90° / 15°</span>
-        <kbd>Ctrl+D</kbd><span>Dupliquer</span>
-        <kbd>Suppr</kbd><span>Supprimer</span>
-        <kbd>Alt</kbd><span>Déplacer sans aimantation</span>
-        <kbd>Ctrl+Z / Ctrl+Y</kbd><span>Annuler / rétablir</span>
-      </div></div>`),
-    );
+    el.appendChild(helpFlyout(HELP(), KEYS, { tour: startTour, assistant: () => assistant.open(), onHints: refreshGuide, close: closeFlyout }));
   }
   el.hidden = false;
   refreshRail();
@@ -845,37 +855,39 @@ function refreshRail() {
   // icône, nom court, explication, touche, action, actif, fonction de Max
   type Item = [string, string, string, string, () => void, boolean, Feature?];
   const draw: Item[] = [
-    ['pen', 'Stylo', 'Tracer un parcours à main levée', 'P', () => setTool(tool === 'pen' ? 'select' : 'pen'), tool === 'pen', 'pen'],
-    ['shore', pool ? 'Bassin' : 'Berges', pool ? 'Remodeler le bassin (forme libre, lagon)' : 'Remodeler le rivage (ou cliquer sur la plage)', 'B', () => setTool(tool === 'shore' ? 'select' : 'shore'), tool === 'shore', 'shape'],
-    ['flag', 'Départ', 'Choisir où commence le parc (berge ou pleine eau)', 'D', () => setTool(tool === 'flag' ? 'select' : 'flag'), tool === 'flag', 'shape'],
+    ['pen', 'Stylo', 'Tracez un parcours à main levée : les modules suivent le trait.', 'P', () => setTool(tool === 'pen' ? 'select' : 'pen'), tool === 'pen', 'pen'],
+    ['shore', pool ? 'Forme' : 'Berges', pool ? 'Donnez une forme libre au bassin, par exemple un lagon.' : 'Remodelez le rivage point par point.', 'B', () => setTool(tool === 'shore' ? 'select' : 'shore'), tool === 'shore', 'shape'],
+    ['flag', 'Départ', 'Choisissez où commence le parc : sur la berge ou en pleine eau.', 'D', () => setTool(tool === 'flag' ? 'select' : 'flag'), tool === 'flag', 'shape'],
   ];
   const items: (Item | null)[] = [
-    ['cursor', 'Sélection', 'Cliquer un module, ou glisser sur l’eau pour sélectionner une zone', 'V', () => setTool('select'), tool === 'select'],
-    ['hand', 'Main', 'Déplacer la vue (glisser pour tourner, clic droit pour décaler)', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
-    ...(isMax() ? draw : []),
+    ['cursor', 'Sélection', 'Cliquez un module pour le régler, ou glissez sur l’eau pour en sélectionner plusieurs.', 'V', () => setTool('select'), tool === 'select'],
+    ['hand', 'Main', 'Tournez autour du parc sans risquer de déplacer un module.', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
     null,
-    ['grid', 'Catalogue', 'Choisir et poser des modules', 'C', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
-    ['layout', 'Modèles', pool ? 'Modèles de piscine et parcs enregistrés' : 'Modèles de parcs et parcs enregistrés', '', () => openFlyout('templates'), flyout === 'templates'],
-    ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions du bassin et public' : 'Dimensions, public et site réel', '', () => openFlyout('site'), flyout === 'site'],
+    ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions, profondeur, public et aménagements.' : 'Dimensions, public accueilli, ou votre vrai lac sur la carte.', '', () => openFlyout('site'), flyout === 'site'],
+    ['layout', 'Modèles', 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
     null,
-    ['cube', 'Vue 3D', 'Cadrer le parc en perspective', '', () => viewport.frameAll(false), false],
-    ['top', 'Dessus', 'Voir le parc du ciel', '', () => viewport.frameAll(true), false],
-    ['layers', 'Affichage', 'Montrer ou cacher les repères', '', () => openFlyout('layers'), flyout === 'layers'],
-    ['help', 'Aide', 'Gestes et raccourcis clavier', '?', () => openFlyout('help'), flyout === 'help'],
-    ...(isMax() ? [] : [null, ...draw]),
+    ...(isMax() ? draw : ([['pen', 'Dessin', 'Stylo, berges libres et drapeau de départ.', '', () => openUpgrade('pen'), false, 'pen']] as Item[])),
+    null,
+    ['layers', 'Affichage', 'Montrer ou cacher la grille, les connexions et les zones de sécurité.', '', () => openFlyout('layers'), flyout === 'layers'],
+    ['help', 'Aide', 'Visite guidée, réponses aux questions courantes et raccourcis.', '?', () => openFlyout('help'), flyout === 'help'],
+  ];
+  // téléphone : la barre de composition est remplacée par ces deux boutons
+  const phone: Item[] = [
+    ['plus', 'Ajouter', 'Ouvrir le catalogue', '', () => (closeFlyout(), catalog.toggle()), catalog.isOpen()],
+    ['shuffle', 'Générer', 'Générer un parc', '', randomPark, false],
   ];
   rail.innerHTML = '';
-  for (const it of items) {
-    if (!it) {
-      rail.appendChild(h(`<span class="tool-sep"></span>`));
-      continue;
-    }
+  const add = (it: Item, cls = '') => {
     const [ic, name, tip, key, fn, on, need] = it;
     const locked = !!need && !isMax();
-    const b = h(`<button class="tool ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-tip="${esc(tip)}${key ? ` (${key})` : ''}" title="${esc(tip)}${locked ? ' (My Park Max)' : key ? ` (${key})` : ''}">${icon(ic, 20)}<span class="tool-name">${esc(name)}</span>${locked ? `<span class="tool-lock">${icon('lock', 11)}</span>` : ''}</button>`);
+    const b = h(`<button class="tool ${cls} ${on ? 'on' : ''} ${locked ? 'locked' : ''}" ${tipAttrs(name, `${tip}${locked ? ' Compris dans My Park Max.' : ''}`, locked ? '' : key, 'right')}>${icon(ic, 20)}<span class="tool-name">${esc(name)}</span>${locked ? `<span class="tool-lock">${icon('lock', 11)}</span>` : ''}</button>`);
+    if (on) b.setAttribute('aria-pressed', 'true');
     b.onclick = fn;
     rail.appendChild(b);
-  }
+  };
+  phone.forEach((it, i) => add(it, i ? 'phone gen' : 'phone'));
+  for (const it of items) it ? add(it) : rail.appendChild(h(`<span class="tool-sep"></span>`));
+  refreshGuide();
   refreshHotbarIfNeeded();
 }
 let lastCatalogState: boolean | null = null;
@@ -889,20 +901,17 @@ function refreshHotbarIfNeeded() {
 // ------------------------------------------------ barre supérieure
 
 const top = $('#top-actions');
-const topButtons: [string, string, string][] = [
-  ['undo', 'undo', 'Annuler (Ctrl+Z)'],
-  ['redo', 'redo', 'Rétablir (Ctrl+Y)'],
-  ['new', 'plus', 'Nouveau parc'],
-  ['open', 'folder', 'Ouvrir un projet'],
-  ['save', 'save', 'Enregistrer (Ctrl+S)'],
-  ['export-menu', 'download', 'Exporter'],
-];
-for (const [a, ic, tip] of topButtons) top.appendChild(h(`<button class="icon-btn" data-action="${a}" title="${tip}">${icon(ic, 19)}</button>`));
-const userBtn = h(`<button class="user-btn" data-action="account"></button>`);
-top.appendChild(userBtn);
+for (const [a, ic, name, key] of [
+  ['undo', 'undo', 'Annuler', 'Ctrl+Z'],
+  ['redo', 'redo', 'Rétablir', 'Ctrl+Y'],
+])
+  $('#history').appendChild(h(`<button class="icon-btn" data-action="${a}" ${tipAttrs(name, '', key)}>${icon(ic, 19)}</button>`));
+const fileBtn = h(`<button class="top-btn" data-action="export-menu" aria-haspopup="menu" ${tipAttrs('Fichier', 'Nouveau parc, enregistrer, partager, exporter.')}>${icon('folder', 17)}<span>Fichier</span>${icon('chevron', 13)}</button>`);
+const userBtn = h(`<button class="top-btn user-btn" data-action="account"></button>`);
+top.append(fileBtn, userBtn);
 function refreshUserBtn() {
   userBtn.innerHTML = account.loggedIn ? `<span class="avatar">${esc((account.user!.name || account.user!.email).slice(0, 1).toUpperCase())}</span>` : `${icon('user', 17)}<span>Connexion</span>`;
-  userBtn.title = account.loggedIn ? `${account.user!.email} — mon compte` : 'Se connecter / créer un compte';
+  userBtn.setAttribute('aria-label', account.loggedIn ? `Mon compte (${account.user!.email})` : 'Se connecter ou créer un compte');
 }
 // ------------------------------------------------ menu du compte (icône en haut à droite)
 
@@ -1009,18 +1018,16 @@ function afterLogin() {
   openFlyout('parks');
 }
 refreshUserBtn();
-$('.btn-generate').innerHTML = `${icon('shuffle', 17)}<span>Générer un parc</span>`;
-const playBtn = h(`<button class="btn-play" data-action="play" title="Mode Play : voir le parc en action (Espace)">${icon('play', 15)}<span>Play</span></button>`);
-$('.gen-group').prepend(playBtn);
+const playBtn = h(`<button class="btn-play" data-action="play" ${tipAttrs('Voir le parc en action', 'Une visite filmée, avec le public sur les modules.', 'Espace')}>${icon('play', 15)}<span>Play</span></button>`);
+top.append(playBtn);
 /** Carnet de missions (Little) : avancement dans la barre du haut. */
-const missionBtn = h(`<button class="btn-play btn-missions" title="Mes missions : sept jours de My Park Max à gagner" hidden></button>`);
+const missionBtn = h(`<button class="top-btn btn-missions" ${tipAttrs('Mes missions', 'Six missions à remplir pour essayer My Park Max pendant sept jours.')} hidden></button>`);
 missionBtn.onclick = () => openFlyout('missions');
-$('.gen-group').prepend(missionBtn);
+top.prepend(missionBtn);
 function refreshMissions() {
   missionBtn.hidden = !journeyActive();
   missionBtn.innerHTML = `${icon('flag', 16)}<span>Missions</span><b>${missionCount()}/${MISSIONS.length}</b>`;
 }
-$('[data-action=gen-settings]').innerHTML = icon('settings', 18);
 
 // ------------------------------------------------ compte : sauvegarde et exports
 
@@ -1091,12 +1098,18 @@ const lockedAction = (a: string): Feature | null => (isMax() ? null : (ACTION_FE
 const exportMenu = $('#export-menu');
 function refreshExportMenu() {
   const rows: [string, string, string][] = [
+    ['new', 'plus', 'Nouveau parc'],
+    ['my-parks', 'cloud', 'Mes parcs'],
+    ['save', 'save', 'Enregistrer'],
+    ['-', '', 'Partager'],
     ['publish', 'heart', 'Publier dans la galerie'],
     ['share', 'share', 'Copier le lien de partage'],
+    ['-', '', 'Exporter'],
     ['png', 'image', 'Image du parc'],
     ['report', 'file', 'Devis PDF'],
     ['csv', 'table', 'Liste Excel (.csv)'],
     ['json', 'download', 'Fichier projet (.json)'],
+    ['open', 'folder', 'Ouvrir un fichier projet'],
     ['-', '', "Plan d'ancrage"],
     ['anchors-gpx', 'anchor', 'GPS Garmin / traceur (.gpx)'],
     ['anchors-kml', 'anchor', 'Téléphone, Google Earth (.kml)'],
@@ -1195,6 +1208,8 @@ function requestQuote() {
         const id = await account.save(store.project, false, projectStats(), true);
         await account.quoteRequest(id, msg);
         dlg.close();
+        quoted = true;
+        refreshGuide();
         toast('Demande envoyée : nous revenons vers vous très vite. Votre projet est enregistré dans votre compte.', 6000);
       } catch (er) {
         const m = (er as Error).message;
@@ -1370,6 +1385,8 @@ function refreshUI() {
     quote: requestQuote,
     business: showBusiness,
     publish: () => void publishPark(),
+    fix: fixPark,
+    toggled: refreshGuide,
   });
   scoreReached(score, store.derived.issues.filter((i) => i.level === 'error').length);
   $<HTMLButtonElement>('[data-action=undo]').disabled = !store.canUndo();
@@ -1383,6 +1400,7 @@ function refreshUI() {
     catalog.redraw();
   }
   refreshHotbar();
+  refreshGuide();
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => autosave(store.project), 600);
 }
@@ -1474,17 +1492,22 @@ fileInput.onchange = async () => {
 
 const actions: Record<string, (btn: HTMLElement) => void> = {
   new: () => {
-    if (store.project.modules.length && !confirm('Créer un nouveau parc ? Le parc actuel reste récupérable avec Annuler.')) return;
-    account.currentParkId = null;
-    store.setProject({ ...emptyProject(), audience: store.project.audience });
+    // le parc affiché reste en place tant qu'aucun terrain n'est choisi
+    closeFlyout();
     openStartDialog();
   },
   open: () => fileInput.click(),
+  'my-parks': () => {
+    parksTab = 'projects';
+    flyout = null;
+    openFlyout('parks');
+  },
   save: async () => {
     autosave(store.project);
     if (account.loggedIn) {
       try {
         await account.save(store.project, false, projectStats());
+        refreshGuide();
         toast('Parc enregistré dans votre compte');
         if (flyout === 'parks') (flyout = null), openFlyout('parks');
       } catch (e) {
@@ -1499,7 +1522,8 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   'export-menu': (btn) => {
     const r = btn.getBoundingClientRect();
     exportMenu.style.top = `${r.bottom + 10}px`;
-    exportMenu.style.left = `${Math.min(r.left, window.innerWidth - 260)}px`;
+    exportMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 270))}px`;
+    accountMenu.hidden = true;
     exportMenu.hidden = !exportMenu.hidden;
   },
   report: () => {
@@ -1611,6 +1635,131 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') return e.preventDefault(), nudge(0, step);
 });
 
+// ------------------------------------------------ guidage : étapes, conseils, vues, visite, aide
+
+function fixPark() {
+  const lines = runCommand({ kind: 'fix' } as Command);
+  toast(lines.join('\n'), 7000);
+}
+
+const metres = (v: number) => String(v).replace('.', ',');
+/** Étapes, conseil du moment et état d'enregistrement : à jour après chaque action. */
+function refreshGuide() {
+  const { site, modules } = store.project;
+  const st = store.derived.stats;
+  const count = (l: string) => store.derived.issues.filter((i) => i.level === l).length;
+  const errors = count('error');
+  const steps = projectSteps({
+    pool: site.kind === 'pool',
+    size: `${metres(site.length)} × ${metres(site.width)} m`,
+    modules: st.modules,
+    capacity: st.capacity,
+    errors,
+    warnings: count('warning'),
+    price: isMax() ? eur(st.total) : rangeShort(st.total),
+    quoted,
+  });
+  renderSteps($('#steps'), steps, flyout === 'site' ? 'site' : catalog.isOpen() ? 'compose' : hudOpen() ? 'check' : null, goStep);
+  const sel = store.selected();
+  const alone = sel.length === 1 && modules.length > 1 && spec(sel[0].type).role !== 'watch' && spec(sel[0].type).ports.length > 0 && !store.derived.graph.usedPorts.get(sel[0].uid)?.size;
+  const busy = catalog.isOpen() || flyout === 'help' || flyout === 'templates' || play.active;
+  renderHint($('#hint'), busy ? null : hintFor({ tool, pool: site.kind === 'pool', modules: modules.length, selected: sel.length, alone, decor: viewport.decorEditing, errors }), hintDo);
+  const cloud = account.loggedIn && account.currentParkId !== null && account.savedProject === JSON.stringify(store.project);
+  const save = $('#save-state');
+  const label = !modules.length ? '' : cloud ? 'Enregistré dans votre compte' : account.loggedIn ? 'Enregistrer dans mon compte' : 'Enregistré sur cet appareil';
+  if (save.dataset.label !== label) {
+    save.dataset.label = label;
+    save.innerHTML = label ? `${icon(cloud || !account.loggedIn ? 'check' : 'cloud', 12)}<span>${label}</span>` : '';
+    save.classList.toggle('todo', account.loggedIn && !cloud);
+    Object.assign(save.dataset, { tip: 'Enregistrer', tipText: account.loggedIn ? 'Garde la dernière version du parc dans votre compte.' : 'Avec un compte gratuit, retrouvez ce parc sur tous vos appareils.', tipKey: 'Ctrl+S' });
+  }
+}
+
+function goStep(id: StepId) {
+  if (id === 'site') return openFlyout('site');
+  if (id === 'compose') return closeFlyout(), catalog.toggle();
+  if (id === 'quote') return requestQuote();
+  closeFlyout();
+  catalog.close();
+  if (hudOpen()) foldHud();
+  else openCheck();
+  refreshUI();
+}
+const hintDo = (d: HintDo) => {
+  if (d === 'exit') setTool('select');
+  else if (d === 'random') randomPark();
+  else if (d === 'fix') fixPark();
+  else if (!hudOpen()) goStep('check');
+};
+
+{
+  const bar = $('#viewbar');
+  const views: [string, string, string, () => void][] = [
+    ['minus', 'Éloigner', '', () => viewport.zoom(1.3)],
+    ['plus', 'Rapprocher', '', () => viewport.zoom(1 / 1.3)],
+    ['cube', 'Vue 3D', '3D', () => viewport.frameAll(false)],
+    ['top', 'Vue du dessus', 'Dessus', () => viewport.frameAll(true)],
+  ];
+  const TIP: Record<string, string> = { minus: 'La molette fait la même chose.', plus: 'La molette fait la même chose.', cube: 'Recadre tout le parc en perspective.', top: 'Le parc en plan, comme sur une carte.' };
+  for (const [ic, name, label, fn] of views) {
+    const b = h(`<button ${tipAttrs(name, TIP[ic], '', 'top')}>${icon(ic, 17)}${label ? `<span>${label}</span>` : ''}</button>`);
+    b.onclick = fn;
+    bar.appendChild(b);
+  }
+}
+
+const TOUR: Stop[] = [
+  { target: '#steps', title: 'Votre projet en quatre étapes', text: 'Plan d’eau, modules, vérification, devis. Une coche verte marque ce qui est fait ; cliquez une étape pour l’ouvrir.' },
+  { target: '#hotbar', title: 'Composer le parc', text: '« Ajouter un module » ouvre le catalogue. « Générer un parc » en construit un autre en un clic. Vos derniers modules restent à portée de main.' },
+  { target: '#viewbar', title: 'Regarder sous tous les angles', text: 'Zoomez, passez en 3D ou en vue du dessus. Avec la souris : clic molette pour tourner, clic droit pour décaler.' },
+  { target: '#hud', title: 'Le bilan du parc', text: 'Score, prix et capacité, à jour à chaque modification. Dépliez-le pour voir les conseils et corriger ce qui doit l’être.' },
+  { target: '[data-action=play]', title: 'Voir le parc vivre', text: 'Play lance une visite filmée, avec le public sur les modules. Échap pour revenir à la conception.' },
+  { target: '.assistant-fab', title: 'Une question ?', text: 'Écrivez à l’assistant ce que vous voulez : « ajoute un toboggan », « 200 personnes pour 300 000 € ». L’aide est aussi dans la colonne de gauche.' },
+];
+function startTour() {
+  closeFlyout();
+  catalog.close();
+  if (hudOpen()) (foldHud(), refreshUI());
+  setTool('select');
+  store.select([]);
+  track('tour');
+  runTour(TOUR);
+}
+
+const KEYS: [string, string][] = [
+  ['Clic', 'Sélectionner, glisser pour déplacer'],
+  ['Glisser sur l’eau', 'Sélectionner une zone (Maj : ajouter)'],
+  ['Double-clic', 'Recentrer la vue sur ce point'],
+  ['Clic molette', 'Tourner la vue, avec n’importe quel outil'],
+  ['Clic droit', 'Décaler la vue'],
+  ['Molette', 'Zoomer'],
+  ['V / H', 'Sélection / Main'],
+  ['C', 'Catalogue'],
+  ['1 – 9', 'Poser un module récent'],
+  ['G', 'Générer un parc'],
+  ['P / B / D', 'Stylo / berges / drapeau de départ (Max)'],
+  ['R / Maj+R', 'Pivoter de 90° / 15°'],
+  ['Flèches', 'Déplacer de 50 cm (Maj : 10 cm)'],
+  ['Alt', 'Déplacer sans accroche automatique'],
+  ['Ctrl+D / Suppr', 'Dupliquer / supprimer'],
+  ['Ctrl+Z / Ctrl+Y', 'Annuler / rétablir'],
+  ['Espace', 'Play'],
+];
+const HELP = (): HelpTopic[] => [
+  { q: 'Ajouter un module', a: 'Cliquez « Ajouter un module », choisissez dans le catalogue, puis ajoutez-le depuis sa fiche. Vous pouvez aussi glisser la vignette directement sur l’eau.', show: '.slot-catalog' },
+  { q: 'Relier deux modules', a: 'Approchez un module d’un autre : il s’accroche tout seul au point de connexion le plus proche. Si un module est sélectionné, le suivant se pose à sa suite.' },
+  { q: 'Déplacer ou pivoter', a: 'Glissez le module pour le déplacer. La touche R, ou les boutons de sa fiche en bas à droite, le font pivoter.' },
+  { q: 'Changer de plan d’eau', a: 'L’étape 1 règle les dimensions et la profondeur. Pour repartir d’un autre terrain, passez par Fichier, puis « Nouveau parc ».', show: '[data-step=site]' },
+  { q: 'Corriger une erreur', a: 'L’étape 3 liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '[data-step=check]' },
+  { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
+  { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
+  { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. L’étape 4 envoie le parc à nos équipes pour un devis.`, show: '[data-step=quote]' },
+];
+
+initTips();
+// Aide et étapes suivent le compte (enregistrement, édition)
+account.onChange(refreshGuide);
+
 // ------------------------------------------------ éditions, missions, simulateur, galerie
 
 function showBusiness() {
@@ -1716,6 +1865,7 @@ async function openGalleryFromUrl(): Promise<boolean> {
     const { item } = await account.call<{ item: { id: number; title: string; author: string; project: Project } }>('GET', `/gallery/${id}`);
     const known = item.project.modules.filter((m) => MODULES.some((s) => s.id === m.type));
     account.currentParkId = null;
+    quoted = false;
     store.setProject({ ...item.project, name: `${item.title} (ma version)`, modules: known }, false);
     remixOf = item.id;
     history.replaceState(null, '', '/');

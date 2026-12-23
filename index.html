@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Karla:wght@500;600;700;800&display=swap" />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/ui/workspace.css" />
   </head>
   <body>
     <div class="splash" id="splash" role="status">
@@ -19,14 +20,13 @@
     <!-- barre supérieure -->
     <header class="topbar glass">
       <div class="brand"><span class="brand-mark"></span><span class="brand-name" id="brand-name"></span></div>
-      <span class="divider"></span>
-      <input id="project-name" class="project-name" aria-label="Nom du projet" spellcheck="false" />
-      <div class="spacer"></div>
-      <div class="group" id="top-actions"></div>
-      <div class="gen-group">
-        <button class="btn-generate" data-action="random" title="Générer un parc cohérent (G)"></button>
-        <button class="icon-btn" data-action="gen-settings" title="Réglages du générateur"></button>
+      <div class="project">
+        <input id="project-name" class="project-name" aria-label="Nom du projet" spellcheck="false" />
+        <button id="save-state" class="save-state" data-action="save"></button>
       </div>
+      <div class="group" id="history"></div>
+      <nav class="steps" id="steps" aria-label="Étapes du projet"></nav>
+      <div class="group" id="top-actions"></div>
     </header>
 
     <!-- barre d'outils verticale -->
@@ -48,15 +48,18 @@
       <div class="catalog-grid" id="catalog-grid"></div>
     </section>
 
-    <!-- barre rapide (derniers modules utilisés) -->
+    <!-- barre de composition : ajouter, générer, derniers modules utilisés -->
     <div class="hotbar glass" id="hotbar"></div>
+    <!-- conseil du moment, commandes de vue -->
+    <div class="hint-chip" id="hint" role="status" hidden></div>
+    <div class="viewbar glass" id="viewbar" role="toolbar" aria-label="Vue"></div>
 
     <!-- tableau de bord -->
     <aside class="hud glass" id="hud"></aside>
     <aside class="inspector glass" id="inspector" hidden></aside>
 
     <div class="tooltip" id="tooltip" hidden></div>
-    <div class="toast" id="toast" hidden></div>
+    <div class="toast" id="toast" role="status" hidden></div>
     <div class="menu glass" id="export-menu" hidden></div>
 
     <dialog id="gen-dialog" class="dialog"></dialog>

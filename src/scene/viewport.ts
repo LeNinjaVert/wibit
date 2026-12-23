@@ -33,12 +33,38 @@ export interface ViewOptions {
 interface ModObj {
   root: THREE.Group;
   model: THREE.Group;
-  outline: THREE.LineLoop;
+  outline: THREE.Group;
   overlays: THREE.Group;
   type: string;
 }
 
-const COLORS = { selected: 0x22d3ee, error: 0xff3b30, warning: 0xffa000 };
+/** Cadre d'un module sélectionné ou à corriger : bande de couleur sur liseré blanc, lisible sur l'eau comme sur les modules. */
+function selectionFrame(L: number, W: number): THREE.Group {
+  const rect = (path: THREE.Path, d: number, r: number) => {
+    const x = L / 2 + d,
+      y = W / 2 + d;
+    path.moveTo(-x + r, -y).lineTo(x - r, -y).quadraticCurveTo(x, -y, x, -y + r).lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y).lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r).lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
+  };
+  const g = new THREE.Group();
+  for (const [outer, inner, color] of [
+    [0.36, 0.06, 0xffffff],
+    [0.3, 0.12, 0x005ee9],
+  ]) {
+    const shape = new THREE.Shape();
+    rect(shape, outer, 0.3);
+    const hole = new THREE.Path();
+    rect(hole, inner, 0.2);
+    shape.holes.push(hole);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(shape, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, toneMapped: false }));
+    m.position.y = 0.25;
+    m.renderOrder = g.children.length + 10;
+    m.raycast = () => {};
+    g.add(m);
+  }
+  return g;
+}
+
+const COLORS = { selected: 0x005ee9, error: 0xff3b30, warning: 0xffa000 };
 
 // ressources partagées des surcouches (évite de recréer des géométries à chaque image de glisser)
 const PORT_MAT = new THREE.MeshBasicMaterial({ color: 0x34d399, depthTest: false, side: THREE.DoubleSide });
@@ -505,7 +531,7 @@ export class Viewport {
       o.root.rotation.y = m.rot;
       const flag = derived.flagged.get(m.uid);
       const sel = selection.has(m.uid);
-      const lm = o.outline.material as THREE.LineBasicMaterial;
+      const lm = (o.outline.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       o.outline.visible = sel || flag === 'error' || flag === 'warning';
       lm.color.setHex(sel ? COLORS.selected : flag === 'error' ? COLORS.error : COLORS.warning);
       this.updateOverlays(m, o);
@@ -528,14 +554,7 @@ export class Viewport {
     const model = (this.realistic ? realModel(s) : null) ?? buildModel(s);
     model.traverse((c) => (c.userData.uid = m.uid));
     root.add(model);
-    const pts = [
-      [-s.L / 2, -s.W / 2],
-      [s.L / 2, -s.W / 2],
-      [s.L / 2, s.W / 2],
-      [-s.L / 2, s.W / 2],
-    ].map(([x, z]) => new THREE.Vector3(x, 0.25, z));
-    const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COLORS.selected, depthTest: false }));
-    outline.renderOrder = 10;
+    const outline = selectionFrame(s.L, s.W);
     root.add(outline);
     const overlays = new THREE.Group();
     root.add(overlays);
@@ -1049,6 +1068,13 @@ export class Viewport {
     this.controls.update();
   }
 
+  /** Zoom restant à appliquer (logarithme du rapport de distance), amorti sur quelques images. */
+  private dolly = 0;
+  /** Boutons + et − : `k` < 1 rapproche, > 1 éloigne. */
+  zoom(k: number) {
+    this.dolly += Math.log(k);
+  }
+
   private glide: { t: number; from: THREE.Vector3; to: THREE.Vector3; cam: THREE.Vector3 } | null = null;
 
   /** Recentre la vue sur `p` en douceur (même angle, même distance). */
@@ -1094,6 +1120,13 @@ export class Viewport {
       this.controls.target.copy(g.from).add(d);
       this.camera.position.copy(g.cam).add(d);
       if (g.t >= 1) this.glide = null;
+    }
+    if (Math.abs(this.dolly) > 0.002) {
+      const s = this.dolly * Math.min(1, dt * 11);
+      this.dolly -= s;
+      const off = this.camera.position.clone().sub(this.controls.target);
+      off.setLength(Math.max(this.controls.minDistance, Math.min(this.controls.maxDistance, off.length() * Math.exp(s))));
+      this.camera.position.copy(this.controls.target).add(off);
     }
     this.waterFx.update(dt);
     if (this.foam) this.foam.opacity = 0.4 + Math.sin(t * 1.3) * 0.15;
