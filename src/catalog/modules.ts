@@ -1,3 +1,4 @@
+import { postOf } from './posts';
 import { stepsOf } from './steps';
 import type { Category, ModelSpec, ModuleSpec, PortSpec, Role, ZoneSpec } from '../core/types';
 
@@ -89,6 +90,7 @@ function m(d: Def): ModuleSpec {
     ...d,
     zones: d.zones ?? [],
     steps,
+    post: postOf(d.id),
     stepUp: steps.length > 0 && d.role !== 'watch',
     cap: d.cap ?? Math.min(d.role === 'connector' ? 6 : 14, Math.max(2, Math.round(area / 2.8))),
     price: d.price ?? round50(2500 + area * 300 + area * Math.max(d.H, 0.3) * 90),

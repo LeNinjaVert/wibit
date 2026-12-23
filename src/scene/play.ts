@@ -594,29 +594,6 @@ export class PlayMode {
     return d;
   }
 
-  /** Plancher le plus haut avec assez de hauteur sous plafond pour se tenir debout (poste couvert d'un toit). */
-  private standHeight(mi: ModInfo, x: number, z: number): number {
-    const obj = this.viewport.moduleModel(mi.p.uid);
-    if (!obj) return this.ground(mi, x, z);
-    const ray = new THREE.Raycaster(new THREE.Vector3(x, mi.s.H + 6, z), new THREE.Vector3(0, -1, 0));
-    const ys = ray
-      .intersectObject(obj, true)
-      .filter((h) => (h.object as THREE.Mesh).isMesh && h.point.y > 0.03)
-      .map((h) => h.point.y);
-    // place libre autour du corps ? (le centre d'un poste peut être occupé par son mât)
-    const clear = (y: number) => {
-      for (let k = 0; k < 6; k++) {
-        const d = new THREE.Vector3(Math.cos(k * 1.047), 0, Math.sin(k * 1.047));
-        ray.set(new THREE.Vector3(x + d.x * 1.4, y + 1, z + d.z * 1.4), d.negate());
-        ray.far = 1.4;
-        if (ray.intersectObject(obj, true).some((h) => h.distance > 1.05)) return false;
-      }
-      return true;
-    };
-    for (let i = 1; i < ys.length; i++) if (ys[i - 1] - ys[i] > 1.9 && ys[i] > 0.8 && clear(ys[i])) return ys[i];
-    return ys.length && ys[0] < mi.s.H + 0.45 ? ys[0] : this.ground(mi, x, z);
-  }
-
   /** Point d'eau libre : hors de tout module (marge), sauf `ignore`. */
   private free(x: number, z: number, margin = 0.6, ignore?: string): boolean {
     for (const mi of this.mods.values()) {
@@ -810,11 +787,50 @@ export class PlayMode {
       a.state = 'guard';
       a.delay = 0;
       a.mod = mi;
-      a.pos.set(mi.p.x, this.standHeight(mi, mi.p.x, mi.p.z), mi.p.z);
+      this.postAt(mi, a.pos);
       a.yaw = Math.atan2(this.center.x - mi.p.x, this.center.z - mi.p.z);
       a.timer = this.rng.next() * 10;
       this.guards.push(a);
     }
+  }
+
+  /** Place du sauveteur : debout sur le plateau, sous le parasol, dos au mât et face au parc. */
+  private postAt(mi: ModInfo, out: THREE.Vector3) {
+    const p = mi.s.post;
+    if (!p) return out.set(mi.p.x, this.ground(mi, mi.p.x, mi.p.z), mi.p.z);
+    const c = rotate(this.center.x - mi.p.x, this.center.z - mi.p.z, -mi.p.rot);
+    const face = Math.atan2(c.z - p.z, c.x - p.x);
+    const obj = this.viewport.moduleModel(mi.p.uid);
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const world = (x: number, z: number) => {
+      const q = rotate(x, z, mi.p.rot);
+      return { x: mi.p.x + q.x, z: mi.p.z + q.z };
+    };
+    // rien sous les pieds ni à hauteur du corps (le banc du WatchRaft)
+    const clear = (x: number, z: number) => {
+      if (!obj) return true;
+      for (const [dx, dz] of [[0, 0], [0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]]) {
+        const w = world(x + dx, z + dz);
+        ray.set(new THREE.Vector3(w.x, p.y + 1.9, w.z), down);
+        const h = ray.intersectObject(obj, true)[0];
+        if (!h || Math.abs(h.point.y - p.y) > 0.12) return false;
+      }
+      return true;
+    };
+    let x = p.x + Math.cos(face) * p.r,
+      z = p.z + Math.sin(face) * p.r;
+    if (p.r)
+      for (let k = 0; k < 16; k++) {
+        const a = face + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+        const u = p.x + Math.cos(a) * p.r,
+          v = p.z + Math.sin(a) * p.r;
+        if (!clear(u, v)) continue;
+        [x, z] = [u, v];
+        break;
+      }
+    const w = world(x, z);
+    return out.set(w.x, p.y, w.z);
   }
 
   /** Figurant de plage ou de bord de bassin : sans gilet, il ne se baigne pas. */

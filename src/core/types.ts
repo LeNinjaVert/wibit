@@ -36,6 +36,14 @@ export interface StepSpec {
   out: number;
 }
 
+/** Poste de surveillance : axe du mât, hauteur du plateau où se tient le sauveteur, distance au mât (0 : pas de mât). */
+export interface PostSpec {
+  x: number;
+  z: number;
+  y: number;
+  r: number;
+}
+
 export type Category = 'fun' | 'matchtrack' | 'watch' | 'technical' | 'standalone';
 
 /**
@@ -80,6 +88,8 @@ export interface ModuleSpec {
   zones: ZoneSpec[];
   /** Marches de remontée sous l'eau (src/catalog/steps.ts). */
   steps: StepSpec[];
+  /** Postes de surveillance : place du sauveteur. */
+  post?: PostSpec;
   /** Le module a une marche de remontée : sert aussi d'accès. */
   stepUp?: boolean;
   /** Turn à 90° utilisable dans une boucle InfinityLoop. */

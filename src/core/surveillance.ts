@@ -6,7 +6,7 @@ import type { ModuleSpec, Placed, Vec2 } from './types';
  * Surveillance : ce qu'un sauveteur voit depuis un poste (GuardTower, WatchTopper, WatchRaft…).
  *
  * - Portée : 15 m + 4 m par mètre de hauteur du poste, plafonnée à 30 m (un poste haut voit plus loin).
- * - Œil du sauveteur debout : hauteur du poste + 1,6 m.
+ * - Œil du sauveteur debout : hauteur du plateau + 1,6 m. Il est sous le parasol, pas au-dessus.
  * - Angles morts : un module plus haut que la ligne de vue (tour, toboggan, mur d'escalade…) masque
  *   l'eau et les modules situés derrière lui.
  * Le parc est « couvert » quand 90 % de sa surface (modules, pondérés par leur emprise) est visible
@@ -21,7 +21,7 @@ export const MIN_WATCH_SPACING_SMALL = 8;
 
 export const isWatch = (s: ModuleSpec) => s.role === 'watch';
 export const watchRange = (s: ModuleSpec) => Math.min(30, 15 + 4 * s.H);
-const eyeHeight = (s: ModuleSpec) => s.H + 1.6;
+const eyeHeight = (s: ModuleSpec) => (s.post?.y ?? s.H) + 1.6;
 /** Hauteur d'un baigneur ou de l'eau observée. */
 const TARGET_H = 0.4;
 
