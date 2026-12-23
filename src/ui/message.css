@@ -35,6 +35,28 @@
   font-size: 15px;
   font-weight: 700;
 }
+.msg-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: -4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.msg-key[hidden] {
+  display: none;
+}
+.msg-key i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
 .msg textarea {
   min-height: 0;
   resize: none;

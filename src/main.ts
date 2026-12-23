@@ -19,7 +19,7 @@ import { LOGO, icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
 import { eur, num } from './io/export';
 import { fleetFlyout, resetFleet } from './ui/fleet';
-import { messagePlan, openMessageDialog } from './ui/message';
+import { funOf, messagePlan, openMessageDialog } from './ui/message';
 import { cleanMessage, writeMessage, type Message } from './generator/letters';
 import { PRIVACY, account, openAuthDialog, optinField, parksFlyout, type ProjectStats } from './ui/account';
 import { initTracking, track } from './io/track';
@@ -387,7 +387,7 @@ function surprise() {
 
 /** Un mot écrit en modules, lisible vu du ciel. */
 function openMessage(start = '') {
-  openMessageDialog($<HTMLDialogElement>('#message-dialog'), { site: store.project.site, modules: store.project.modules, write: putMessage }, start);
+  openMessageDialog($<HTMLDialogElement>('#message-dialog'), { site: store.project.site, audience: store.project.audience, modules: store.project.modules, write: putMessage }, start);
 }
 function putMessage(m: Message, mode: 'new' | 'add', text: string) {
   const { project } = store;
@@ -1383,14 +1383,14 @@ function runCommand(cmd: Command): string[] {
       return [{ report: 'Dossier du parc ouvert dans un nouvel onglet : imprimez-le ou enregistrez-le en PDF.', csv: 'Liste Excel (.csv) téléchargée.', png: 'Capture d’écran téléchargée.', json: 'Fichier projet téléchargé.', share: 'Lien de partage copié.', 'anchors-gpx': 'Plan d’ancrage GPS (.gpx) téléchargé.', 'anchors-kml': 'Plan d’ancrage (.kml) téléchargé.', 'anchors-print': 'Plan d’ancrage imprimable ouvert.' }[cmd.format]];
     }
     case 'write': {
-      const m = writeMessage(cmd.text, store.project.site, { guards: true });
+      const m = writeMessage(cmd.text, store.project.site, { guards: true, audience: store.project.audience });
       if (!cmd.text || m.error) {
         openMessage(cmd.text);
         return [cmd.text ? m.error! : 'Quel message ? Tapez-le dans la fenêtre : il se compose en modules au fur et à mesure.'];
       }
       putMessage(m, 'new', cmd.text);
       const st = store.derived.stats;
-      return [`« ${m.lines.join(' ')} » est écrit sur l’eau, en vue du dessus.`, `${st.modules} modules, ${st.capacity} places, ${priceText(st.total)} HT. Chaque lettre a sa marche pour remonter.${m.enlarged ? ' J’ai agrandi le plan d’eau pour le faire tenir.' : ''}`, ...(m.skipped.length ? [`Signes laissés de côté : ${m.skipped.join(' ')}`] : [])];
+      return [`« ${m.lines.join(' ')} » est écrit sur l’eau, en vue du dessus : ${m.modules.filter((x) => funOf(x.type) === 'slide').length} glissades et ${m.modules.filter((x) => funOf(x.type) === 'game').length} jeux dans les lettres.`, `${st.modules} modules, ${st.capacity} places, ${priceText(st.total)} HT. Chaque lettre a sa marche pour remonter.${m.enlarged ? ' J’ai agrandi le plan d’eau pour le faire tenir.' : ''}`, ...(m.skipped.length ? [`Signes laissés de côté : ${m.skipped.join(' ')}`] : [])];
     }
     case 'save':
       void actions.save(document.body);

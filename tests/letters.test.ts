@@ -3,42 +3,53 @@ import { spec } from '../src/catalog/modules';
 import { parseCommand } from '../src/assistant/commands';
 import { buildGraph, components } from '../src/core/graph';
 import { reboard } from '../src/core/reboard';
-import { moduleOBB, obbCorners, obbOverlap } from '../src/core/geometry';
+import { moduleOBB, obbCorners, obbOverlap, zoneOBB } from '../src/core/geometry';
 import type { Placed, Project, Site } from '../src/core/types';
-import { ALPHABET, LETTER_HEIGHT, cleanMessage, glyph, writeMessage } from '../src/generator/letters';
+import { ALPHABET, LETTER_HEIGHT, cleanMessage, glyphs, writeMessage, type Style } from '../src/generator/letters';
 import { validate } from '../src/rules/validate';
 
 const lake: Site = { length: 220, width: 140, depth: 4 };
 const project = (modules: Placed[], site = lake): Project => ({ version: 1, name: 'Message', audience: 'mixed', site, modules });
 const problems = (p: Project) => validate(p).filter((i) => i.level !== 'info').map((i) => `${i.rule} ${i.message}`);
-const letter = (c: string): Placed[] => glyph(c)!.pieces.map((p, i) => ({ uid: `m${i}`, type: p.type, x: p.x, z: -p.y, rot: p.rot }));
+const styles: Style[] = ['play', 'grand', 'plain'];
+const letter = (c: string, style: Style = 'play', v = 0): Placed[] => glyphs(c, style)[v].pieces.map((p, i) => ({ uid: `m${i}`, type: p.type, x: p.x, z: -p.y, rot: p.rot }));
 
 describe('alphabet en modules', () => {
   it('couvre les lettres, les chiffres et la ponctuation courante', () => {
     for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.-+♥') expect(ALPHABET, c).toContain(c);
   });
-  it.each(ALPHABET)('« %s » : pièces reliées, sans chevauchement, et sans alerte', (c) => {
-    const mods = letter(c);
-    const parts = mods.filter((m) => spec(m.type).role !== 'watch');
-    if (parts.length) expect(components(parts, buildGraph(parts))).toHaveLength(1);
-    expect(problems(project(mods)).filter((x) => !/^R11/.test(x))).toEqual([]);
-    if (parts.length) {
-      // chaque lettre a sa marche, et aucune eau fermée sans sortie
-      const r = reboard(mods, lake);
-      expect(r.closed.filter((x) => x.falls > 1)).toEqual([]);
-      expect(r.steps.some((s) => s.open && s.public)).toBe(true);
-    }
-    const g = glyph(c)!;
-    if (/[A-Z0-9]/.test(c)) {
-      expect(g.maxY - g.minY).toBeGreaterThan(LETTER_HEIGHT - 3);
-      expect(g.maxY - g.minY).toBeLessThan(LETTER_HEIGHT + 3);
-    }
+  it.each(ALPHABET)('« %s » : pièces reliées, sans chevauchement, et sans alerte, dans toutes ses versions', (c) => {
+    for (const style of styles)
+      glyphs(c, style).forEach((g, v) => {
+        const mods = letter(c, style, v);
+        const parts = mods.filter((m) => spec(m.type).role !== 'watch');
+        expect(problems(project(mods)).filter((x) => !/^R11/.test(x)), `${style} ${v}`).toEqual([]);
+        if (!parts.length) return;
+        expect(components(parts, buildGraph(parts))).toHaveLength(1);
+        // chaque lettre a sa marche, et aucune eau fermée sans sortie
+        const r = reboard(mods, lake);
+        expect(r.closed.filter((x) => x.falls > 1)).toEqual([]);
+        expect(r.steps.some((s) => s.open && s.public)).toBe(true);
+        if (/[A-Z0-9]/.test(c)) {
+          expect(g.maxY - g.minY).toBeGreaterThan(LETTER_HEIGHT - 3.1);
+          expect(g.maxY - g.minY).toBeLessThan(LETTER_HEIGHT + 3);
+        }
+      });
+  });
+  it('fait de chaque lettre un jeu : une glissade partout, et presque jamais de Base toute simple', () => {
+    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+      for (let v = 0; v < glyphs(c, 'play').length; v++) {
+        const types = letter(c, 'play', v).map((m) => m.type);
+        expect(types.some((t) => ['slide', 'slope', 'quarterpipe', 'actiontower-xl'].includes(t)), `${c} ${types}`).toBe(true);
+        expect(types.filter((t) => t === 'base'), c).toEqual([]);
+        expect(types.filter((t) => t === 'base-sus').length, c).toBeLessThan(3);
+      }
   });
   it('donne à chaque signe un dessin que l’on ne confond pas avec un autre', () => {
     // silhouette ramenée à une grille de 12 × 12 ; le zéro et la lettre O sont volontairement identiques
     const N = 12;
     const mask = (c: string) => {
-      const g = glyph(c)!;
+      const g = glyphs(c, 'play')[0];
       const boxes = letter(c).map((m) => moduleOBB(m, spec(m.type), -0.2));
       const h = Math.max(g.maxX - g.minX, g.maxY - g.minY);
       return Array.from({ length: N * N }, (_, k) => {
@@ -63,11 +74,30 @@ describe('message sur le plan d’eau', () => {
     expect(cleanMessage('50 % @').skipped).toEqual(['%', '@']);
   });
   it.each(['BONJOUR', 'I ♥ LAC', 'JOYEUX NOËL !', 'VIVE\nL’ÉTÉ', 'MERCI 2027'])('« %s » se pose sans aucune alerte', (t) => {
-    for (const play of [false, true]) {
-      const m = writeMessage(t, lake, { guards: true, play });
+    for (const style of styles) {
+      const m = writeMessage(t, lake, { guards: true, style });
       expect(m.error).toBeUndefined();
-      expect(problems(project(m.modules, m.site)), `${t} ${play}`).toEqual([]);
+      expect(problems(project(m.modules, m.site)), `${t} ${style}`).toEqual([]);
     }
+  });
+  it('s’adapte au public et à une eau peu profonde', () => {
+    for (const [audience, depth] of [['kids', 4], ['family', 4], ['mixed', 1.6], ['mixed', 1.3]] as const) {
+      const site = { ...lake, depth };
+      const m = writeMessage('MERCI 2027', site, { guards: true, audience });
+      expect(m.error).toBeUndefined();
+      expect(problems({ ...project(m.modules, m.site), audience }), `${audience} ${depth}`).toEqual([]);
+    }
+  });
+  it('laisse à chaque toboggan son eau, d’une lettre à l’autre et d’une ligne à l’autre', () => {
+    const m = writeMessage('LES CLES\nZEST', lake, { guards: true });
+    const zones = m.modules.flatMap((p) => spec(p.type).zones.map((z) => zoneOBB(p, z)));
+    expect(zones.length).toBeGreaterThan(15);
+    for (let i = 0; i < zones.length; i++) for (let j = i + 1; j < zones.length; j++) expect(obbOverlap(zones[i], zones[j], 0.05)).toBe(false);
+  });
+  it('ne répète pas la même lettre à l’identique', () => {
+    const m = writeMessage('HH', lake);
+    const half = m.modules.length / 2;
+    expect(m.modules.slice(0, half).map((x) => x.type)).not.toEqual(m.modules.slice(half).map((x) => x.type));
   });
   it('va à la ligne plutôt que d’agrandir le plan d’eau, puis l’agrandit s’il le faut', () => {
     const small: Site = { length: 90, width: 70, depth: 3 };

@@ -1,0 +1,826 @@
+{
+ "play": {
+  "0": [
+   [
+    "base-sus|slide",
+    "0:curve 1:curve 2:curve"
+   ],
+   [
+    "base-sus|slide",
+    "0:curve 1:curve 2:curve"
+   ],
+   [
+    "slide|base-sus",
+    "1:curve 2:curve 3:curve"
+   ]
+  ],
+  "1": [
+   [
+    "slide quarterpipe|slope|slope|slope",
+    "0:t-connect-sus@3 1:t-connect-sus@1"
+   ],
+   [
+    "quarterpipe wiggleboard|slope|slope|slope",
+    "0:t-connect-sus@3 1:t-connect-sus@1"
+   ],
+   [
+    "quarterpipe bridge|slope|slope|slope",
+    "0:t-connect-sus@3 1:t-connect-sus@1"
+   ]
+  ],
+  "2": [
+   [
+    "balancebar-l slope|quarterpipe slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2 2:curve 3:curve"
+   ],
+   [
+    "dome slope|quarterpipe slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2 2:curve 3:curve"
+   ],
+   [
+    "hop actiontower-xl slope|quarterpipe slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2 2:curve 3:curve"
+   ]
+  ],
+  "3": [
+   [
+    "slope|slope|slope",
+    "1:curve 2:t-connect-sus@0"
+   ],
+   [
+    "slope|slope|slope",
+    "1:curve 2:t-connect-sus@0"
+   ],
+   [
+    "slope|slope|slope",
+    "1:curve 2:t-connect-sus@0"
+   ]
+  ],
+  "4": [
+   [
+    "bridge slope|base-sus|slope|slope|slide slope",
+    "0:t-connect-sus@2"
+   ],
+   [
+    "base-sus triplejump|slide|slope|slope|actiontower-xl slope",
+    "0:t-connect-sus@3"
+   ],
+   [
+    "hop slope|base-sus|slope|targetjump|~actiontower-xl slope",
+    "0:t-connect-sus@3"
+   ]
+  ],
+  "5": [
+   [
+    "zigzag slope|dipbars|quickjump|quarterpipe slope",
+    "0:t-connect-sus@1 1:t-connect-sus@3 2:t-connect-sus@0 3:curve"
+   ],
+   [
+    "quickjump-l slope|cliff|slide|quarterpipe slope",
+    "0:t-connect-sus@1 1:t-connect-sus@3 2:t-connect-sus@0 3:curve"
+   ],
+   [
+    "dome slope|hop|slide|powerhurdle slope",
+    "0:t-connect-sus@1 1:t-connect-sus@3 2:t-connect-sus@0 3:curve"
+   ]
+  ],
+  "6": [
+   [
+    "slide slope|balancebar-s base-sus",
+    "0:curve 1:t-connect-sus@2 2:t-connect-sus@0 3:curve 4:curve"
+   ],
+   [
+    "dipbars slope|slide base-sus",
+    "0:curve 1:t-connect-sus@2 2:t-connect-sus@0 3:curve 4:curve"
+   ],
+   [
+    "quickjump slope|bridge base-sus",
+    "0:curve 1:t-connect-sus@2 2:t-connect-sus@0 3:curve 4:curve"
+   ]
+  ],
+  "7": [
+   [
+    "slide slide slope|quarterpipe base-sus slope",
+    "0:t-connect-sus@0"
+   ],
+   [
+    "slide actiontower-xl slope|twist base-sus slope",
+    "0:t-connect-sus@0"
+   ],
+   [
+    "slide bridge slope|quarterpipe base-sus slope",
+    "0:t-connect-sus@0"
+   ]
+  ],
+  "8": [
+   [
+    "slide base-sus",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:curve"
+   ],
+   [
+    "slide base-sus",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:curve"
+   ],
+   [
+    "slide base-sus",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:curve"
+   ]
+  ],
+  "9": [
+   [
+    "base-sus wiggleboard|slide slope",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:curve"
+   ],
+   [
+    "base-sus slide|dipbars slope",
+    "0:curve 1:curve 2:t-connect-sus@3 3:t-connect-sus@0 4:curve"
+   ],
+   [
+    "base-sus slide|quickjump slope",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:curve"
+   ]
+  ],
+  "A": [
+   [
+    "slide base-sus|wiggleboard slope|quarterpipe",
+    "0:curve 1:curve 3:t-connect-sus@0"
+   ],
+   [
+    "base-sus bridge|~actiontower-xl slope|dipbars slope",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0"
+   ],
+   [
+    "slide base-sus|~actiontower-xl slope|balancebar-s slope",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0"
+   ]
+  ],
+  "B": [
+   [
+    "bridge|slide|base-sus",
+    "0:t-connect-sus@3 1:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:curve"
+   ],
+   [
+    "hop|slide|base-sus",
+    "0:t-connect-sus@3 1:t-connect-sus@2 2:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:curve"
+   ],
+   [
+    "quickjump|slide|base-sus",
+    "0:t-connect-sus@2 1:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:curve"
+   ]
+  ],
+  "C": [
+   [
+    "base-sus|quickjump slope|slide slope",
+    "0:curve 1:curve"
+   ],
+   [
+    "slide|cliff slope|base-sus slope",
+    "1:curve"
+   ],
+   [
+    "base-sus|wiggleboard slope|balancebar-s slope",
+    "0:curve 1:curve"
+   ]
+  ],
+  "D": [
+   [
+    "bridge quarterpipe|base-sus|slide|cliff",
+    "0:t-connect-sus@2 1:t-connect-sus@2 2:curve 3:curve"
+   ],
+   [
+    "zigzag wiggleboard|slide|balancebar-s|base-sus",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve 3:curve"
+   ],
+   [
+    "hop quarterpipe|slide|quickjump|base-sus",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve 3:curve"
+   ]
+  ],
+  "E": [
+   [
+    "cliff|balancebar-s|slide slope|slope|base-sus slope",
+    "0:t-connect-sus@2 2:t-connect-sus@1"
+   ],
+   [
+    "slide|hop|cliff slope|slope|quickjump slope",
+    "0:t-connect-sus@3 1:t-connect-sus@2 2:t-connect-sus@1"
+   ],
+   [
+    "slide|dipbars|base-sus slope|slope|dipbars slope",
+    "0:t-connect-sus@2 2:t-connect-sus@1"
+   ]
+  ],
+  "F": [
+   [
+    "slide slope|bridge|~actiontower-xl slope|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@1"
+   ],
+   [
+    "base-sus slope|cliff|slide slope|slope",
+    "1:t-connect-sus@1"
+   ],
+   [
+    "hop slope|slide|v-connect slope|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@1"
+   ]
+  ],
+  "G": [
+   [
+    "cliff|quarterpipe slope|balancebar-s|slope",
+    "1:curve 2:curve 3:t-connect-sus@0"
+   ],
+   [
+    "quickjump|zigzag slope|slide|slope",
+    "1:curve 2:curve 3:t-connect-sus@0"
+   ],
+   [
+    "slide|logroll slope|bridge|slope",
+    "1:curve 2:curve 3:t-connect-sus@0"
+   ]
+  ],
+  "H": [
+   [
+    "v-connect slope|balancebar-s slope|hop slope|slide triplejump|quarterpipe",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ],
+   [
+    "balancebar-s slope|slide slope|cliff slope|wiggleboard slope|peak",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ],
+   [
+    "ledge slope|bridge slope|dipbars slope|balancebar-s targetjump|dome",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ]
+  ],
+  "I": [
+   [
+    "slope zigzag base-sus slope",
+    ""
+   ],
+   [
+    "slope quarterpipe base-sus slope",
+    ""
+   ],
+   [
+    "slope dome base-sus slope",
+    ""
+   ]
+  ],
+  "J": [
+   [
+    "base-sus slide slope",
+    "0:curve 1:curve"
+   ],
+   [
+    "base-sus bridge slope",
+    "0:curve 1:curve"
+   ],
+   [
+    "slide base-sus slope",
+    "0:curve 1:curve"
+   ]
+  ],
+  "K": [
+   [
+    "wiggleboard slope|cliff slope|base-sus slope|dipbars slope",
+    "0:t-connect-sus@2"
+   ],
+   [
+    "quickjump slope|bridge slope|base-sus slope|hop slope",
+    "0:t-connect-sus@2"
+   ],
+   [
+    "slide slope|balancebar-s slope|hop slope|base-sus slope",
+    "0:t-connect-sus@2"
+   ]
+  ],
+  "L": [
+   [
+    "cliff actiontower-xl base-sus slope|wiggleboard slope",
+    "0:t-connect-sus@2"
+   ],
+   [
+    "quarterpipe base-sus slope|hop slope",
+    "0:t-connect-sus@2"
+   ],
+   [
+    "slide dome slope|base-sus slope",
+    "0:t-connect-sus@2"
+   ]
+  ],
+  "M": [
+   [
+    "base-sus|bridge|slide quarterpipe slope|wiggleboard zigzag slope",
+    "0:t-connect-sus@1 1:t-connect-sus@0"
+   ],
+   [
+    "base-sus|cliff|highroller slope|logroll hop slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ],
+   [
+    "v-connect|slide|dome base-sus slope|quarterpipe wiggleboard slope",
+    "1:t-connect-sus@0"
+   ]
+  ],
+  "N": [
+   [
+    "zigzag base-sus slope|dome|slide cliff slope|slope",
+    "0:t-connect-sus@1 1:t-connect-sus@0"
+   ],
+   [
+    "base-sus wigglebridge slope|peak|quarterpipe slope|slope",
+    "0:t-connect-sus@1 1:t-connect-sus@0"
+   ],
+   [
+    "slide quickjump-l slope|quarterpipe|dome slope|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ]
+  ],
+  "O": [
+   [
+    "slide|base-sus",
+    "1:curve 2:curve 3:curve"
+   ],
+   [
+    "base-sus|slide",
+    "0:curve 1:curve 2:curve"
+   ],
+   [
+    "slide|base-sus",
+    "1:curve 2:curve 3:curve"
+   ]
+  ],
+  "P": [
+   [
+    "slope|slide base-sus",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve 3:curve"
+   ],
+   [
+    "slope|slide base-sus",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve 3:curve"
+   ],
+   [
+    "slope|base-sus slide",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve 3:curve"
+   ]
+  ],
+  "Q": [
+   [
+    "slide|base-sus|slope",
+    "1:curve 2:curve"
+   ],
+   [
+    "slide|base-sus|slope",
+    "1:curve 2:curve"
+   ],
+   [
+    "slide|base-sus|slope",
+    "1:curve 2:curve"
+   ]
+  ],
+  "R": [
+   [
+    "slope|base-sus slide|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve"
+   ],
+   [
+    "slope|base-sus slide|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve"
+   ],
+   [
+    "slope|slide base-sus|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:curve"
+   ]
+  ],
+  "S": [
+   [
+    "dome slope|slide cliff slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0 2:curve 3:curve"
+   ],
+   [
+    "zigzag slope|quarterpipe slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0 2:curve 3:curve"
+   ],
+   [
+    "plank slope|quarterpipe slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0 2:curve 3:curve"
+   ]
+  ],
+  "T": [
+   [
+    "slope|slope|base-sus quarterpipe slope",
+    ""
+   ],
+   [
+    "slope|slope|base-sus quarterpipe slope",
+    "0:t-connect-sus@1"
+   ],
+   [
+    "slope|slope|quarterpipe base-sus slope",
+    "0:t-connect-sus@1"
+   ]
+  ],
+  "U": [
+   [
+    "quarterpipe slope|base-sus slide slope",
+    "1:curve"
+   ],
+   [
+    "quarterpipe slope|bridge base-sus slope",
+    "1:curve"
+   ],
+   [
+    "quarterpipe slope|base-sus wiggleboard slope",
+    "1:curve"
+   ]
+  ],
+  "V": [
+   [
+    "base-sus slide|quarterpipe|slope|slope",
+    ""
+   ],
+   [
+    "base-sus slide|quarterpipe|slope|slope",
+    ""
+   ],
+   [
+    "base-sus slide|dome|slope|slope",
+    ""
+   ]
+  ],
+  "W": [
+   [
+    "base-sus|quickjump|slide zigzag slope|balancebar-l dipbars slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ],
+   [
+    "slide|balancebar-s|base-sus peak triplejump|base-sus quarterpipe slope",
+    "0:t-connect-sus@3 1:t-connect-sus@0"
+   ],
+   [
+    "wiggleboard|base-sus|wigglebridge slide slope|dome hop slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ]
+  ],
+  "X": [
+   [
+    "wiggleboard slope|base-sus slope|base-sus slope|slide slope",
+    ""
+   ],
+   [
+    "bridge slope|base-sus slope|base-sus slope|slide slope",
+    ""
+   ],
+   [
+    "cliff slope|base-sus slope|cliff slope|base-sus slope",
+    ""
+   ]
+  ],
+  "Y": [
+   [
+    "actiontower-xl slope|slide slope|base-sus slope",
+    ""
+   ],
+   [
+    "base-sus slope|hop slope|slide slope",
+    ""
+   ],
+   [
+    "cliff slope|base-sus slope|slide slope",
+    ""
+   ]
+  ],
+  "Z": [
+   [
+    "cliff slope|wiggleboard|slide slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2"
+   ],
+   [
+    "hop slope|quickjump|balancebar-s slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2"
+   ],
+   [
+    "wiggleboard slope|bridge|actiontower-xl slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2"
+   ]
+  ],
+  "!": [
+   [
+    "cliff base-sus slope",
+    ""
+   ],
+   [
+    "quarterpipe base-sus",
+    ""
+   ],
+   [
+    "quarterpipe base-sus",
+    ""
+   ]
+  ],
+  "?": [
+   [
+    "slope",
+    ""
+   ],
+   [
+    "slope",
+    ""
+   ],
+   [
+    "slope",
+    ""
+   ]
+  ],
+  "-": [
+   [
+    "slope base-sus",
+    ""
+   ],
+   [
+    "slope base-sus",
+    ""
+   ],
+   [
+    "slope base-sus",
+    ""
+   ]
+  ],
+  "+": [
+   [
+    "slope|slope|slope|base-sus",
+    ""
+   ],
+   [
+    "slope|slope|slope|base-sus",
+    ""
+   ],
+   [
+    "base-sus|slope|slope|slope",
+    ""
+   ]
+  ],
+  "♥": [
+   [
+    "quarterpipe base-sus|cliff slide base-sus",
+    "3:curve"
+   ],
+   [
+    "bridge slide base-sus|quarterpipe base-sus",
+    "3:curve"
+   ],
+   [
+    "quarterpipe base-sus|peak base-sus",
+    "3:curve"
+   ]
+  ]
+ },
+ "grand": {
+  "0": [
+   [
+    "slide|base-sus",
+    "1:cornerswing 2:curve 3:curve"
+   ]
+  ],
+  "1": [
+   [
+    "slide dipbars cliff|slope|slope|slope",
+    "0:t-connect-sus@3 1:t-connect-sus@1"
+   ]
+  ],
+  "2": [
+   [
+    "plank slope|dome slope",
+    "0:t-connect-sus@0 1:t-connect-sus@2 2:cornerswing 3:curve"
+   ]
+  ],
+  "3": [
+   [
+    "slope|slope|slope",
+    "1:cornerswing 2:t-connect-sus@0"
+   ]
+  ],
+  "4": [
+   [
+    "base-sus slope|slide|slope|slope|quickjump slope",
+    "0:t-connect-sus@3"
+   ]
+  ],
+  "5": [
+   [
+    "wave|hop|slide|quarterpipe slope",
+    "0:t-connect-sus@2 1:t-connect-sus@2 2:t-connect-sus@0 3:cornerswing"
+   ]
+  ],
+  "6": [
+   [
+    "slide slope|base-sus hop",
+    "0:curve 1:t-connect-sus@2 2:t-connect-sus@0 3:curve 4:cornerswing"
+   ]
+  ],
+  "7": [
+   [
+    "quarterpipe slope|base-sus wave",
+    "0:t-connect-sus@1"
+   ]
+  ],
+  "8": [
+   [
+    "base-sus slide",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:curve 5:cornerswing"
+   ]
+  ],
+  "9": [
+   [
+    "base-sus slide|balancebar-s slope",
+    "0:curve 1:curve 2:t-connect-sus@2 3:t-connect-sus@0 4:cornerswing"
+   ]
+  ],
+  "A": [
+   [
+    "quickjump base-sus|wiggleboard slope|actiontower-xl slope",
+    "0:cornerswing 1:curve 2:t-connect-sus@2 3:t-connect-sus@0"
+   ]
+  ],
+  "B": [
+   [
+    "cliff|slide|base-sus",
+    "0:t-connect-sus@3 2:t-connect-sus@2 3:t-connect-sus@0 4:cornerswing 5:curve"
+   ]
+  ],
+  "C": [
+   [
+    "base-sus|hop slope|quickjump slope",
+    "0:curve 1:cornerswing"
+   ]
+  ],
+  "D": [
+   [
+    "quarterpipe quickjump|base-sus|cliff|slide",
+    "0:t-connect-sus@3 1:t-connect-sus@2 2:cornerswing 3:curve"
+   ]
+  ],
+  "E": [
+   [
+    "slide|cliff|hop slope|slope|wiggleboard slope",
+    "0:t-connect-sus@3 1:t-connect-sus@2 2:t-connect-sus@1"
+   ]
+  ],
+  "F": [
+   [
+    "slide slope|balancebar-s|bridge slope|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@1"
+   ]
+  ],
+  "G": [
+   [
+    "quickjump|wave|slide|slope",
+    "1:cornerswing 2:curve 3:t-connect-sus@0"
+   ]
+  ],
+  "H": [
+   [
+    "quickjump slope|flip|dipbars triplejump|~actiontower-xl slope|wiggleboard balancebar-s",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ]
+  ],
+  "I": [
+   [
+    "wave base-sus slope",
+    ""
+   ]
+  ],
+  "J": [
+   [
+    "quickjump base-sus slope",
+    "0:curve 1:cornerswing"
+   ]
+  ],
+  "K": [
+   [
+    "slide slope|v-connect slope|base-sus slope|bridge slope",
+    "0:t-connect-sus@2"
+   ]
+  ],
+  "L": [
+   [
+    "base-sus wave|actiontower-xl slope",
+    "0:t-connect-sus@2"
+   ]
+  ],
+  "M": [
+   [
+    "balancebar-s|bridge|slide wave|quarterpipe base-sus slope",
+    "0:t-connect-sus@2 1:t-connect-sus@0"
+   ]
+  ],
+  "N": [
+   [
+    "base-sus dome slope|slide cliff|wave|slope",
+    "0:t-connect-sus@1 1:t-connect-sus@0"
+   ]
+  ],
+  "O": [
+   [
+    "base-sus|slide",
+    "0:cornerswing 1:curve 2:curve"
+   ]
+  ],
+  "P": [
+   [
+    "slope|base-sus balancebar-s",
+    "0:t-connect-sus@2 1:t-connect-sus@1 2:cornerswing 3:curve"
+   ]
+  ],
+  "Q": [
+   [
+    "slide|base-sus|slope",
+    "1:cornerswing 2:curve"
+   ]
+  ],
+  "R": [
+   [
+    "slope|base-sus slide|slope",
+    "0:t-connect-sus@2 1:t-connect-sus@2 2:cornerswing"
+   ]
+  ],
+  "S": [
+   [
+    "quarterpipe slope|quickjump-l slope",
+    "0:t-connect-sus@1 1:t-connect-sus@0 3:cornerswing"
+   ]
+  ],
+  "T": [
+   [
+    "slope|slope|base-sus wave",
+    "0:t-connect-sus@1"
+   ]
+  ],
+  "U": [
+   [
+    "base-sus hop slope|wave",
+    "0:cornerswing"
+   ]
+  ],
+  "V": [
+   [
+    "slide base-sus|quarterpipe|slope|slope",
+    ""
+   ]
+  ],
+  "W": [
+   [
+    "balancebar-s|slide|highroller slope|base-sus wave",
+    "0:t-connect-sus@2"
+   ]
+  ],
+  "X": [
+   [
+    "dipbars slope|base-sus slope|hop slope|~actiontower-xl slope",
+    ""
+   ]
+  ],
+  "Y": [
+   [
+    "base-sus slope|quickjump slope|actiontower-xl slope",
+    ""
+   ]
+  ],
+  "Z": [
+   [
+    "slide slope|bridge|cliff slope",
+    "0:t-connect-sus@1 1:t-connect-sus@2"
+   ]
+  ],
+  "!": [
+   [
+    "base-sus cliff slope",
+    ""
+   ]
+  ],
+  "?": [
+   [
+    "base-sus",
+    "0:cornerswing"
+   ]
+  ],
+  "-": [
+   [
+    "slope base-sus",
+    ""
+   ]
+  ],
+  "+": [
+   [
+    "slope|slope|base-sus|slope",
+    ""
+   ]
+  ],
+  "♥": [
+   [
+    "quarterpipe base-sus|peak base-sus",
+    "3:cornerswing"
+   ]
+  ]
+ }
+}
