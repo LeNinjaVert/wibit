@@ -30,7 +30,16 @@
   window.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
     const at = url.startsWith('/api/') ? url.slice(4) : null;
-    if (at === null) return real(input, init);
+    if (at === null) {
+      if (!/\.(glb|bin)$/.test(url)) return real(input, init);
+      // modèles et personnages : livrés en base64, certains hébergements refusent ces formats
+      const r = await real(`${url}.json`);
+      if (!r.ok) return r;
+      const text = atob((await r.json()).data);
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      return new Response(bytes);
+    }
     const r = answer(init.method ?? 'GET', at.split('?')[0], init.body ? JSON.parse(init.body) : null);
     return new Response(JSON.stringify(r ?? { error: online }), { status: r ? 200 : 503, headers: { 'content-type': 'application/json' } });
   };

@@ -2,7 +2,7 @@
  * Aperçu autonome de l'éditeur, sans serveur : node scripts/preview/build.mjs <dossier de sortie>
  * Une page et ses fichiers, en chemins relatifs, à ouvrir depuis n'importe quel hébergement statique.
  */
-import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
 
@@ -14,6 +14,12 @@ for (const f of readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js')
   const p = join(out, 'assets', f);
   writeFileSync(p, readFileSync(p, 'utf8').replace(/(["'`(]|src=")\/(models|people|start)\//g, '$1./$2/'));
 }
+for (const dir of ['models', 'people'])
+  for (const f of readdirSync(join(out, dir)).filter((f) => /\.(glb|bin)$/.test(f))) {
+    const p = join(out, dir, f);
+    writeFileSync(`${p}.json`, JSON.stringify({ data: readFileSync(p).toString('base64') }));
+    unlinkSync(p);
+  }
 copyFileSync(new URL('./apercu.js', import.meta.url), join(out, 'apercu.js'));
 const page = join(out, 'index.html');
 writeFileSync(
