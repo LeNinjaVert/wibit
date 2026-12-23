@@ -11,10 +11,14 @@ import { Actor, type Act, type Cue } from '../people/actor';
 import { Crowd, MAX_PEOPLE } from '../people/crowd';
 import { loadPeople, type PeopleData } from '../people/data';
 import { guardLook, makeLook, type Kind } from '../people/look';
+import { B } from '../people/rig';
 import { Director, type Subject } from './film/director';
 import { Film, filmSupported } from './film/film';
 import { buildHorizon } from './film/horizon';
 import { Spray } from './film/spray';
+import { Mode, Nav, type Step } from './nav';
+import { along, makeRoute, type Route, type Spot } from './route';
+import { buildField, buildSolid, distance } from './solid';
 import type { Viewport } from './viewport';
 
 /*
@@ -22,8 +26,10 @@ import type { Viewport } from './viewport';
  *
  * - Personnes réalistes (src/people) animées par des mouvements captés : marche, course, équilibre,
  *   escalade, glissades, nage, conversations, fous rires. Groupes d'amis et familles restent ensemble.
- * - La hauteur des pieds est lue sur la géométrie réelle des modules (relevé par rayons sur le modèle
- *   3D affiché, y compris les modèles GLB).
+ * - Le volume de chaque module est relevé sur le modèle 3D affiché (solid.ts), GLB compris. On y circule par
+ *   des chemins calculés (nav.ts) qui contournent parois et poteaux, grimpent, enjambent, se suspendent ;
+ *   le corps est ensuite repoussé hors de la matière, membre par membre (people/actor.ts).
+ * - Aucun à-coup : ce que l'on voit suit la position calculée avec inertie (`settle`).
  * - Chacun suit le graphe des connexions en tenant sa droite, attend quand quelqu'un le précède, fait
  *   la queue en haut des toboggans (un seul à la fois), glisse assis le long de la pente réelle puis
  *   tombe dans la zone de réception, saute depuis les zones de saut, rebondit sur les trampolines,
@@ -35,30 +41,40 @@ import type { Viewport } from './viewport';
  */
 
 type State = 'walk' | 'idle' | 'sit' | 'queue' | 'bounce' | 'jump' | 'slide' | 'fall' | 'float' | 'swim' | 'climbout' | 'guard' | 'wobble' | 'extra';
-type Gait = 'walk' | 'climb' | 'down';
 
 interface Agent {
   rng: Rng;
   state: State;
-  gait: Gait;
+  /** Allure imposée par le terrain. */
+  mode: Mode;
+  /** Temps restant pendant lequel on ne cède plus le passage. */
+  pass: number;
+  /** Trampoline : hauteur du bond précédent, du bond en cours, et rang où l'on s'arrête de pousser. */
+  drop: number;
+  top: number;
+  fade: number;
   pos: THREE.Vector3;
   /** Cap : le personnage regarde vers (sin yaw, cos yaw). */
   yaw: number;
   pitch: number;
   mod: ModInfo | null;
-  path: Vec2[];
-  seg: number;
-  segT: number;
+  route: Route | null;
+  /** Distance parcourue sur le trajet, indice courant, vitesse le long du tracé. */
+  s: number;
+  i: number;
+  pace: number;
   speed: number;
   timer: number;
   outPort: string | null;
   /** Fin de chemin : toboggan, saut dans une zone, glissade latérale. */
-  plan: 'slide' | 'jump' | null;
+  plan: 'slide' | 'jump' | 'bounce' | 'sit' | null;
+  /** Cap à prendre en fin de trajet (assise). */
+  face: number;
   slidePts: THREE.Vector3[];
   slideS: number;
   slideV: number;
   landing: THREE.Vector3;
-  swimTo: { x: number; z: number; uid: string } | null;
+  swimTo: Access | null;
   lane: number;
   wait: number;
   /** Pause en cours de route : port à prendre ensuite. */
@@ -88,12 +104,34 @@ interface Agent {
   slope: number;
   rush: number;
   vy: number;
+  /** Vitesse de nage. */
+  vx: number;
+  vz: number;
   emit: number;
   careful: boolean;
   /** Écart pris pour ne pas se marcher dessus. */
   ox: number;
   oz: number;
   gone: boolean;
+  /** Ce que l'on voit : position calculée + écart amorti, pour ne jamais sauter d'un état à l'autre. */
+  show: THREE.Vector3;
+  last: THREE.Vector3;
+  vel: THREE.Vector3;
+  off: THREE.Vector3;
+  offV: THREE.Vector3;
+  aim: number;
+  turnV: number;
+  kin: number;
+}
+
+/** Point de remontée : dans l'eau (x, z), puis sur le module (ex, ey, ez). */
+interface Access {
+  x: number;
+  z: number;
+  ex: number;
+  ey: number;
+  ez: number;
+  uid: string;
 }
 
 interface WPort {
@@ -113,15 +151,9 @@ interface ModInfo {
   obb: OBB;
   r: number;
   watch: boolean;
-}
-
-interface HMap {
-  step: number;
-  nx: number;
-  nz: number;
-  L: number;
-  W: number;
-  h: Float32Array;
+  nav: Nav | null;
+  /** Modules reliés, pour lire le sol et les parois de part et d'autre d'une jonction. */
+  near: ModInfo[];
 }
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -199,8 +231,8 @@ export class PlayMode {
   private agents: Agent[] = [];
   private guards: Agent[] = [];
   private mods = new Map<string, ModInfo>();
-  private hmaps = new Map<string, HMap>();
-  private access: { x: number; z: number; uid: string }[] = [];
+  private navs = new Map<string, { of: string; nav: Nav }>();
+  private access: Access[] = [];
   private slideBusy = new Map<string, number>();
   private time = 0;
   private group = new THREE.Group();
@@ -379,26 +411,17 @@ export class PlayMode {
     for (const p of mods) {
       const s = spec(p.type);
       const ports = new Map(worldPorts(p, s).map((w) => [w.port.id, { x: w.x, z: w.z, dx: w.dx, dz: w.dz, w: w.port.w }]));
-      this.mods.set(p.uid, { p, s, ports, links: new Map(), obb: moduleOBB(p, s), r: Math.hypot(s.L, s.W) / 2, watch: s.role === 'watch' });
+      this.mods.set(p.uid, { p, s, ports, links: new Map(), obb: moduleOBB(p, s), r: Math.hypot(s.L, s.W) / 2, watch: s.role === 'watch', nav: null, near: [] });
     }
     for (const l of graph.links) {
       this.mods.get(l.a)!.links.set(l.aPort, [l.b, l.bPort]);
       this.mods.get(l.b)!.links.set(l.bPort, [l.a, l.aPort]);
     }
-    this.buildHeightmaps();
-    // points d'accès depuis l'eau : modules d'entrée / step-up, modules autonomes et extrémités libres (jamais un poste de surveillance)
-    this.access = [];
     for (const mi of this.mods.values()) {
-      const { p, s } = mi;
-      if (mi.watch) continue;
-      if (s.role === 'entry' || s.stepUp || (s.role === 'standalone' && s.L * s.W > 4)) {
-        const c = obbCorners(moduleOBB(p, s, 0.55));
-        for (let i = 0; i < 4; i++) this.access.push({ x: (c[i].x + c[(i + 1) % 4].x) / 2, z: (c[i].z + c[(i + 1) % 4].z) / 2, uid: p.uid });
-      }
-      for (const [id, w] of mi.ports) if (!mi.links.has(id) && s.role !== 'terminal') this.access.push({ x: w.x + w.dx * 0.55, z: w.z + w.dz * 0.55, uid: p.uid });
+      mi.nav = this.navOf(mi);
+      mi.near = [...new Set([...mi.links.values()].map((l) => this.mods.get(l[0])!))];
     }
-    this.access = this.access.filter((q) => this.free(q.x, q.z, 0.2, q.uid));
-    if (!this.access.length) for (const mi of this.mods.values()) if (!mi.watch) this.access.push({ x: mi.p.x + mi.s.L / 2 + 0.5, z: mi.p.z, uid: mi.p.uid });
+    this.buildAccess();
     // cadrage
     let minX = Infinity,
       maxX = -Infinity,
@@ -415,82 +438,138 @@ export class PlayMode {
     this.radius = Math.max(12, Math.hypot(maxX - minX, maxZ - minZ) / 2);
   }
 
-  /** Relevé des surfaces praticables : rayons verticaux sur le modèle 3D affiché de chaque module. */
-  private buildHeightmaps() {
-    this.hmaps.clear();
-    const ray = new THREE.Raycaster();
-    ray.params.Line = { threshold: 0 };
-    ray.params.Points = { threshold: 0 };
-    const down = new THREE.Vector3(0, -1, 0);
-    const o = new THREE.Vector3();
-    const cache = new Map<string, HMap>(); // même type et même rotation de modèle : même relevé
-    for (const mi of this.mods.values()) {
-      const { p, s } = mi;
-      const obj = this.viewport.moduleModel(p.uid);
-      if (!obj) continue;
-      const key = s.id;
-      const known = cache.get(key);
-      if (known) {
-        this.hmaps.set(p.uid, known);
-        continue;
-      }
-      obj.updateWorldMatrix(true, true);
-      const step = Math.max(0.25, Math.sqrt((s.L * s.W) / 1400));
-      const nx = Math.ceil(s.L / step) + 1,
-        nz = Math.ceil(s.W / step) + 1;
-      const h = new Float32Array(nx * nz).fill(NaN);
-      const cap = Math.max(1, s.H) + 0.45;
-      for (let j = 0; j < nz; j++)
-        for (let i = 0; i < nx; i++) {
-          const lx = Math.min(s.L / 2, -s.L / 2 + i * step),
-            lz = Math.min(s.W / 2, -s.W / 2 + j * step);
-          const w = rotate(lx, lz, p.rot);
-          o.set(p.x + w.x, cap + 3, p.z + w.z);
-          ray.set(o, down);
-          ray.far = cap + 4;
-          for (const hit of ray.intersectObject(obj, true)) {
-            if (!(hit.object as THREE.Mesh).isMesh || hit.point.y > cap) continue;
-            if (hit.point.y > 0.03) h[j * nx + i] = hit.point.y;
-            break;
-          }
-        }
-      // paroi percée d'une cible : on passe par le trou, à quatre pattes
-      if (s.id === 'targetjump')
-        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (Math.abs(-s.W / 2 + j * step) < 0.5 && -s.L / 2 + i * step > 0.6) h[j * nx + i] = 0.4;
-      const hm = { step, nx, nz, L: s.L, W: s.W, h };
-      cache.set(key, hm);
-      this.hmaps.set(p.uid, hm);
-    }
+  /** Volume et chemins d'un module, lus sur son modèle affiché ; un seul relevé par type. */
+  private navOf(mi: ModInfo): Nav | null {
+    const { p, s } = mi;
+    const obj = this.viewport.moduleModel(p.uid);
+    if (!obj) return null;
+    // le même type peut changer de modèle (GLB chargé entre deux visites)
+    let of = s.id;
+    obj.traverse((o) => ((o as THREE.Mesh).isMesh ? (of += (o as THREE.Mesh).geometry.id) : 0));
+    const known = this.navs.get(s.id);
+    if (known?.of === of) return known.nav;
+    const solid = buildSolid(obj, s.L, s.W);
+    const nav = new Nav(solid, buildField(solid, s.H), s.L, s.W, s.role, s.id);
+    this.navs.set(s.id, { of, nav });
+    return nav;
   }
 
-  /** Hauteur des pieds sur un module au point (x, z) : relevé 3D, sinon profil approché. */
-  private ground(mi: ModInfo, x: number, z: number): number {
-    const l = rotate(x - mi.p.x, z - mi.p.z, -mi.p.rot);
-    const hm = this.hmaps.get(mi.p.uid);
-    if (hm) {
-      const fi = clamp((l.x + hm.L / 2) / hm.step, 0, hm.nx - 1),
-        fj = clamp((l.z + hm.W / 2) / hm.step, 0, hm.nz - 1);
-      const i0 = Math.floor(fi),
-        j0 = Math.floor(fj);
-      let sum = 0,
-        wsum = 0;
-      for (const [di, dj] of [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-        [1, 1],
-      ]) {
-        const i = Math.min(hm.nx - 1, i0 + di),
-          j = Math.min(hm.nz - 1, j0 + dj);
-        const v = hm.h[j * hm.nx + i];
-        if (Number.isNaN(v)) continue;
-        const w = (di ? fi - i0 : 1 - (fi - i0)) * (dj ? fj - j0 : 1 - (fj - j0)) + 1e-4;
-        sum += v * w;
-        wsum += w;
-      }
-      if (wsum > 0) return sum / wsum;
+  private local(mi: ModInfo, x: number, z: number): Vec2 {
+    return rotate(x - mi.p.x, z - mi.p.z, -mi.p.rot);
+  }
+  private toWorld(mi: ModInfo, q: Step): Step {
+    const w = rotate(q.x, q.z, mi.p.rot);
+    return { x: mi.p.x + w.x, y: q.y, z: mi.p.z + w.z, m: q.m };
+  }
+
+  /** Modules à moins de `r` mètres d'un point. */
+  private around(x: number, z: number, r: number): ModInfo[] {
+    const out: ModInfo[] = [];
+    for (const mi of this.mods.values()) if (Math.hypot(x - mi.p.x, z - mi.p.z) < mi.r + r) out.push(mi);
+    return out;
+  }
+  private wall(list: ModInfo[], x: number, y: number, z: number): number {
+    let d = 1.27;
+    for (const m of list) {
+      if (!m.nav) continue;
+      const l = this.local(m, x, z);
+      d = Math.min(d, distance(m.nav.field, l.x, y, l.z));
     }
-    return surface(mi.s, l.x);
+    return d;
+  }
+  /** Rien entre un nageur et le point visé, sur `far` mètres. */
+  private openWater(x: number, z: number, to: { x: number; z: number }, far: number, list: ModInfo[]): boolean {
+    const d = Math.hypot(to.x - x, to.z - z) || 1;
+    for (let s = 0.25; s < far; s += 0.25) if (this.wall(list, x + ((to.x - x) * s) / d, 0.08, z + ((to.z - z) * s) / d) < 0.27) return false;
+    return true;
+  }
+  /** Tient un nageur à distance des coques. */
+  private keepOff(p: THREE.Vector3, list: ModInfo[], r: number, dt: number) {
+    const d = this.wall(list, p.x, 0.08, p.z);
+    if (d >= r) return;
+    const h = 0.1;
+    const gx = this.wall(list, p.x + h, 0.08, p.z) - this.wall(list, p.x - h, 0.08, p.z),
+      gz = this.wall(list, p.x, 0.08, p.z + h) - this.wall(list, p.x, 0.08, p.z - h);
+    const l = Math.hypot(gx, gz);
+    if (l < 1e-4) return;
+    const k = Math.min(r - d, dt * 1.6);
+    p.x += (gx / l) * k;
+    p.z += (gz / l) * k;
+  }
+
+  /** Points d'accès depuis l'eau : là où un bord bas et dégagé permet de remonter (jamais un poste de surveillance). */
+  private buildAccess() {
+    this.access = [];
+    const add = (mi: ModInfo, x: number, z: number) => {
+      const nav = mi.nav;
+      if (!nav) return;
+      const l = this.local(mi, x, z);
+      const d = Math.hypot(l.x, l.z) || 1;
+      const ux = -l.x / d,
+        uz = -l.z / d;
+      for (let k = -0.4; k < 1.6; k += 0.08) {
+        const h = nav.floor(l.x + ux * k, l.z + uz * k, 0.55, 0);
+        if (h === null) continue;
+        const n = nav.nearest(l.x + ux * (k + 0.34), l.z + uz * (k + 0.34), h, 0.3);
+        if (n < 0) return;
+        const e = this.toWorld(mi, nav.at(n));
+        let o = 0.36;
+        while (o < 1.2 && distance(nav.field, l.x + ux * (k - o), 0.08, l.z + uz * (k - o)) < 0.36) o += 0.06;
+        const w = this.toWorld(mi, { x: l.x + ux * (k - o), y: 0, z: l.z + uz * (k - o), m: Mode.Walk });
+        if (e.y < 0.6 && e.m === Mode.Walk && this.free(w.x, w.z, 0.2, mi.p.uid)) this.access.push({ x: w.x, z: w.z, ex: e.x, ey: e.y, ez: e.z, uid: mi.p.uid });
+        return;
+      }
+    };
+    for (const mi of this.mods.values()) {
+      const { p, s } = mi;
+      if (mi.watch) continue;
+      if (s.role === 'entry' || s.stepUp || (s.role === 'standalone' && s.L * s.W > 4)) {
+        const c = obbCorners(moduleOBB(p, s, 0.1));
+        for (let i = 0; i < 4; i++) add(mi, (c[i].x + c[(i + 1) % 4].x) / 2, (c[i].z + c[(i + 1) % 4].z) / 2);
+      }
+      for (const [id, w] of mi.ports) if (!mi.links.has(id) && s.role !== 'terminal') add(mi, w.x + w.dx * 0.1, w.z + w.dz * 0.1);
+    }
+    // aucun accès prévu : n'importe quel bord bas
+    if (!this.access.length)
+      for (const mi of this.mods.values()) {
+        if (mi.watch) continue;
+        const c = obbCorners(moduleOBB(mi.p, mi.s, 0.1));
+        for (let i = 0; i < 4; i++) add(mi, (c[i].x + c[(i + 1) % 4].x) / 2, (c[i].z + c[(i + 1) % 4].z) / 2);
+      }
+  }
+
+  /** Hauteur des pieds sur un module : le sol le plus haut à portée de pas de `y`. */
+  private ground(mi: ModInfo, x: number, z: number, y = 9): number {
+    const l = this.local(mi, x, z);
+    return mi.nav?.floor(l.x, l.z, y) ?? surface(mi.s, l.x);
+  }
+
+  /** Sol sous un pied, y compris sur les modules voisins ; `y` si l'on est au-dessus de l'eau. */
+  private under(mi: ModInfo, x: number, z: number, y: number): number {
+    let best = -9;
+    const look = (m: ModInfo) => {
+      const l = this.local(m, x, z);
+      if (Math.abs(l.x) > m.s.L / 2 + 0.3 || Math.abs(l.z) > m.s.W / 2 + 0.3) return;
+      const h = m.nav?.floor(l.x, l.z, y, 0.3);
+      if (h !== null && h !== undefined && h > best) best = h;
+    };
+    look(mi);
+    for (const m of mi.near) look(m);
+    return best > y - 0.6 ? best : y;
+  }
+
+  /** Distance signée à la matière la plus proche (module courant et voisins). */
+  private gap(mi: ModInfo, x: number, y: number, z: number): number {
+    let d = 1.27;
+    const look = (m: ModInfo) => {
+      if (!m.nav) return;
+      const l = this.local(m, x, z);
+      if (Math.abs(l.x) > m.s.L / 2 + 0.4 || Math.abs(l.z) > m.s.W / 2 + 0.4) return;
+      d = Math.min(d, distance(m.nav.field, l.x, y, l.z));
+    };
+    look(mi);
+    for (const m of mi.near) look(m);
+    return d;
   }
 
   /** Plancher le plus haut avec assez de hauteur sous plafond pour se tenir debout (poste couvert d'un toit). */
@@ -634,14 +713,28 @@ export class PlayMode {
     return {
       rng,
       state: 'idle',
-      gait: 'walk',
+      mode: Mode.Walk,
+      pass: 0,
+      drop: 0,
+      top: 0,
+      fade: -1,
       pos: new THREE.Vector3(),
       yaw: 0,
       pitch: 0,
       mod: null,
-      path: [],
-      seg: 0,
-      segT: 0,
+      route: null,
+      s: 0,
+      i: 0,
+      pace: 0,
+      face: 0,
+      show: new THREE.Vector3(),
+      last: new THREE.Vector3(NaN),
+      vel: new THREE.Vector3(),
+      off: new THREE.Vector3(),
+      offV: new THREE.Vector3(),
+      aim: 0,
+      turnV: 0,
+      kin: -1,
       speed: (child ? 1.05 : who.startsWith('ado') ? 1.15 : 0.95) + r() * 0.4,
       timer: 0,
       outPort: null,
@@ -674,6 +767,8 @@ export class PlayMode {
       slope: 0,
       rush: 0,
       vy: 0,
+      vx: 0,
+      vz: 0,
       emit: r(),
       careful: false,
       ox: 0,
@@ -719,6 +814,7 @@ export class PlayMode {
   private spawn(n: number) {
     const mods = [...this.mods.values()].filter((m) => !m.watch && m.s.role !== 'terminal' && (m.s.ports.length > 0 || m.s.role === 'standalone'));
     if (!mods.length) return;
+    const open = mods.filter((m) => !this.single(m));
     let made = 0;
     while (made < n) {
       // groupes de 1 à 4 amis (même graine = mêmes choix d'itinéraire)
@@ -727,7 +823,8 @@ export class PlayMode {
       const seed = Math.floor(this.rng.next() * 1e9);
       const gid = ++this.groups;
       const cast = this.rng.pick(size === 1 ? CAST[0] : CAST[1]);
-      const start = this.rng.pick(mods);
+      // jamais de départ groupé au milieu d'un passage à une file
+      const start = this.rng.pick(open.length ? open : mods);
       const inWater = this.rng.next() < 0.3 || !start.s.ports.length;
       const ang = this.rng.next() * Math.PI * 2;
       for (let k = 0; k < size; k++) {
@@ -750,9 +847,14 @@ export class PlayMode {
             a.timer = 2 + this.rng.next() * 7;
           }
         } else {
-          const l = rotate((this.rng.next() - 0.5) * start.s.L * 0.5, (k - (size - 1) / 2) * 0.5, start.p.rot);
-          a.pos.set(start.p.x + l.x, 0, start.p.z + l.z);
-          a.pos.y = this.ground(start, a.pos.x, a.pos.z);
+          const l = { x: (this.rng.next() - 0.5) * start.s.L * 0.6, z: (k - (size - 1) / 2) * 0.55 };
+          // place libre : on n'apparaît pas dans quelqu'un
+          for (let tries = 0; tries < 10; tries++) {
+            this.putOn(a, start, l.x, l.z);
+            if (!this.agents.some((b) => b.pos.distanceTo(a.pos) < 0.6)) break;
+            l.x = (this.rng.next() - 0.5) * (start.s.L - 0.8);
+            l.z = (this.rng.next() - 0.5) * (start.s.W - 0.8);
+          }
           this.walkToPort(a, start, this.pickPort(a, start, null));
         }
         this.agents.push(a);
@@ -775,86 +877,201 @@ export class PlayMode {
     return a.rng.pick(pool);
   }
 
+  /** Pose un baigneur sur le point praticable le plus proche (repère du module). */
+  private putOn(a: Agent, mi: ModInfo, x: number, z: number) {
+    const n = mi.nav ? mi.nav.nearest(x, z, 0.2, 4, (k) => mi.nav!.at(k).m === Mode.Walk) : -1;
+    const q = this.toWorld(mi, n >= 0 ? mi.nav!.at(n) : { x, y: surface(mi.s, x), z, m: Mode.Walk });
+    a.pos.set(q.x, q.y, q.z);
+  }
+
+  private go(a: Agent, mi: ModInfo, steps: Step[], plan: Agent['plan'] = null) {
+    a.mod = mi;
+    a.route = makeRoute(a.pos, steps.map((q) => this.toWorld(mi, q)), a.yaw);
+    a.s = 0;
+    a.i = 0;
+    a.state = 'walk';
+    a.plan = plan;
+  }
+
+  /** Chemin sur le module jusqu'au point local (x, z) ; `y` départage les étages. */
+  private walkTo(a: Agent, mi: ModInfo, x: number, z: number, y: number, plan: Agent['plan'] = null, reach = 1, near = 9): boolean {
+    const nav = mi.nav;
+    if (!nav) return false;
+    const l = this.local(mi, a.pos.x, a.pos.z);
+    const from = nav.nearest(l.x, l.z, a.pos.y, 1.4),
+      to = nav.nearest(x, z, y, reach, near < 9 ? (k) => Math.abs(nav.at(k).y - y) < near : undefined);
+    const steps = nav.hang(from, to) ?? nav.path(from, to, l, { x, z });
+    if (!steps) return false;
+    this.go(a, mi, steps, plan);
+    return true;
+  }
+
   /** Traverse le module jusqu'au port `port` en tenant sa droite. */
   private walkToPort(a: Agent, mi: ModInfo, port: string | null) {
-    a.mod = mi;
     a.outPort = port;
-    a.plan = null;
-    const tp = port ? mi.ports.get(port)! : null;
-    const target = tp ?? { x: mi.p.x, z: mi.p.z, dx: 0, dz: 0, w: 1 };
-    const dx = target.x - mi.p.x,
-      dz = target.z - mi.p.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const lim = Math.max(0, Math.min(target.w / 2, mi.s.W / 2) - 0.3);
-    const lane = mi.s.id === 'targetjump' ? 0 : clamp(a.lane, -lim, lim);
-    // à droite dans le sens de la marche (regard vers d : droite = (−dz, dx) tourné)
-    const px = (dz / d) * lane,
-      pz = (-dx / d) * lane;
-    a.path = [{ x: a.pos.x, z: a.pos.z }];
-    if (Math.hypot(a.pos.x - mi.p.x, a.pos.z - mi.p.z) > 0.8) a.path.push({ x: mi.p.x + px, z: mi.p.z + pz });
-    a.path.push({ x: target.x + px, z: target.z + pz });
-    a.seg = 0;
-    a.segT = 0;
-    a.state = 'walk';
     a.careful = NARROW.has(mi.s.model.kind) || (mi.s.W < 1.25 && mi.s.role !== 'connector');
     // les enfants et les ados partent souvent en courant
     a.rush = !a.careful && a.rng.next() < (a.child ? 0.4 : a.speed > 1.15 ? 0.2 : 0.06) ? 1 : 0;
+    const tp = port ? mi.s.ports.find((q) => q.id === port) : undefined;
+    let ok = false;
+    if (tp) {
+      const lim = Math.max(0, Math.min(tp.w / 2, mi.s.W / 2) - 0.35);
+      const lane = clamp(a.lane, -lim, lim);
+      // à droite dans le sens de la marche
+      ok = this.walkTo(a, mi, tp.x - tp.dx * 0.1 - tp.dz * lane, tp.z - tp.dz * 0.1 + tp.dx * lane, 0.2);
+    } else ok = this.walkTo(a, mi, (a.rng.next() - 0.5) * mi.s.L * 0.4, (a.rng.next() - 0.5) * mi.s.W * 0.4, 0.3, null, 3);
+    if (ok) return;
+    // pas de passage à pied (balançoires, barres) : on se lance dans l'eau
+    if (this.planLeap(a, mi)) return;
+    a.mod = mi;
+    a.state = 'idle';
+    a.mood = 'stand';
+    a.timer = 2 + a.rng.next() * 3;
+    a.outPort = this.pickPort(a, mi, port);
   }
 
-  /** Toboggan (module de fin) : on grimpe jusqu'au point le plus haut, puis on glisse assis sur la pente réelle. */
-  private planSlide(a: Agent, mi: ModInfo, inPort: string) {
-    const ip = mi.ports.get(inPort)!;
-    const zone: ZoneSpec | undefined = mi.s.zones[0];
-    const lt = zone ? { x: zone.x, z: zone.z + (a.rng.next() - 0.5) * zone.hz * 0.6 } : { x: mi.s.L / 2 + 2, z: 0 };
-    const tw = rotate(lt.x, lt.z, mi.p.rot);
-    const T = { x: mi.p.x + tw.x, z: mi.p.z + tw.z };
-    const dist = Math.hypot(T.x - ip.x, T.z - ip.z);
-    const n = Math.max(2, Math.ceil(dist / 0.25));
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= n; i++) {
-      const x = ip.x + ((T.x - ip.x) * i) / n,
-        z = ip.z + ((T.z - ip.z) * i) / n;
-      const l = rotate(x - mi.p.x, z - mi.p.z, -mi.p.rot);
-      if (Math.abs(l.x) > mi.s.L / 2 - 0.05 || Math.abs(l.z) > mi.s.W / 2 - 0.05) {
-        if (pts.length) break;
+  /** Vide sur la trajectoire d'un saut ? Le corps ne doit frôler aucun module. */
+  private clearArc(mi: ModInfo, from: THREE.Vector3 | Step, to: { x: number; z: number }): boolean {
+    for (let i = 1; i <= 7; i++) {
+      const t = i / 8;
+      const x = from.x + (to.x - from.x) * t,
+        z = from.z + (to.z - from.z) * t,
+        y = from.y + (-1.25 - from.y) * t + (1.2 + from.y * 0.5) * 4 * t * (1 - t) * 0.5;
+      for (const h of [0.15, 0.6, 1.05, 1.5]) if (y + h > 0.05 && this.gap(mi, x, y + h, z) < 0.14) return false;
+    }
+    return true;
+  }
+
+  /** Va jusqu'à un bord d'où l'eau est libre, puis saute. */
+  private planLeap(a: Agent, mi: ModInfo): boolean {
+    const nav = mi.nav;
+    if (!nav) return false;
+    const l = this.local(mi, a.pos.x, a.pos.z);
+    const from = nav.nearest(l.x, l.z, a.pos.y, 1.4);
+    const t0 = a.rng.next() * 6.28;
+    for (let k = 0; k < 8; k++) {
+      const dx = Math.cos(t0 + k * 0.785),
+        dz = Math.sin(t0 + k * 0.785);
+      const e = nav.edge(l.x, l.z, dx, dz, a.pos.y + 0.3);
+      if (!e) continue;
+      const n = nav.nearest(e.x - dx * 0.22, e.z - dz * 0.22, e.y, 0.4);
+      if (n < 0) continue;
+      const q = this.toWorld(mi, nav.at(n)),
+        out = this.toWorld(mi, { x: e.x + dx * 1.5, y: 0, z: e.z + dz * 1.5, m: Mode.Walk });
+      if (!this.free(out.x, out.z, 0.5) || !this.clearArc(mi, q, out)) continue;
+      const steps = nav.path(from, n, l);
+      if (!steps) continue;
+      this.go(a, mi, steps, 'jump');
+      a.landing.set(out.x, -1.25, out.z);
+      return true;
+    }
+    return false;
+  }
+
+  /** Couloir d'une zone de glisse, du sommet vers l'eau (repère du module). */
+  private lane(mi: ModInfo, zone: ZoneSpec | undefined, r: number): Step[] {
+    // le couloir n'est pas toujours en face du milieu de la zone : on garde celui qui part du plus haut
+    let best: Step[] = [];
+    for (const o of [r, r * 0.5, 0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
+      const l = this.laneAt(mi, zone, o);
+      if (l.length > 8 && l[0].y > (best[0]?.y ?? 0) + 0.25) best = l;
+    }
+    return best;
+  }
+  private laneAt(mi: ModInfo, zone: ZoneSpec | undefined, r: number): Step[] {
+    const nav = mi.nav!;
+    const { L, W } = mi.s;
+    const Z = zone ?? ({ x: L / 2 + 2, z: 0, hx: 1, hz: 0.5 } as ZoneSpec);
+    const alongX = Math.abs(Z.x) > L / 2 - 0.1;
+    const dx = alongX ? Math.sign(Z.x) || 1 : 0,
+      dz = alongX ? 0 : Math.sign(Z.z) || 1;
+    const side = alongX ? clamp(Z.z + r, -W / 2 + 0.45, W / 2 - 0.45) : clamp(Z.x + r, -L / 2 + 0.45, L / 2 - 0.45);
+    const far = (alongX ? L : W) / 2 + 0.3;
+    const pts: Step[] = [];
+    let y = 0.2,
+      top = 0;
+    for (let s = far; s > -far; s -= 0.1) {
+      const x = alongX ? dx * s : side,
+        z = alongX ? side : dz * s;
+      const h = pts.length ? nav.floor(x, z, y, 0.35) : nav.floor(x, z);
+      if (h === null) {
+        if (pts.length > 2) break;
+        pts.length = 0;
+        top = 0;
         continue;
       }
-      pts.push(new THREE.Vector3(x, this.ground(mi, x, z), z));
+      if (pts.length && h < pts[top].y - 0.15) break; // passé le sommet
+      pts.push({ x, y: h, z, m: Mode.Walk });
+      if (h > pts[top].y + 0.015) top = pts.length - 1;
+      y = h;
     }
-    if (!pts.length) return this.walkToPort(a, mi, null);
-    let top = 0;
-    pts.forEach((p, i) => p.y > pts[top].y + 0.02 && (top = i));
-    a.mod = mi;
-    a.path = [{ x: a.pos.x, z: a.pos.z }, ...pts.slice(0, top + 1).map((p) => ({ x: p.x, z: p.z }))];
-    a.seg = 0;
-    a.segT = 0;
-    a.state = 'walk';
-    a.plan = 'slide';
-    a.slidePts = pts.slice(top);
-    const last = pts[pts.length - 1];
-    a.landing.set(last.x + (T.x - last.x) * 0.6, -1.25, last.z + (T.z - last.z) * 0.6);
-    if (!this.free(a.landing.x, a.landing.z, 0.2, mi.p.uid)) a.landing.set(T.x, -1.25, T.z);
+    const run = pts.slice(0, top + 1).reverse();
+    const ys = run.map((q) => q.y);
+    run.forEach((q, i) => {
+      const w = ys.slice(Math.max(0, i - 2), i + 3);
+      q.y = Math.max(ys[i], w.reduce((p, v) => p + v, 0) / w.length);
+    });
+    return run;
   }
 
-  /** Zone de saut ou de glisse latérale d'une tour : on va au bord, côté zone. */
-  private planZone(a: Agent, mi: ModInfo, zone: ZoneSpec) {
-    const ex = clamp(zone.x + (a.rng.next() - 0.5) * zone.hx, -mi.s.L / 2 + 0.4, mi.s.L / 2 - 0.4);
-    const sz = Math.sign(zone.z) || 1;
-    const edge = rotate(ex, sz * (mi.s.W / 2 - 0.3), mi.p.rot);
-    const land = rotate(ex, zone.z + (a.rng.next() - 0.5) * zone.hz * 0.5, mi.p.rot);
-    a.mod = mi;
-    a.path = [{ x: a.pos.x, z: a.pos.z }, { x: mi.p.x, z: mi.p.z }, { x: mi.p.x + edge.x, z: mi.p.z + edge.z }];
-    a.seg = 0;
-    a.segT = 0;
-    a.state = 'walk';
-    a.landing.set(mi.p.x + land.x, -1.25, mi.p.z + land.z);
-    a.plan = zone.kind === 'jump' ? 'jump' : 'slide';
-    if (a.plan === 'slide') {
-      const e = new THREE.Vector3(mi.p.x + edge.x, 0, mi.p.z + edge.z);
-      e.y = this.ground(mi, e.x, e.z);
-      const out = rotate(ex, sz * (mi.s.W / 2 + 0.4), mi.p.rot);
-      a.slidePts = [e, new THREE.Vector3(mi.p.x + out.x, Math.max(0.1, e.y * 0.25), mi.p.z + out.z)];
+  /** Toboggan : on rejoint le sommet du couloir, puis on glisse assis sur la pente réelle. */
+  private planSlide(a: Agent, mi: ModInfo, zone: ZoneSpec | undefined) {
+    const run = mi.nav ? this.lane(mi, zone, (a.rng.next() - 0.5) * 0.7) : [];
+    if (run.length < 5 || run[0].y < 0.5 || !this.walkTo(a, mi, run[0].x, run[0].z, run[0].y, 'slide', 0.7, 0.3)) return false;
+    a.slidePts = run.map((q) => {
+      const w = this.toWorld(mi, q);
+      return new THREE.Vector3(w.x, w.y, w.z);
+    });
+    const n = a.slidePts.length;
+    const e = a.slidePts[n - 1],
+      b = a.slidePts[Math.max(0, n - 4)];
+    const d = Math.hypot(e.x - b.x, e.z - b.z) || 1;
+    a.landing.set(e.x + ((e.x - b.x) / d) * 1.8, -1.25, e.z + ((e.z - b.z) / d) * 1.8);
+    return true;
+  }
+
+  /** Zone de saut : on va au bord, côté zone, au niveau le plus haut que l'on puisse atteindre. */
+  private planZone(a: Agent, mi: ModInfo, zone: ZoneSpec): boolean {
+    // pas de pente jusqu'à l'eau : on saute du sommet
+    if (zone.kind !== 'jump' && this.planSlide(a, mi, zone)) return true;
+    const nav = mi.nav;
+    if (!nav) return false;
+    const { L, W } = mi.s;
+    const alongX = Math.abs(zone.x) > L / 2 - 0.1;
+    const dx = alongX ? Math.sign(zone.x) || 1 : 0,
+      dz = alongX ? 0 : Math.sign(zone.z) || 1;
+    const far = (alongX ? L : W) / 2,
+      half = (alongX ? W : L) / 2 - 0.4;
+    const l = this.local(mi, a.pos.x, a.pos.z);
+    const from = nav.nearest(l.x, l.z, a.pos.y, 1.4);
+    let best: { n: number; o: Step } | null = null,
+      top = -1;
+    const r0 = (a.rng.next() - 0.5) * (alongX ? zone.hz : zone.hx);
+    for (const r of [r0, 0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+      const c = clamp((alongX ? zone.z : zone.x) + r, -half, half);
+      // du dehors vers le dedans : premier appui dégagé
+      for (let q = far; q > 0; q -= 0.12) {
+        const x = alongX ? dx * q : c,
+          z = alongX ? c : dz * q;
+        const h = nav.floor(x, z);
+        if (h === null) continue;
+        if (h < top + 0.3) break;
+        const n = nav.nearest(x - dx * 0.2, z - dz * 0.2, h, 0.45, (k) => nav.at(k).m === Mode.Walk);
+        if (n < 0 || !nav.reachable(from, n)) continue;
+        const p = this.toWorld(mi, nav.at(n));
+        const o = this.toWorld(mi, { x: x + dx * (1.3 + h * 0.25), y: 0, z: z + dz * (1.3 + h * 0.25), m: Mode.Walk });
+        if (!this.free(o.x, o.z, 0.3, mi.p.uid) || this.gap(mi, o.x, 0.1, o.z) < 0.5 || !this.clearArc(mi, p, o)) continue;
+        best = { n, o };
+        top = h;
+        break;
+      }
     }
+    if (!best) return false;
+    const steps = nav.path(from, best.n, l);
+    if (!steps) return false;
+    this.go(a, mi, steps, 'jump');
+    a.landing.set(best.o.x, -1.25, best.o.z);
+    return true;
   }
 
   private toSwim(a: Agent) {
@@ -895,25 +1112,43 @@ export class PlayMode {
     return this.film ? this.film.waveAt(x, z) : 0;
   }
 
-  /** Saut depuis le module courant vers l'eau libre la plus proche sur le côté (jamais sur un autre module). */
+  /** Chute ou saut immédiat, quand le bord est à moins d'un pas (jamais sur un autre module). */
   private sideJump(a: Agent): boolean {
     const mi = a.mod;
-    if (!mi) return false;
+    if (!mi?.nav) return false;
     const fx = Math.sin(a.yaw),
       fz = Math.cos(a.yaw);
+    const l = this.local(mi, a.pos.x, a.pos.z);
     for (const side of a.rng.next() < 0.5 ? [1, -1] : [-1, 1]) {
       const nx = -fz * side,
         nz = fx * side;
-      for (const d of [1.8, 2.4, 3]) {
-        const x = a.pos.x + nx * (d + mi.s.W / 2 - Math.abs(a.lane)),
-          z = a.pos.z + nz * (d + mi.s.W / 2 - Math.abs(a.lane));
-        if (!this.free(x, z, 0.5) || !this.landingClear(a, { x, z })) continue;
-        a.yaw = Math.atan2(nx, nz);
-        this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 0.9 + a.pos.y * 0.3, 0.75 + a.pos.y * 0.12, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
-        return true;
-      }
+      const d = rotate(nx, nz, -mi.p.rot);
+      const e = mi.nav.edge(l.x, l.z, d.x, d.z, a.pos.y + 0.2);
+      const near = e ? Math.hypot(e.x - l.x, e.z - l.z) : 0;
+      if (near > 0.75) continue;
+      const x = a.pos.x + nx * (near + 1.2),
+        z = a.pos.z + nz * (near + 1.2);
+      if (!this.free(x, z, 0.5) || !this.landingClear(a, { x, z }) || !this.clearArc(mi, a.pos, { x, z })) continue;
+      a.yaw = Math.atan2(nx, nz);
+      this.jumpTo(a, new THREE.Vector3(x, -1.25, z), 0.9 + a.pos.y * 0.3, 0.75 + a.pos.y * 0.12, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
+      return true;
     }
     return false;
+  }
+
+  /** Personne d'installé, ni en route pour s'installer, à moins de `r` mètres. */
+  private vacant(a: Agent, plan: 'sit' | 'bounce', x: number, z: number, r: number): boolean {
+    return !this.agents.some((b) => {
+      if (b === a) return false;
+      if (b.state === plan) return Math.hypot(b.pos.x - x, b.pos.z - z) < r;
+      const e = b.state === 'walk' && b.plan === plan ? b.route?.p[b.route.p.length - 1] : null;
+      return !!e && Math.hypot(e.x - x, e.z - z) < r;
+    });
+  }
+
+  /** Module où l'on ne se croise pas. */
+  private single(mi: ModInfo): boolean {
+    return (mi.s.role === 'obstacle' || mi.s.role === 'tower') && mi.s.model.kind !== 'tramp';
   }
 
   /** Arrivé au port de sortie : module voisin, toboggan, trampoline, pause, ou plongeon en bout de parcours. */
@@ -924,16 +1159,29 @@ export class PlayMode {
     if (link) {
       const next = this.mods.get(link[0])!;
       if (next.watch) return this.walkToPort(a, mi, this.pickPort(a, mi, a.outPort));
-      if (next.s.role === 'terminal') return this.planSlide(a, next, link[1]);
-      const zone = next.s.zones.find((z) => z.kind === 'jump' || next.s.role === 'tower');
-      if (zone && a.rng.next() < 0.45) return this.planZone(a, next, zone);
-      if (next.s.model.kind === 'tramp' && a.rng.next() < 0.7) {
-        a.mod = next;
-        a.state = 'bounce';
-        a.timer = 2.5 + a.rng.next() * 4;
-        a.t = 0;
-        a.outPort = this.pickPort(a, next, link[1]);
+      // passage à une seule file occupé en sens inverse : on prend un autre chemin, ou l'on attend un peu plus loin
+      if (this.single(next) && this.agents.some((b) => b !== a && b.mod === next && b.outPort === link[1] && b.state !== 'swim' && b.state !== 'float')) {
+        const other = this.pickPort(a, mi, a.outPort);
+        if (other && other !== a.outPort && a.rng.next() < 0.6) return this.walkToPort(a, mi, other);
+        const keep = a.outPort;
+        this.walkToPort(a, mi, null);
+        a.afterPause = keep;
         return;
+      }
+      if (next.s.role === 'terminal') {
+        if (this.planZone(a, next, a.rng.pick(next.s.zones)) || this.planLeap(a, next)) return;
+        return this.walkToPort(a, mi, this.pickPort(a, mi, a.outPort));
+      }
+      const zones = next.s.zones.filter((z) => z.kind === 'jump' || next.s.role === 'tower');
+      if (zones.length && a.rng.next() < 0.45 && this.planZone(a, next, a.rng.pick(zones))) return;
+      if (next.s.model.kind === 'tramp' && a.rng.next() < 0.7) {
+        a.outPort = this.pickPort(a, next, link[1]);
+        for (let k = 0; k < 6; k++) {
+          const x = (a.rng.next() - 0.5) * (next.s.L - 1.4),
+            z = (a.rng.next() - 0.5) * (next.s.W - 1.4);
+          const w = this.toWorld(next, { x, y: 0, z, m: Mode.Walk });
+          if (this.vacant(a, 'bounce', w.x, w.z, 1.3) && this.walkTo(a, next, x, z, 0.6, 'bounce', 0.4)) return;
+        }
       }
       if ((next.s.role === 'connector' || next.s.model.kind === 'deck') && a.rng.next() < 0.3) {
         // pause : debout ou assis au bord, jambes dans l'eau
@@ -952,7 +1200,7 @@ export class PlayMode {
       a.moodT = 0;
       if (a.rng.next() < 0.45 && this.sitAtEdge(a)) return;
       a.state = 'idle';
-      a.mood = a.rng.next() < 0.22 ? 'rest' : 'stand';
+      a.mood = a.rng.next() < 0.22 && this.level(mi, a.pos) ? 'rest' : 'stand';
       return;
     }
     // extrémité libre : plongeon si l'eau est libre devant, sinon demi-tour
@@ -960,7 +1208,7 @@ export class PlayMode {
     if (w) {
       const x = w.x + w.dx * 2.4,
         z = w.z + w.dz * 2.4;
-      if (this.free(x, z, 0.4, mi.p.uid)) {
+      if (this.free(x, z, 0.4, mi.p.uid) && this.clearArc(mi, a.pos, { x, z })) {
         a.yaw = Math.atan2(w.dx, w.dz);
         a.landing.set(x, -1.25, z);
         if (!this.landingClear(a)) {
@@ -976,22 +1224,97 @@ export class PlayMode {
     this.walkToPort(a, mi, this.pickPort(a, mi, a.outPort));
   }
 
-  /** S'asseoir au bord du module, face à l'eau libre. */
+  /** Sol plat tout autour : on peut s'y asseoir jambes allongées. */
+  private level(mi: ModInfo, p: { x: number; y: number; z: number }): boolean {
+    for (let k = 0; k < 8; k++) {
+      const x = p.x + Math.cos(k * 0.785) * 0.8,
+        z = p.z + Math.sin(k * 0.785) * 0.8;
+      if (Math.abs(this.under(mi, x, z, p.y) - p.y) > 0.07 || this.gap(mi, x, p.y + 0.3, z) < 0.15) return false;
+    }
+    return true;
+  }
+
+  /** Rejoint un bord bas du module, puis s'y assoit face à l'eau libre. */
   private sitAtEdge(a: Agent): boolean {
     const mi = a.mod!;
+    const nav = mi.nav;
+    if (!nav) return false;
+    const l = this.local(mi, a.pos.x, a.pos.z);
+    const R = a.actor.body.rest;
+    const thigh = Math.hypot(R[B.shinL * 3 + 1] - R[B.thighL * 3 + 1], R[B.shinL * 3 + 2] - R[B.thighL * 3 + 2]);
     for (const k of a.rng.shuffle([0, 1, 2, 3])) {
-      const lx = [0, 0, mi.s.L / 2 - 0.25, -mi.s.L / 2 + 0.25][k],
-        lz = [mi.s.W / 2 - 0.25, -mi.s.W / 2 + 0.25, 0, 0][k];
-      const out = rotate(lx * 1.6 + Math.sign(lx) * 0.8, lz * 1.6 + Math.sign(lz) * 0.8, mi.p.rot);
-      if (!this.free(mi.p.x + out.x, mi.p.z + out.z, 0.2, mi.p.uid)) continue;
-      const e = rotate(lx, lz, mi.p.rot);
-      a.pos.set(mi.p.x + e.x, 0, mi.p.z + e.z);
-      a.pos.y = this.ground(mi, a.pos.x, a.pos.z);
-      a.yaw = Math.atan2(out.x - e.x, out.z - e.z);
-      a.state = 'sit';
+      const dx = [0, 0, 1, -1][k],
+        dz = [1, -1, 0, 0][k];
+      const j = (a.rng.next() - 0.5) * 0.8;
+      const ox = clamp(l.x, -mi.s.L / 2 + 0.5, mi.s.L / 2 - 0.5) * (dx ? 0 : 1) + (dx ? 0 : j),
+        oz = clamp(l.z, -mi.s.W / 2 + 0.5, mi.s.W / 2 - 0.5) * (dz ? 0 : 1) + (dz ? 0 : j);
+      const e = nav.edge(ox, oz, dx, dz, a.pos.y + 0.2);
+      if (!e || e.y > 1.1 || Math.abs(e.y - a.pos.y) > 0.3) continue;
+      const out = this.toWorld(mi, { x: e.x + dx * 1, y: 0, z: e.z + dz * 1, m: Mode.Walk });
+      if (!this.free(out.x, out.z, 0.2, mi.p.uid) || this.gap(mi, out.x, 0.1, out.z) < 0.35) continue;
+      const x = e.x - dx * thigh * 0.42,
+        z = e.z - dz * thigh * 0.42;
+      const w = rotate(dx, dz, mi.p.rot);
+      const at = this.toWorld(mi, { x, y: 0, z, m: Mode.Walk });
+      if (!this.vacant(a, 'sit', at.x, at.z, 0.75)) continue;
+      if (!this.walkTo(a, mi, x, z, e.y, 'sit', 0.6)) continue;
+      a.face = Math.atan2(w.x, w.z);
       return true;
     }
     return false;
+  }
+
+  /** Inertie : la personne affichée rattrape la position calculée sans jamais sauter ni changer brutalement de vitesse. */
+  private settle(a: Agent, dt: number) {
+    if (dt <= 0) return;
+    const free = a.state === 'jump' || a.state === 'fall' || a.state === 'slide' || a.state === 'bounce' || (a.state === 'walk' && a.mode === Mode.Leap);
+    const kin = free ? 1 : a.state === 'float' || a.state === 'swim' ? 2 : 0;
+    const x = a.pos.x + a.ox,
+      y = a.pos.y,
+      z = a.pos.z + a.oz;
+    if (Number.isNaN(a.last.x)) {
+      a.last.set(x, y, z);
+      a.show.copy(a.last);
+      a.aim = a.yaw;
+      a.kin = kin;
+      return;
+    }
+    let vx = (x - a.last.x) / dt,
+      vy = (y - a.last.y) / dt,
+      vz = (z - a.last.z) / dt;
+    if (Math.hypot(vx, vy, vz) > 12) {
+      a.off.x += a.last.x - x;
+      a.off.y += a.last.y - y;
+      a.off.z += a.last.z - z;
+      vx = a.vel.x;
+      vy = a.vel.y;
+      vz = a.vel.z;
+    }
+    if (kin !== 1 || a.kin !== 1) {
+      // l'entrée dans l'eau freine d'un coup : c'est vrai, on ne l'adoucit qu'à moitié
+      const k = kin === 2 && a.kin === 1 ? 0.35 : 1;
+      a.offV.x -= (vx - a.vel.x) * k;
+      a.offV.y -= (vy - a.vel.y) * k;
+      a.offV.z -= (vz - a.vel.z) * k;
+    }
+    a.vel.set(vx, vy, vz);
+    a.last.set(x, y, z);
+    a.kin = kin;
+    const w = 11;
+    const n = Math.ceil(dt / 0.02),
+      h = dt / n;
+    for (let i = 0; i < n; i++)
+      for (const c of ['x', 'y', 'z'] as const) {
+        a.offV[c] += (-w * w * a.off[c] - 2 * w * a.offV[c]) * h;
+        a.off[c] += a.offV[c] * h;
+      }
+    a.show.set(x + a.off.x, y + a.off.y, z + a.off.z);
+    // cap : même principe, vitesse de rotation bornée
+    const e = Math.atan2(Math.sin(a.yaw - a.aim), Math.cos(a.yaw - a.aim));
+    const q = a.state === 'slide' ? 16 : 11;
+    for (let i = 0; i < n; i++) a.turnV += (e * q * q - 2 * q * a.turnV) * h * (i ? 0.5 : 1);
+    a.turnV = clamp(a.turnV, -5.5, 5.5);
+    a.aim += a.turnV * dt;
   }
 
   private update(dt: number) {
@@ -1005,13 +1328,15 @@ export class PlayMode {
       else this.grid.set(key, [a]);
     }
     for (const a of this.agents) {
-      const x = a.pos.x,
-        z = a.pos.z;
+      const x = a.show.x,
+        z = a.show.z;
       this.step(a, dt);
-      const v = dt > 0 ? Math.hypot(a.pos.x - x, a.pos.z - z) / dt : 0;
-      a.v += (Math.min(v, 8) - a.v) * Math.min(1, dt * 8);
       this.social(a, dt);
       this.spread(a, dt);
+      this.settle(a, dt);
+      // vitesse vue : c'est elle qui rythme les pas
+      const v = dt > 0 ? Math.hypot(a.show.x - x, a.show.z - z) / dt : 0;
+      a.v += (Math.min(v, 8) - a.v) * Math.min(1, dt * 12);
     }
     for (const g of this.guards) {
       g.moodT -= dt;
@@ -1083,7 +1408,14 @@ export class PlayMode {
     const l = Math.hypot(ox, oz),
       max = a.careful ? 0.12 : 0.7;
     if (l > max) [ox, oz] = [(ox / l) * max, (oz / l) * max];
-    if (calm && a.mod && Math.abs(this.ground(a.mod, a.pos.x + ox * 1.35, a.pos.z + oz * 1.35) - this.ground(a.mod, a.pos.x, a.pos.z)) > 0.14) [ox, oz] = [a.ox * (1 - k * 0.5), a.oz * (1 - k * 0.5)];
+    if (calm && a.mod && (ox || oz)) {
+      const gx = a.pos.x + ox * 1.35,
+        gz = a.pos.z + oz * 1.35;
+      const l = this.local(a.mod, gx, gz);
+      const h = a.mode === Mode.Walk ? a.mod.nav?.floor(l.x, l.z, a.pos.y) : null;
+      // vide, marche ou paroi de ce côté : on reste sur son chemin
+      if (h === null || h === undefined || Math.abs(h - a.pos.y) > 0.14 || this.gap(a.mod, gx, a.pos.y + 0.9, gz) < 0.22) [ox, oz] = [a.ox * (1 - k), a.oz * (1 - k)];
+    }
     a.ox = ox;
     a.oz = oz;
   }
@@ -1159,12 +1491,12 @@ export class PlayMode {
   /** Sujets possibles pour la caméra, notés selon l'action. */
   private subjects(): Subject[] {
     const out: Subject[] = [];
-    const wrap = (a: Agent, score: number): Subject => ({ pos: a.pos, get yaw() { return a.yaw; }, get v() { return a.v; }, h: a.actor.body.height * 0.92, score, next: () => this.comingUp(a), alive: () => !a.gone && a.state !== 'swim' } as Subject);
+    const wrap = (a: Agent, score: number): Subject => ({ pos: a.state === 'guard' ? a.pos : a.show, get yaw() { return a.state === 'guard' ? a.yaw : a.aim; }, get v() { return a.v; }, h: a.actor.body.height * 0.92, score, next: () => this.comingUp(a), alive: () => !a.gone && a.state !== 'swim' } as Subject);
     for (const a of this.agents) {
       if (a.delay > 0) continue;
       const near = this.friend(a, 3) ? 1.3 : 1;
       const s =
-        a.state === 'queue' ? 2.6 : a.state === 'walk' ? (a.plan === 'slide' ? 3 : a.plan === 'jump' ? 2.8 : a.gait === 'climb' ? 2.2 : a.careful ? 2 : 1) : a.state === 'bounce' ? 2.6 : a.state === 'wobble' ? 3 : a.state === 'idle' && a.mood !== 'rest' ? 1.5 : a.state === 'sit' ? 1.3 : a.state === 'float' ? 0.7 : a.state === 'climbout' ? 1.6 : 0;
+        a.state === 'queue' ? 2.6 : a.state === 'walk' ? (a.plan === 'slide' ? 3 : a.plan === 'jump' ? 2.8 : a.mode !== Mode.Walk ? 2.4 : a.careful ? 2 : 1) : a.state === 'bounce' ? 2.6 : a.state === 'wobble' ? 3 : a.state === 'idle' && a.mood !== 'rest' ? 1.5 : a.state === 'sit' ? 1.3 : a.state === 'float' ? 0.7 : a.state === 'climbout' ? 1.6 : 0;
       if (s) out.push(wrap(a, s * near));
     }
     for (const g of this.guards) out.push(wrap(g, 0.8));
@@ -1196,8 +1528,16 @@ export class PlayMode {
   private blocked(a: Agent): boolean {
     const fx = Math.sin(a.yaw),
       fz = Math.cos(a.yaw);
+    const narrow = a.careful || a.mode !== Mode.Walk;
     for (const b of this.neighbors(a)) {
-      if (b === a || Math.abs(b.pos.y - a.pos.y) > 0.8) continue;
+      if (b === a) continue;
+      // même file : on garde ses distances le long du parcours, paroi comprise
+      if (b.mod === a.mod && a.route && b.route && b.state === 'walk' && b.outPort === a.outPort && b.plan === a.plan) {
+        const ahead = a.route.end - a.s - (b.route.end - b.s);
+        if ((ahead > 0.02 || (ahead > -0.02 && a.slot > b.slot)) && a.pos.distanceTo(b.pos) < (narrow || this.single(a.mod!) ? 1.05 : 0.6) * a.scale) return true;
+        continue;
+      }
+      if (Math.abs(b.pos.y - a.pos.y) > 0.8) continue;
       if (b.state === 'swim' || b.state === 'float' || b.state === 'jump' || b.state === 'fall' || b.state === 'slide') continue;
       const dx = b.pos.x - a.pos.x,
         dz = b.pos.z - a.pos.z;
@@ -1217,9 +1557,9 @@ export class PlayMode {
     }
     switch (a.state) {
       case 'walk': {
-        const p0 = a.path[a.seg],
-          p1 = a.path[a.seg + 1];
-        if (!p1) {
+        const r = a.route;
+        if (!r || a.s >= r.end - 1e-4) {
+          a.mode = Mode.Walk;
           if (a.plan === 'slide') {
             const uid = a.mod!.p.uid;
             if ((this.slideBusy.get(uid) ?? 0) > this.time || !this.landingClear(a)) {
@@ -1227,62 +1567,105 @@ export class PlayMode {
               a.wait = 0;
               return;
             }
+            // on se tourne vers la pente avant de s'asseoir
+            const p = a.slidePts;
+            const q = p[Math.min(p.length - 1, 4)];
+            a.yaw = Math.atan2(q.x - p[0].x, q.z - p[0].z);
+            if (Math.abs(Math.atan2(Math.sin(a.yaw - a.aim), Math.cos(a.yaw - a.aim))) > 0.35) return;
             this.slideBusy.set(uid, this.time + 1.4 + a.rng.next() * 0.6);
             a.state = 'slide';
             a.slideS = 0;
-            a.slideV = 0.8;
+            a.slideV = 0.15;
             return;
           }
           if (a.plan === 'jump') {
+            a.yaw = Math.atan2(a.landing.x - a.pos.x, a.landing.z - a.pos.z);
             if (!this.landingClear(a)) {
               a.state = 'queue';
               a.wait = 0;
               return;
             }
-            a.yaw = Math.atan2(a.landing.x - a.pos.x, a.landing.z - a.pos.z);
             this.jumpTo(a, a.landing.clone(), 1 + a.pos.y * 0.35, 0.8 + a.pos.y * 0.14, 'jump', a.rng.pick([0, 0, 1, 1, 5]));
+            return;
+          }
+          if (a.plan === 'sit') {
+            a.yaw = a.face;
+            if (Math.abs(Math.atan2(Math.sin(a.yaw - a.aim), Math.cos(a.yaw - a.aim))) > 0.25) return;
+            a.state = 'sit';
+            return;
+          }
+          if (a.plan === 'bounce') {
+            a.state = 'bounce';
+            a.timer = 2.5 + a.rng.next() * 4;
+            a.t = 0;
+            a.to.y = a.pos.y;
+            a.style = 0;
+            a.drop = a.top = 0;
+            a.fade = -1;
             return;
           }
           this.arrive(a);
           return;
         }
-        if (this.blocked(a) && a.wait < 3) {
+        const q = along(r, a.s, a.i, this.spot);
+        a.i = q.i;
+        a.mode = q.m;
+        a.t = q.k;
+        const free = q.m === Mode.Leap || q.m === Mode.Hang;
+        // patience épuisée : on passe quand même pendant deux secondes, sinon deux files se figeraient
+        if (a.pass > 0) a.pass -= dt;
+        const held = !free && a.pass <= 0 && this.blocked(a);
+        if (held) {
           a.wait += dt;
-          a.phase += dt * 0.5;
-          return;
+          if (a.wait > (a.careful || a.mode !== Mode.Walk || this.single(a.mod!) ? 9 : 3)) {
+            a.wait = 0;
+            a.pass = 2;
+          }
         }
-        a.wait = 0;
-        const len = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 0.01;
-        const tx = (p1.x - p0.x) / len,
-          tz = (p1.z - p0.z) / len;
-        const mi = a.mod!;
+        else if (a.wait > 0) a.wait = Math.max(0, a.wait - dt * 4);
         // pente réelle devant soi : on grimpe (lent, penché), on redescend prudemment
-        const gy = this.ground(mi, a.pos.x, a.pos.z);
-        const ahead = this.ground(mi, a.pos.x + tx * 0.3, a.pos.z + tz * 0.3);
-        const slope = (ahead - gy) / 0.3;
-        a.gait = slope > 0.75 ? 'climb' : slope < -0.75 ? 'down' : 'walk';
-        a.slope += (Math.atan(slope) - a.slope) * Math.min(1, dt * 7);
+        const f = along(r, Math.min(r.end, a.s + 0.35), a.i, this.ahead);
+        const run = Math.hypot(f.x - q.x, f.z - q.z);
+        const slope = q.m === Mode.Walk && f.m === Mode.Walk && run > 0.08 ? (f.y - q.y) / run : 0;
+        a.slope += ((q.m === Mode.Up || q.m === Mode.Down ? 1.35 : Math.atan(slope)) - a.slope) * Math.min(1, dt * 7);
         // passage étroit : on ralentit, et parfois l'équilibre se perd
-        if (a.careful && a.gait === 'walk' && a.pos.y > 0.15 && a.rng.next() < dt * 0.045) {
+        if (a.careful && q.m === Mode.Walk && Math.abs(slope) < 0.6 && a.pos.y > 0.15 && a.rng.next() < dt * 0.045) {
           a.state = 'wobble';
           a.t = 0;
+          a.pace = 0;
           return;
         }
-        const pace = this.inHole(a) ? 0.4 : a.careful ? 0.55 : a.rush && Math.abs(slope) < 0.3 ? 1.85 : 1;
-        const v = a.speed * (a.gait === 'climb' ? 0.4 : a.gait === 'down' ? 0.6 : pace) * (a.child ? 0.9 : 1);
-        a.segT += (v * dt) / len;
-        if (a.segT >= 1) {
-          a.seg++;
-          a.segT = 0;
+        const k = a.child ? 0.9 : 1;
+        // demi-tour ou virage serré : on tourne d'abord
+        // (sur une paroi, seul compte le cap de cette paroi : celui d'après ne doit pas freiner la descente)
+        const wall = q.m === Mode.Up || q.m === Mode.Down || f.m === Mode.Up || f.m === Mode.Down;
+        const cap = wall ? q.h : f.h;
+        const veer = Math.abs(Math.atan2(Math.sin(cap - a.aim), Math.cos(cap - a.aim)));
+        const bend = veer > 1.1 ? 0.12 : Math.max(0.3, Math.cos(veer * 1.1));
+        let want: number;
+        if (q.m === Mode.Leap) want = Math.max(2.1, a.pace);
+        else if (q.m === Mode.Hang) want = 0.62;
+        else if (q.m === Mode.Up) want = 0.62 * k * (veer > 1 ? 0.1 : 1);
+        else if (q.m === Mode.Down) want = 0.7 * k * (veer > 1 ? 0.1 : 1);
+        else if (q.m === Mode.Crawl) want = 0.4;
+        else if (q.m === Mode.Duck) want = 0.6 * k * bend;
+        else {
+          const base = a.speed * k * (slope > 0.75 ? 0.42 : slope < -0.75 ? 0.6 : a.careful ? 0.55 : a.rush && Math.abs(slope) < 0.3 ? 1.85 : 1 - Math.min(0.35, Math.abs(slope) * 0.4));
+          want = base * bend;
+          // on ralentit avant une paroi, on prend son élan avant un vide
+          if (f.m === Mode.Up || f.m === Mode.Down || f.m === Mode.Hang) want = Math.min(want, 0.55);
+          else if (f.m === Mode.Leap) want = Math.max(want, 1.5);
+          if (r.end - a.s < 0.5 && a.plan) want = Math.min(want, 0.35 + (r.end - a.s) * 1.3);
         }
-        const t = Math.min(1, a.segT);
-        a.pos.x = p0.x + (p1.x - p0.x) * t;
-        a.pos.z = p0.z + (p1.z - p0.z) * t;
-        a.yaw = turn(a.yaw, Math.atan2(tx, tz), dt * 8);
-        a.pos.y += (this.ground(mi, a.pos.x, a.pos.z) - a.pos.y) * Math.min(1, dt * 12);
-        a.phase += dt * v * (a.gait === 'climb' ? 5 : 5.6);
+        if (held) want = 0;
+        a.pace += clamp(want - a.pace, -dt * 5, dt * (free ? 9 : 2.6));
+        a.s = Math.min(r.end, a.s + a.pace * dt);
+        along(r, a.s, a.i, this.spot);
+        a.pos.set(this.spot.x, this.spot.y, this.spot.z);
+        a.yaw = held && veer > 1 ? a.yaw : this.spot.h;
+        a.phase += dt * a.pace * 5.6;
         // envie de sauter à l'eau depuis un module en hauteur (seulement vers de l'eau libre)
-        if (a.plan === null && a.pos.y > 0.6 && a.rng.next() < dt * 0.03) this.sideJump(a);
+        if (a.plan === null && q.m === Mode.Walk && a.pos.y > 0.6 && a.rng.next() < dt * 0.03) this.sideJump(a);
         return;
       }
       case 'wobble': {
@@ -1330,7 +1713,6 @@ export class PlayMode {
             this.jumpTo(a, new THREE.Vector3(a.pos.x + fx * 0.9, -1.25, a.pos.z + fz * 0.9), 0.1, 0.75, 'fall', 2);
             return;
           }
-          a.pos.y = this.ground(mi, a.pos.x, a.pos.z);
           this.walkToPort(a, mi, a.outPort);
         }
         return;
@@ -1338,25 +1720,40 @@ export class PlayMode {
       case 'bounce': {
         a.timer -= dt;
         a.t += dt;
-        const base = this.ground(a.mod!, a.pos.x, a.pos.z);
-        // vol parabolique, puis la toile s'enfonce et relance
-        const top = a.child ? 0.75 : 1.0;
-        const air = 2 * Math.sqrt((2 * top) / 9.81),
-          mat = 0.26;
-        const u = a.t % (air + mat);
-        const k = u < air ? u / air : 0;
-        a.pos.y = base + (u < air ? 4 * top * k * (1 - k) : -0.2 * Math.sin((Math.PI * (u - air)) / mat));
-        a.arc = 4 * k * (1 - k);
-        if (a.timer <= 0 && u > air) {
+        const base = a.to.y;
+        // hauteur du bond : on prend de l'élan, puis on laisse mourir les derniers rebonds
+        const full = a.child ? 0.7 : 0.95;
+        const height = (n: number) => full * Math.min(1, 0.3 + n * 0.23);
+        const last = a.timer <= 0;
+        if (last && a.fade < 0) a.fade = a.style;
+        const up = last ? height(a.fade) * Math.pow(0.3, a.style - a.fade) : height(a.style);
+        // ce bond-ci garde la hauteur décidée en quittant la toile
+        if (!a.top) a.top = up;
+        const V0 = Math.sqrt(2 * 9.81 * a.drop),
+          V1 = Math.sqrt(2 * 9.81 * a.top);
+        const mat = a.drop ? 0.36 : 0.55;
+        const air = (2 * V1) / 9.81;
+        const u = Math.min(1, a.t / mat);
+        const k = a.t > mat ? Math.min(1, (a.t - mat) / air) : 0;
+        // toile : courbe raccordée à la vitesse de chute et à celle de l'envol
+        const end = last && a.style - a.fade > 1;
+        a.pos.y = base + (a.t > mat ? 4 * a.top * k * (1 - k) : mat * (-V0 * u * (1 - u) * (1 - u) - (end ? 0 : V1) * u * u * (1 - u)));
+        a.arc = 4 * k * (1 - k) * Math.min(1, a.top / 0.4);
+        if (end && u >= 1) {
           a.pos.y = base;
           this.walkToPort(a, a.mod!, a.outPort);
+        } else if (a.t >= air + mat) {
+          a.t -= air + mat;
+          a.style++;
+          a.drop = a.top;
+          a.top = 0;
         }
         return;
       }
       case 'slide': {
         // assis, le long de la pente relevée ; accélère dans la descente
         const pts = a.slidePts;
-        a.slideV = Math.min(7, a.slideV + dt * 4.5);
+        a.slideV = Math.min(6, a.slideV + dt * (1.2 + 7 * Math.max(0, Math.sin(a.pitch))));
         a.slideS += a.slideV * dt;
         let s = a.slideS,
           i = 0;
@@ -1365,9 +1762,19 @@ export class PlayMode {
           i++;
         }
         if (i >= pts.length - 1) {
-          const last = pts[pts.length - 1];
+          // chute libre avec la vitesse acquise sur la pente
+          const last = pts[pts.length - 1],
+            b = pts[Math.max(0, pts.length - 4)];
+          const d = last.distanceTo(b) || 1;
+          const v = Math.min(a.slideV, 5);
+          const vy = ((last.y - b.y) / d) * v,
+            vh = (Math.hypot(last.x - b.x, last.z - b.z) / d) * v;
           a.pos.copy(last);
-          this.jumpTo(a, a.landing.clone(), 0.25 + last.y * 0.1, 0.35 + last.y * 0.08, 'jump', 3);
+          const fall = last.y + 1.25;
+          const T = (vy + Math.sqrt(vy * vy + 2 * 9.81 * fall)) / 9.81;
+          const dir = Math.atan2(last.x - b.x, last.z - b.z);
+          const go = Math.max(0.7, vh * T);
+          this.jumpTo(a, new THREE.Vector3(last.x + Math.sin(dir) * go, -1.25, last.z + Math.cos(dir) * go), (9.81 * T * T) / 8, T, 'jump', 3);
           return;
         }
         const q0 = pts[i],
@@ -1386,12 +1793,16 @@ export class PlayMode {
         if (a.t < 0) return; // élan
         const t = Math.min(1, a.t);
         if (a.state === 'climbout') {
-          const e = t * t * (3 - 2 * t);
-          a.pos.lerpVectors(a.from, a.to, e);
+          // on se hisse en basculant sur le bord
+          // le buste passe au-dessus du bord avant que les jambes ne sortent de l'eau : jamais debout dans le vide
+          const up = clamp(t / 0.86, 0, 1),
+            on = clamp((t - 0.12) / 0.7, 0, 1);
+          const e = on * on * (3 - 2 * on);
+          a.pos.set(a.from.x + (a.to.x - a.from.x) * e, a.from.y + (a.to.y - a.from.y) * up * up * (3 - 2 * up), a.from.z + (a.to.z - a.from.z) * e);
           a.phase = t;
         } else {
           a.pos.lerpVectors(a.from, a.to, t);
-          a.pos.y = a.style === 2 || a.style === 3 ? a.from.y + (a.to.y - a.from.y) * t * t + Math.sin(Math.PI * Math.min(1, t * 1.15)) * a.arc : a.from.y + (a.to.y - a.from.y) * t + 4 * a.arc * t * (1 - t);
+          a.pos.y = a.style === 2 ? a.from.y + (a.to.y - a.from.y) * t * t + Math.sin(Math.PI * Math.min(1, t * 1.15)) * a.arc : a.from.y + (a.to.y - a.from.y) * t + 4 * a.arc * t * (1 - t);
           a.phase = t;
         }
         if (t >= 1) {
@@ -1425,6 +1836,8 @@ export class PlayMode {
         a.phase += dt * (a.state === 'swim' ? 3 : 1.4);
         a.timer -= dt;
         if (a.state === 'float') {
+          a.vx = a.vz = 0;
+          this.keepOff(a.pos, this.around(a.pos.x, a.pos.z, 1), 0.34, dt);
           if (a.timer <= 0) this.toSwim(a);
           return;
         }
@@ -1433,50 +1846,55 @@ export class PlayMode {
         const dx = tg.x - a.pos.x,
           dz = tg.z - a.pos.z;
         const d = Math.hypot(dx, dz);
-        if (d < 0.35) {
+        if (d < 0.9 && this.agents.some((b) => b !== a && ((b.state === 'climbout' && Math.hypot(b.to.x - tg.ex, b.to.z - tg.ez) < 0.7) || (b.mod?.p.uid === tg.uid && b.state !== 'climbout' && Math.hypot(b.pos.x - tg.ex, b.pos.z - tg.ez) < 0.45)))) {
+          // l'accès est pris : on attend son tour dans l'eau
+          a.state = 'float';
+          a.timer = 1 + a.rng.next();
+          return;
+        }
+        if (d < 0.22) {
           // remontée sur le module : appui des bras, genou sur le bord
           const mi = this.mods.get(tg.uid)!;
-          const ix = a.pos.x + (mi.p.x - a.pos.x) * Math.min(1, 0.6 / (Math.hypot(mi.p.x - a.pos.x, mi.p.z - a.pos.z) || 1)),
-            iz = a.pos.z + (mi.p.z - a.pos.z) * Math.min(1, 0.6 / (Math.hypot(mi.p.x - a.pos.x, mi.p.z - a.pos.z) || 1));
           a.mod = mi;
-          a.yaw = Math.atan2(mi.p.x - a.pos.x, mi.p.z - a.pos.z);
+          a.mode = Mode.Walk;
+          a.yaw = Math.atan2(tg.ex - a.pos.x, tg.ez - a.pos.z);
           a.state = 'climbout';
           a.from.copy(a.pos);
-          a.to.set(ix, this.ground(mi, ix, iz), iz);
+          a.to.set(tg.ex, tg.ey, tg.ez);
           a.t = 0;
-          a.dur = 1.9;
+          a.dur = 2.1;
           return;
         }
         let vx = dx / d,
           vz = dz / d;
-        // contourner les modules (sauf celui où l'on remonte, une fois tout près)
-        for (const mi of this.mods.values()) {
-          if (Math.hypot(a.pos.x - mi.p.x, a.pos.z - mi.p.z) > mi.r + 2) continue;
-          if (mi.p.uid === tg.uid && d < 2.5) continue;
-          const l = rotate(a.pos.x - mi.p.x, a.pos.z - mi.p.z, -mi.p.rot);
-          const cx = clamp(l.x, -mi.s.L / 2, mi.s.L / 2),
-            cz = clamp(l.z, -mi.s.W / 2, mi.s.W / 2);
-          let ox = l.x - cx,
-            oz = l.z - cz;
-          let od = Math.hypot(ox, oz);
-          if (od < 1e-3) {
-            // dedans : sortie par le bord le plus proche
-            const ex = mi.s.L / 2 - Math.abs(l.x),
-              ez = mi.s.W / 2 - Math.abs(l.z);
-            ox = ex < ez ? Math.sign(l.x) || 1 : 0;
-            oz = ex < ez ? 0 : Math.sign(l.z) || 1;
-            od = 0.01;
+        const close = this.around(a.pos.x, a.pos.z, 2.5);
+        // contourner les modules, sauf si la voie est libre jusqu'à l'accès
+        if (!this.openWater(a.pos.x, a.pos.z, tg, Math.min(d, 3), close))
+          for (const mi of close) {
+            const l = this.local(mi, a.pos.x, a.pos.z);
+            const cx = clamp(l.x, -mi.s.L / 2, mi.s.L / 2),
+              cz = clamp(l.z, -mi.s.W / 2, mi.s.W / 2);
+            let ox = l.x - cx,
+              oz = l.z - cz;
+            let od = Math.hypot(ox, oz);
+            if (od < 1e-3) {
+              // dans l'emprise : sortie par le bord le plus proche
+              const ex = mi.s.L / 2 - Math.abs(l.x),
+                ez = mi.s.W / 2 - Math.abs(l.z);
+              ox = ex < ez ? Math.sign(l.x) || 1 : 0;
+              oz = ex < ez ? 0 : Math.sign(l.z) || 1;
+              od = 0.01;
+            }
+            if (od > 1.4) continue;
+            const w = rotate(ox / od, oz / od, mi.p.rot);
+            const k = (1.4 - od) * 2.2;
+            // pousser dehors et longer le bord (tangente du côté de la cible)
+            const tx = -w.z,
+              tz = w.x;
+            const sgn = tx * vx + tz * vz >= 0 ? 1 : -1;
+            vx += w.x * k + tx * sgn * k * 0.8;
+            vz += w.z * k + tz * sgn * k * 0.8;
           }
-          if (od > 1.4) continue;
-          const w = rotate(ox / od, oz / od, mi.p.rot);
-          const k = (1.4 - od) * 2.2;
-          // pousser dehors et longer le bord (tangente du côté de la cible)
-          const tx = -w.z,
-            tz = w.x;
-          const sgn = tx * vx + tz * vz >= 0 ? 1 : -1;
-          vx += w.x * k + tx * sgn * k * 0.8;
-          vz += w.z * k + tz * sgn * k * 0.8;
-        }
         for (const b of this.neighbors(a)) {
           if (b === a || (b.state !== 'swim' && b.state !== 'float')) continue;
           const ex = a.pos.x - b.pos.x,
@@ -1488,9 +1906,14 @@ export class PlayMode {
           }
         }
         const vl = Math.hypot(vx, vz) || 1;
-        a.pos.x += (vx / vl) * a.speed * dt;
-        a.pos.z += (vz / vl) * a.speed * dt;
-        a.yaw = turn(a.yaw, Math.atan2(vx, vz), dt * 3);
+        // la direction change en douceur
+        const ease = Math.min(1, dt * 3.5);
+        a.vx += ((vx / vl) * a.speed - a.vx) * ease;
+        a.vz += ((vz / vl) * a.speed - a.vz) * ease;
+        a.pos.x += a.vx * dt;
+        a.pos.z += a.vz * dt;
+        this.keepOff(a.pos, close, 0.34, dt);
+        a.yaw = turn(a.yaw, Math.atan2(a.vx, a.vz), dt * 3);
         return;
       }
     }
@@ -1498,19 +1921,36 @@ export class PlayMode {
 
   // ------------------------------------------------------------ jeu et affichage
 
-  /** Dans l'ouverture de la paroi-cible ? */
-  private inHole(a: Agent): boolean {
-    if (a.mod?.s.id !== 'targetjump') return false;
-    const l = rotate(a.pos.x - a.mod.p.x, a.pos.z - a.mod.p.z, -a.mod.p.rot);
-    return l.x > 0.25 && Math.abs(l.z) < 0.6;
+  private spot: Spot = { i: 0, x: 0, y: 0, z: 0, m: Mode.Walk, h: 0, k: 0 };
+  private ahead: Spot = { i: 0, x: 0, y: 0, z: 0, m: Mode.Walk, h: 0, k: 0 };
+
+  /** Direction du déplacement (et non du regard) : on descend une paroi à reculons. */
+  private heading(a: Agent): number {
+    const p = a.route!.p;
+    let i = a.i;
+    while (i < p.length - 1 && p[i + 1].m === Mode.Down) i++;
+    return Math.atan2(p[i].x - a.pos.x, p[i].z - a.pos.z);
   }
 
   private act(a: Agent): Act {
     switch (a.state) {
       case 'walk':
-        if (a.wait > 0.15 && a.v < 0.15) return 'stand';
-        if (this.inHole(a)) return 'crawl';
-        return a.gait === 'climb' ? (a.slope > 0.95 ? 'climb' : 'stairs') : a.gait === 'down' ? 'down' : 'walk';
+        switch (a.mode) {
+          case Mode.Leap:
+            return 'leap';
+          case Mode.Hang:
+            return 'hang';
+          case Mode.Up:
+            return 'climb';
+          case Mode.Down:
+            return a.route && a.route.p[a.i].m === Mode.Down && Math.cos(a.aim - this.heading(a)) < 0 ? 'climb' : 'down';
+          case Mode.Crawl:
+            return 'crawl';
+          case Mode.Duck:
+            return 'duck';
+        }
+        if (a.v < 0.12 && a.pace < 0.2) return 'stand';
+        return a.slope > 0.95 ? 'climb' : a.slope > 0.62 ? 'stairs' : a.slope < -0.62 ? 'down' : 'walk';
       case 'queue':
         return a.moodT > 0 && a.mood === 'talk' ? 'talk' : 'stand';
       case 'idle':
@@ -1555,27 +1995,35 @@ export class PlayMode {
     for (const list of [this.agents, this.guards, this.extras])
       for (const a of list) {
         const c = this.cue;
-        ball.center.set(a.pos.x, Math.max(0.5, a.pos.y + 1), a.pos.z);
+        if (Number.isNaN(a.last.x)) this.settle(a, 1 / 60);
+        if (a.state === 'guard' || a.state === 'extra') a.show.copy(a.pos);
+        const P = a.show;
+        ball.center.set(P.x, Math.max(0.5, P.y + 1), P.z);
         const d = cam.position.distanceTo(ball.center);
         const seen = this.frustum.intersectsSphere(ball);
         // part de la hauteur d'image occupée par la personne
         const share = (a.actor.body.height * zoom) / (2 * Math.max(0.5, d));
         c.act = a.delay > 0 && a.state === 'walk' ? 'stand' : this.act(a);
-        const water = this.waterAt(a.pos.x, a.pos.z);
+        const water = this.waterAt(P.x, P.z);
         const wet = a.state === 'swim' || a.state === 'float' || a.state === 'climbout';
         const ride = a.state === 'extra' || wet || a.state === 'jump' || a.state === 'fall' ? 0 : water * 0.45;
-        c.x = a.pos.x + a.ox;
-        c.y = a.pos.y + ride;
-        c.z = a.pos.z + a.oz;
-        c.yaw = a.yaw;
-        c.v = a.state === 'walk' ? a.v : 0;
+        c.x = P.x;
+        c.y = P.y + ride;
+        c.z = P.z;
+        c.yaw = a.state === 'guard' || a.state === 'extra' ? a.yaw : a.aim;
+        c.v = a.state === 'walk' ? (a.mode === Mode.Walk || a.mode === Mode.Duck ? a.v : a.pace) : 0;
         c.slope = a.state === 'slide' ? -a.pitch : a.state === 'jump' && a.style === 3 ? 0.25 : a.slope;
-        c.k = a.state === 'bounce' ? a.arc : a.t < 0 ? 1 + (a.t * a.dur) / 0.5 : Math.min(1, a.t);
+        c.k = a.state === 'walk' ? a.t : a.state === 'bounce' ? a.arc : a.t < 0 ? 1 + (a.t * a.dur) / 0.5 : Math.min(1, a.t);
         c.look = a.gaze;
         c.water = water;
         c.near = seen && share > 0.06;
         const mi = a.mod;
-        c.ground = mi && a.state !== 'extra' ? (x, z) => this.ground(mi, x, z) + ride : undefined;
+        const on = mi && !(a.state === 'swim' || a.state === 'float' || a.state === 'extra');
+        const y0 = P.y;
+        c.ground = on ? (x, z) => this.under(mi, x, z, y0) + ride : undefined;
+        c.gap = on ? (x, y, z) => this.gap(mi, x, y - ride, z) : undefined;
+        c.bar = a.mode === Mode.Hang && a.state === 'walk' ? mi!.nav!.hint.hang! + ride : undefined;
+        c.s = a.s;
         a.actor.update(c, dt, a.careful);
         if (!wet) a.actor.wet = Math.max(0, a.actor.wet - dt / 80);
         if (!seen) continue;
@@ -1585,7 +2033,7 @@ export class PlayMode {
         crowd.push(a.slot, lod, a.actor.wet);
         // on ruisselle en sortant de l'eau
         if (share > 0.1 && a.actor.wet > 0.82 && !wet && a.state !== 'extra' && Math.random() < dt * 5)
-          this.spray.drip(a.pos.x + (Math.random() - 0.5) * 0.4, a.pos.y + 0.3 + Math.random() * a.actor.body.height * 0.55, a.pos.z + (Math.random() - 0.5) * 0.4);
+          this.spray.drip(P.x + (Math.random() - 0.5) * 0.4, P.y + 0.3 + Math.random() * a.actor.body.height * 0.55, P.z + (Math.random() - 0.5) * 0.4);
       }
     crowd.end(MAX_PEOPLE);
   }
