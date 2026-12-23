@@ -20,7 +20,7 @@ import { makeRng } from '../src/generator/rng';
 import type { Project } from '../src/core/types';
 import { newUnit, type Unit } from '../src/core/fleet';
 import { parkScore } from '../src/core/score';
-import { challengeOf, meetsChallenge } from '../src/core/missions';
+import { challengeOf, meetsChallenge } from '../src/core/challenge';
 import { readFile } from 'node:fs/promises';
 
 const scrypt = promisify(scryptCb);
@@ -104,12 +104,11 @@ async function main() {
     }
     if (level === 2) events.push({ user_id: user.id, type: 'season_extend', data: { budget: 50000 }, created_at: at(lastActive + 120e3) });
     await store.addEvents(events);
-    // un compte sur deux en My Park Max ; les autres en Little, à des étapes différentes des missions
+    // un compte sur deux en My Park Max ; les autres en Little
     const max = i % 2 === 1;
-    const done = max ? [] : ['site', 'compose', 'score', 'play', 'business'].slice(0, level);
     const access = max
       ? { plan: 'max' }
-      : { plan: 'little', missions: Object.fromEntries(done.map((d) => [d, at(lastActive)])), ...(i === 4 ? { requested_at: at(lastActive), request: 'Hôtel au bord du lac, ouverture souhaitée en juin.' } : {}) };
+      : { plan: 'little', ...(i === 4 ? { requested_at: at(lastActive), request: 'Hôtel au bord du lac, ouverture souhaitée en juin.' } : {}) };
     await store.updateUser(user.id, { last_seen: new Date(lastActive).toISOString(), access });
     created++;
     console.log(`${name} (${company}) : ${parkIds.length} projet(s), ${events.length} événements`);

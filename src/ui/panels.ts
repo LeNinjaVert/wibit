@@ -10,7 +10,7 @@ import { openModuleSheet, type SheetOptions } from './moduleSheet';
 import { AXIS_LABEL, type Axis, type ParkScore } from '../core/score';
 import { tipAttrs } from './guide';
 import { rangeShort } from '../core/edition';
-import { canUseModule, isMax, openUpgrade, priceText } from './edition';
+import { canUseModule, isMax, priceText } from './access';
 
 export const thumbs = new Map<string, string>();
 
@@ -62,7 +62,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const list = MODULES.filter((s) => !s.disabled).filter((s) => !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q)).filter((s) => !fit.checked || fits(s));
+    const list = MODULES.filter((s) => !s.disabled && canUseModule(s.id)).filter((s) => !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q)).filter((s) => !fit.checked || fits(s));
     tabs.innerHTML = '';
     const cats: (Category | 'all')[] = ['all', ...(Object.keys(CATEGORY_LABELS) as Category[])];
     for (const c of cats) {
@@ -75,20 +75,12 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
       tabs.appendChild(b);
     }
     grid.innerHTML = '';
-    // Little : les modules disponibles d'abord, puis ceux de Max (visibles et manipulables, mais verrouillés)
-    const shown = list.filter((s) => cat === 'all' || s.category === cat).sort((a, b) => Number(canUseModule(b.id)) - Number(canUseModule(a.id)) || a.name.localeCompare(b.name));
-    const sheet = (s: ModuleSpec): SheetOptions => ({ list: shown, hidePrice: !isMax(), onAdd: () => onAdd(s.id), onLocked: canUseModule(s.id) ? null : () => openUpgrade('catalog'), optionsFor: sheet });
-    if (!isMax() && !q && cat === 'all') {
-      const n = shown.filter((s) => canUseModule(s.id)).length;
-      const b = h(`<div class="cat-edition"><span><b>${n} modules</b> à poser librement. Les ${shown.length - n} autres se découvrent en 3D et s’ouvrent avec Max.</span><button class="link-btn">Voir My Park Max</button></div>`);
-      b.querySelector('button')!.onclick = () => openUpgrade('catalog');
-      grid.appendChild(b);
-    }
+    const shown = list.filter((s) => cat === 'all' || s.category === cat).sort((a, b) => a.name.localeCompare(b.name));
+    const sheet = (s: ModuleSpec): SheetOptions => ({ list: shown, hidePrice: !isMax(), onAdd: () => onAdd(s.id), optionsFor: sheet });
     if (!shown.length) grid.appendChild(h(`<div class="empty">Aucun module ne correspond.</div>`));
     for (const s of shown) {
-      const ok = canUseModule(s.id);
-      const card = h(`<button class="card ${fits(s) ? '' : 'unfit'} ${ok ? '' : 'locked'}" draggable="${ok}" data-id="${s.id}" title="${esc(s.desc)}${ok ? '' : ' (My Park Max)'}">
-          <div class="thumb">${thumbImg(s.id)}</div>${ok ? '' : `<span class="card-lock">${icon('lock', 14)}Max</span>`}
+      const card = h(`<button class="card ${fits(s) ? '' : 'unfit'}" draggable="true" data-id="${s.id}" title="${esc(s.desc)}">
+          <div class="thumb">${thumbImg(s.id)}</div>
           <div class="body">
             <div class="meta"><span class="name">${esc(s.name)}</span>${level(s.diff)}</div>
             <div class="meta"><span>${sizeOf(s)} · H ${num(s.H)} m</span></div>
@@ -238,13 +230,14 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
     q.querySelector('button')!.onclick = on.quote;
     el.appendChild(q);
   }
-  const det = h(`<button class="link">${max ? (detailsOpen ? 'Masquer le détail' : 'Détail du devis') : `${icon('lock', 13)} Prix de chaque module`}</button>`);
-  det.onclick = () => {
-    if (!max) return openUpgrade('pricing');
-    detailsOpen = !detailsOpen;
-    again();
-  };
-  el.appendChild(det);
+  if (max) {
+    const det = h(`<button class="link">${detailsOpen ? 'Masquer le détail' : 'Détail du devis'}</button>`);
+    det.onclick = () => {
+      detailsOpen = !detailsOpen;
+      again();
+    };
+    el.appendChild(det);
+  }
   if (detailsOpen && max) {
     const acc = accessoryRows(st);
     el.appendChild(
@@ -265,8 +258,6 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
     again();
   };
 }
-/** Déplie le tableau de bord (mission « score »). */
-export const unfoldHud = () => (hudCollapsed = false);
 export const foldHud = () => (hudCollapsed = true);
 export const hudOpen = () => !hudCollapsed;
 /** Étape « Vérification » : bilan déplié, points à corriger visibles. */

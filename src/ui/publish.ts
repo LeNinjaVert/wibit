@@ -1,10 +1,9 @@
-import { challengeOf, meetsChallenge } from '../core/missions';
+import { challengeOf, meetsChallenge } from '../core/challenge';
 import type { ParkScore } from '../core/score';
 import type { Project } from '../core/types';
 import type { Stats } from '../rules/validate';
 import { track } from '../io/track';
 import { account, type ProjectStats, type User } from './account';
-import { applyAccess, complete } from './journey';
 import { icon } from './icons';
 import { esc, h } from './panels';
 
@@ -65,10 +64,9 @@ export function openPublish(p: PublishInput) {
       const btn = form.querySelector<HTMLButtonElement>('[type=submit]')!;
       btn.disabled = true;
       try {
-        const r = await account.call<{ item: { id: number }; user: User; trial: boolean }>('POST', '/gallery', body);
+        const r = await account.call<{ item: { id: number }; user: User }>('POST', '/gallery', body);
         track('gallery_open', { from: 'publish' });
-        applyAccess(r);
-        complete('publish');
+        account.setUser(r.user);
         const link = `${location.origin}/galerie#${r.item.id}`;
         dlg.innerHTML = `<div class="pub-ok"><span>${icon('check', 30)}</span><h2>Votre parc est en vitrine</h2><p>« ${esc(body.title)} » est dans la galerie. Partagez le lien pour récolter des coups de cœur.</p>
           <div class="pub-link"><input readonly value="${esc(link)}"><button class="btn" data-a="copy">Copier</button></div>

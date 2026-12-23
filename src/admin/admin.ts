@@ -2,7 +2,6 @@ import { APP_NAME } from '../brand';
 import { CATEGORY_LABELS, DEFAULTS, MODULES, applyOverrides, spec, type CatalogOverride } from '../catalog/modules';
 import type { Project } from '../core/types';
 import { billOfMaterials, eur, num } from '../io/export';
-import { MISSIONS } from '../core/missions';
 import { levelOf } from '../core/score';
 import { planSvg } from '../gallery/plan';
 import { account } from '../ui/account';
@@ -56,7 +55,6 @@ interface UserRow {
   edition: 'little' | 'max';
   trialUntil: string | null;
   wantsMax: boolean;
-  missionsDone: number;
   access?: { plan?: string; requested_at?: string | null; request?: string };
 }
 interface ParkRow {
@@ -739,7 +737,7 @@ async function openUser(id: number, refresh: () => void) {
       u.role === 'admin'
         ? ''
         : `<section><h2>Accès</h2><div class="access">
-        <p>${editionPill(u)} <span class="muted">${u.missionsDone} mission${u.missionsDone > 1 ? 's' : ''} sur ${MISSIONS.length}</span></p>
+        <p>${editionPill(u)}</p>
         ${u.wantsMax && u.access?.request ? `<p>« ${esc(u.access.request)} »</p>` : ''}
         <div class="actions">${
           u.edition === 'max' && !u.trialUntil

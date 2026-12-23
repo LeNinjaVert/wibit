@@ -6,7 +6,7 @@ import { buildModel } from '../models/builders';
 import { hasRealModel, loadRealModels, realModel } from '../models/glb';
 import { isHandmade } from '../models/handmade';
 import { account } from '../ui/account';
-import { isMax } from '../ui/edition';
+import { isMax } from '../ui/access';
 import { openModuleSheet } from '../ui/moduleSheet';
 
 /*

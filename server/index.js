@@ -8,7 +8,7 @@ import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileStore, pgStore } from './store.js';
 import { overview, userInsights } from './insights.js';
-import { LIMITS, addMissions, editionOf, publicAccess } from './editions.js';
+import { LIMITS, editionOf, publicAccess } from './editions.js';
 import { searchPlaces, waterAround } from './geo.js';
 import { askAssistant, assistantEnabled } from './assistant.js';
 
@@ -336,20 +336,7 @@ async function api(store, req, res, path) {
     return send(res, 200, { ok: true, stored: rows.length });
   }
 
-  // ---------------------------------------------------------- éditions : missions et demande d'accès Max
   const edition = editionOf(user);
-  if (req.method === 'POST' && path === '/api/missions') {
-    const { done } = await readBody(req);
-    // « Publier » n'est validée que par une vraie publication
-    const { access, trial } = addMissions(user, (Array.isArray(done) ? done : []).filter((id) => id !== 'publish'));
-    return send(res, 200, { user: publicUser({ ...user, ...(await store.updateUser(uid, { access })) }), trial });
-  }
-  if (req.method === 'POST' && path === '/api/max-request') {
-    const { message } = await readBody(req);
-    const access = { ...(user.access ?? {}), requested_at: new Date().toISOString(), request: str(message, 1000) };
-    await store.addEvents([{ user_id: uid, type: 'max_request', data: { message: access.request } }]);
-    return send(res, 200, { user: publicUser({ ...user, ...(await store.updateUser(uid, { access })) }) });
-  }
 
   // ---------------------------------------------------------- galerie : publier, aimer, retirer
   if (req.method === 'POST' && path === '/api/gallery') {
@@ -373,8 +360,7 @@ async function api(store, req, res, path) {
       remix_of: Number.isInteger(remix_of) ? remix_of : null,
     });
     await store.addEvents([{ user_id: uid, type: 'gallery_publish', data: { id: g.id, title: name } }]);
-    const { access, trial } = addMissions(user, ['publish']);
-    return send(res, 201, { item: galleryCard(g, uid), user: publicUser({ ...user, ...(await store.updateUser(uid, { access })) }), trial });
+    return send(res, 201, { item: galleryCard(g, uid), user: publicUser(user) });
   }
   if (gm) {
     const g = await store.getGallery(Number(gm[1]));
@@ -391,7 +377,7 @@ async function api(store, req, res, path) {
   if (path === '/api/fleet') {
     if (req.method === 'GET') return send(res, 200, { units: (await store.getSetting(`fleet:${uid}`)) ?? [] });
     if (req.method === 'PUT') {
-      if (edition !== 'max') return send(res, 403, { error: 'Le registre des modules est réservé à My Park Max.' });
+      if (edition !== 'max') return send(res, 403, { error: 'Le registre des modules n’est pas ouvert sur ce compte.' });
       const { units } = await readBody(req);
       if (!Array.isArray(units)) return send(res, 400, { error: 'Liste de modules attendue.' });
       const clean = units.slice(0, 600).map(cleanUnit).filter(Boolean);
@@ -404,7 +390,7 @@ async function api(store, req, res, path) {
   if (req.method === 'GET' && path === '/api/parks') return send(res, 200, { parks: await store.listParks(uid) });
   // Little : nombre de parcs enregistrés limité (un parc existant reste toujours modifiable)
   const parksFull = async () => edition !== 'max' && (await store.listParks(uid)).length >= LIMITS.little.parks;
-  const FULL = { error: `My Park Little garde ${LIMITS.little.parks} parcs : supprimez-en un, ou passez à Max pour en enregistrer sans limite.`, code: 'parks_limit' };
+  const FULL = { error: `Votre compte garde ${LIMITS.little.parks} parcs : supprimez-en un pour enregistrer celui-ci.`, code: 'parks_limit' };
   if (req.method === 'POST' && path === '/api/parks') {
     const { project, stats, for_quote } = await readBody(req);
     if (!validProject(project)) return send(res, 400, { error: 'Projet invalide.' });
@@ -595,7 +581,6 @@ async function serveStatic(req, res, path) {
   if (path === '/catalogue' || path === '/catalogue/') file = join(DIST, 'catalogue.html');
   if (path === '/compte' || path === '/compte/') file = join(DIST, 'compte.html');
   if (path === '/galerie' || path === '/galerie/') file = join(DIST, 'galerie.html');
-  if (path === '/offres' || path === '/offres/') file = join(DIST, 'offres.html');
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
   } catch {

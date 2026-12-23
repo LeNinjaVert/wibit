@@ -96,13 +96,6 @@
   background: var(--navy-2);
   color: #fff;
 }
-.btn-missions b {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-  font-size: 12.5px;
-}
 .topbar .btn-play {
   height: 38px;
   margin-left: 6px;
@@ -713,9 +706,6 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer) {
   }
 }
 @media (max-width: 1500px) {
-  .btn-missions span {
-    display: none;
-  }
   .step {
     padding: 0 12px;
   }

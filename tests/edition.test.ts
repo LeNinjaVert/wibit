@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MODULES, spec } from '../src/catalog/modules';
-import { LITTLE_LIMITS, LITTLE_MODULES, MAX_LIMITS, allowsModule, priceRange, rangeText } from '../src/core/edition';
+import { LITTLE_LIMITS, LITTLE_MODULES, MAX_LIMITS, priceRange, rangeText } from '../src/core/edition';
 import { profitability, revenue, DEFAULT_BUSINESS, DEFAULT_COSTS } from '../src/core/business';
-import { MISSIONS, challengeOf, meetsChallenge } from '../src/core/missions';
+import { challengeOf, meetsChallenge } from '../src/core/challenge';
 import { parkScore } from '../src/core/score';
 import { parseCommand } from '../src/assistant/commands';
 import { parseRequest } from '../src/assistant/intent';
@@ -11,7 +11,7 @@ import { DEFAULT_PARAMS, generatePark } from '../src/generator/generator';
 import { projectFromHash } from '../src/io/export';
 import type { Project } from '../src/core/types';
 // @ts-expect-error module JS du serveur
-import { LIMITS, MISSION_IDS, TRIAL_DAYS, addMissions, editionOf, publicAccess } from '../server/editions.js';
+import { LIMITS, editionOf, publicAccess } from '../server/editions.js';
 
 const ref = Date.parse('2026-12-22T12:00:00Z');
 const lake = { length: 260, width: 160, depth: 3.5 } as Project['site'];
@@ -25,8 +25,7 @@ describe('éditions', () => {
     for (const id of LITTLE_MODULES) expect(MODULES.some((m) => m.id === id), id).toBe(true);
     const roles = new Set([...LITTLE_MODULES].map((id) => spec(id).role));
     for (const r of ['entry', 'connector', 'obstacle', 'tower', 'terminal', 'watch', 'standalone']) expect(roles.has(r as never), r).toBe(true);
-    expect(allowsModule('little', 'mountain')).toBe(false);
-    expect(allowsModule('max', 'mountain')).toBe(true);
+    expect(LITTLE_MODULES.has('mountain')).toBe(false);
   });
   it('la fourchette encadre toujours le prix', () => {
     for (const n of [4200, 48999, 50000, 151000, 200655, 612345]) {
@@ -36,10 +35,9 @@ describe('éditions', () => {
     }
     expect(rangeText(0)).toBe('0 €');
   });
-  it('le serveur et le navigateur partagent les mêmes limites et missions', () => {
+  it('le serveur et le navigateur partagent les mêmes limites', () => {
     expect(LIMITS.little).toEqual(LITTLE_LIMITS);
     expect(LIMITS.max.gallery).toBe(MAX_LIMITS.gallery);
-    expect(MISSIONS.map((m) => m.id)).toEqual(MISSION_IDS);
   });
   it('édition d’un compte', () => {
     expect(editionOf(null)).toBe('little');
@@ -49,21 +47,10 @@ describe('éditions', () => {
     expect(editionOf({ access: { trial_until: '2026-12-25T00:00:00Z' } }, ref)).toBe('max');
     expect(editionOf({ access: { trial_until: '2026-12-20T00:00:00Z' } }, ref)).toBe('little');
   });
-  it('les six missions ouvrent un essai, une seule fois', () => {
-    let u: any = { role: 'user', access: {} };
-    let r = addMissions(u, ['site', 'compose', 'score', 'play', 'business', 'inconnue'], ref);
-    expect(r.trial).toBe(false);
-    expect(Object.keys(r.access.missions)).toHaveLength(5);
-    u = { ...u, access: r.access };
-    r = addMissions(u, ['publish'], ref);
-    expect(r.trial).toBe(true);
-    expect(Date.parse(r.access.trial_until) - ref).toBe(TRIAL_DAYS * 864e5);
-    // essai terminé : refaire une mission ne le rouvre pas
-    u = { ...u, access: r.access };
-    const later = ref + 30 * 864e5;
-    expect(editionOf(u, later)).toBe('little');
-    expect(addMissions(u, ['publish'], later).trial).toBe(false);
-    expect(publicAccess({ role: 'user', access: { plan: 'max' } }).trialUntil).toBeNull();
+  it('le navigateur ne reçoit jamais le nom d’une édition', () => {
+    expect(publicAccess({ role: 'user', access: {} })).toEqual({ full: false });
+    expect(publicAccess({ role: 'user', access: { plan: 'max' } })).toEqual({ full: true });
+    expect(publicAccess({ role: 'user', access: { trial_until: '2000-01-01T00:00:00Z' } })).toEqual({ full: false });
   });
 });
 

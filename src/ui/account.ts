@@ -1,4 +1,3 @@
-import type { Edition } from '../core/edition';
 import type { Project } from '../core/types';
 import { parseProject } from '../io/export';
 import { esc, h } from './panels';
@@ -22,14 +21,9 @@ export interface User {
   access?: Access;
 }
 
-/** Édition du compte et avancement des missions (calculés par le serveur). */
+/** Fonctions ouvertes au compte (calculées par le serveur). */
 export interface Access {
-  edition: Edition;
-  trialUntil: string | null;
-  trialUsed: boolean;
-  trialDays: number;
-  missions: string[];
-  maxRequested: string | null;
+  full: boolean;
 }
 
 /** Résumé chiffré du projet envoyé avec chaque enregistrement (tableau de bord administrateur). */

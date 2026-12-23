@@ -18,9 +18,9 @@ export interface ChatHost {
   project: () => Project;
   params: () => GenParams;
   total: () => number;
-  /** Montant tel qu'il peut être montré au client (fourchette en Little). */
+  /** Montant tel qu'il peut être montré au client (exact ou fourchette). */
   money: (n: number) => string;
-  /** Fonctions de My Park Max ouvertes ? */
+  /** Toutes les fonctions sont ouvertes ? */
   isMax: () => boolean;
   apply: (plan: PlanResult) => void;
   openRealSite: () => void;
@@ -60,8 +60,8 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const MAX_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
-const LITTLE_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Recevoir mon devis'];
+const FULL_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
+const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Recevoir mon devis'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
 /** Question suivante quand une information clé manque. */
@@ -90,7 +90,7 @@ function briefLines(b: Brief, known: Set<string>): [string, string][] {
 }
 
 export function initAssistant(host: ChatHost) {
-  const followUps = () => (host.isMax() ? MAX_FOLLOW_UPS : LITTLE_FOLLOW_UPS);
+  const followUps = () => (host.isMax() ? FULL_FOLLOW_UPS : FOLLOW_UPS);
   const fab = document.createElement('button');
   fab.className = 'assistant-fab';
   fab.title = 'Assistant : décrivez votre projet';

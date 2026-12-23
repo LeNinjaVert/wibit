@@ -39,9 +39,7 @@ const ROLE: Record<string, string> = {
 export interface SheetOptions {
   /** Bouton principal « Ajouter au parc » (outil de conception). */
   onAdd?: () => void;
-  /** Module réservé à My Park Max : bouton « Débloquer » à la place de « Ajouter ». */
-  onLocked?: (() => void) | null;
-  /** Prix masqué (My Park Little). */
+  /** Prix masqué. */
   hidePrice?: boolean;
   /** Options propres à un module (navigation précédent / suivant). */
   optionsFor?: (s: ModuleSpec) => SheetOptions;
@@ -86,7 +84,7 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
           ${r?.article ? `<div><dt>Référence Wibit</dt><dd>${esc(r.article)}</dd></div>` : ''}
         </dl>
         ${r?.render ? `<figure><img src="${esc(webp(r.render))}" alt="" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"><figcaption>Visuel officiel</figcaption></figure>` : ''}
-        ${opts.onLocked ? '<button class="btn primary ms-add" data-a="unlock">Débloquer avec Max</button>' : opts.onAdd ? '<button class="btn primary ms-add" data-a="add">Ajouter au parc</button>' : ''}
+        ${opts.onAdd ? '<button class="btn primary ms-add" data-a="add">Ajouter au parc</button>' : ''}
       </aside>
     </div>`;
   if (!dlg.open) dlg.showModal();
@@ -159,10 +157,6 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
   dlg.querySelector<HTMLElement>('[data-a=add]')?.addEventListener('click', () => {
     close();
     opts.onAdd?.();
-  });
-  dlg.querySelector<HTMLElement>('[data-a=unlock]')?.addEventListener('click', () => {
-    close();
-    opts.onLocked?.();
   });
   dlg.onkeydown = (e) => {
     if (e.key === 'ArrowLeft') go(-1);

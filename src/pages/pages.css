@@ -1,4 +1,4 @@
-/* Pages publiques : galerie et offres. Mêmes couleurs que l'outil. */
+/* Pages publiques : galerie. Mêmes couleurs que l'outil. */
 :root {
   --navy: #003865;
   --lime: #c8d400;
@@ -425,93 +425,6 @@ h1 {
 .g-act .pg-link {
   margin-left: auto;
 }
-
-/* ------------------------------------------------ offres */
-.o-top {
-  background: var(--sky);
-  padding: 56px 0 120px;
-}
-.o-top h1 {
-  max-width: 17ch;
-}
-.o-top p {
-  margin: 14px 0 0;
-  font-size: 19px;
-  color: var(--slate);
-}
-.o-two {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin-top: -76px;
-  border-radius: 16px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  background: #fff;
-}
-.o-two section {
-  padding: 34px 38px 38px;
-}
-.o-two h2 {
-  margin: 0;
-  font-size: 40px;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: var(--navy);
-}
-.o-price {
-  margin: 8px 0 20px;
-  font-weight: 700;
-  color: var(--muted);
-}
-.o-little ul {
-  list-style: none;
-  margin: 0 0 26px;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-.o-little li {
-  display: flex;
-  gap: 10px;
-}
-.o-little li svg {
-  margin-top: 3px;
-  color: #2c8a3d;
-}
-.o-max {
-  background: var(--navy);
-  color: #e6f0f8;
-}
-.o-max h2 {
-  color: var(--lime);
-}
-.o-max .o-price {
-  color: #fff;
-}
-.o-max > p:not(.o-price) {
-  margin: 0 0 24px;
-  max-width: 46ch;
-}
-.o-max .o-trial {
-  margin: 18px 0 0 !important;
-  font-size: 15.5px;
-}
-.o-max a:not(.pg-btn) {
-  color: #fff;
-}
-.o-have {
-  font-weight: 700;
-}
-.o-h {
-  margin: 64px 0 14px;
-  font-size: 28px;
-  letter-spacing: -0.015em;
-  color: var(--navy);
-}
-.o-scroll {
-  overflow-x: auto;
-  margin-bottom: 90px;
-}
 table {
   width: 100%;
   min-width: 620px;
@@ -543,16 +456,12 @@ td:last-child {
 }
 
 @media (max-width: 820px) {
-  .g-top .wrap,
-  .o-two {
+  .g-top .wrap{
     grid-template-columns: 1fr;
   }
   .g-top .wrap {
     gap: 26px;
     padding: 34px 0;
-  }
-  .o-two section {
-    padding: 26px 24px 28px;
   }
 }
 @media (max-width: 620px) {

@@ -1,4 +1,4 @@
-import { MISSION_IDS, editionOf, onTrial } from './editions.js';
+import { editionOf, onTrial } from './editions.js';
 
 // Analyse de l'activité des comptes pour le tableau de bord administrateur :
 // étape atteinte dans le parcours, temps passé, blocages probables, priorité de relance.
@@ -72,7 +72,6 @@ export function userInsights(users, parks, events, ref = Date.now()) {
     const edition = editionOf(u, ref);
     const trial = onTrial(u, ref);
     const wantsMax = !!access.requested_at && access.plan !== 'max';
-    const missionsDone = MISSION_IDS.filter((id) => access.missions?.[id]).length;
     if (wantsMax) blockers.unshift(`Demande l’accès Max${access.request ? ` : « ${String(access.request).slice(0, 120)} »` : ''}`);
     if (trial && access.plan !== 'max') blockers.push(`Essai Max en cours, encore ${Math.max(1, Math.ceil((Date.parse(access.trial_until) - ref) / DAY))} j`);
     else if (access.trial_used && access.plan !== 'max') blockers.push('Essai Max terminé : à recontacter');
@@ -86,14 +85,13 @@ export function userInsights(users, parks, events, ref = Date.now()) {
     const toFollowUp = open && !snoozed && (wantsMax || (engaged && (inactive >= 3 || stage === 'devis_demande')));
     const value = Math.max(0, ...ps.filter((p) => p.status !== 'lost').map((p) => p.stats?.total ?? 0));
     const score = Math.round(
-      Math.min(minutes, 120) * 0.6 + ps.length * 8 + (quoteAsked ? 40 : 0) + (count.export_pdf ?? 0) * 6 + (count.export_anchors ?? 0) * 10 + (wantsMax ? 45 : 0) + missionsDone * 4 + (count.simulate ? 8 : 0) + value / 15000 - Math.max(0, inactive - 14) * 1.5,
+      Math.min(minutes, 120) * 0.6 + ps.length * 8 + (quoteAsked ? 40 : 0) + (count.export_pdf ?? 0) * 6 + (count.export_anchors ?? 0) * 10 + (wantsMax ? 45 : 0) + (count.simulate ? 8 : 0) + value / 15000 - Math.max(0, inactive - 14) * 1.5,
     );
     return {
       ...u,
       edition,
       trialUntil: trial && access.plan !== 'max' ? access.trial_until : null,
       wantsMax,
-      missionsDone,
       parks: ps.length,
       minutes,
       sessions: count.session ?? 0,

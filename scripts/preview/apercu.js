@@ -1,9 +1,9 @@
 /*
  * Aperçu hors ligne : l'éditeur tourne sans serveur. Les appels /api reçoivent une réponse locale,
- * rien ne quitte le navigateur. Le compte de démonstration ouvre My Park Max.
+ * rien ne quitte le navigateur. Le compte de démonstration ouvre toutes les fonctions.
  */
 (() => {
-  const user = { id: 1, email: 'demo@apercu', name: 'Compte de démonstration', company: '', phone: '', role: 'user', access: { edition: 'max', missions: [], trialUsed: true, trialDays: 7 } };
+  const user = { id: 1, email: 'demo@apercu', name: 'Compte de démonstration', company: '', phone: '', role: 'user', access: { full: true } };
   const parks = new Map();
   let next = 1;
   const online = 'Aperçu : cette action se fait sur le site en ligne.';
@@ -11,7 +11,7 @@
     if (path === '/catalog') return { overrides: null };
     if (path === '/events') return {};
     if (path.startsWith('/auth/')) return { token: 'apercu', user };
-    if (path === '/me' || path === '/missions') return { user, trial: false };
+    if (path === '/me') return { user };
     if (path === '/parks' && method === 'GET') return { parks: [...parks.values()].map(({ project, ...p }) => p).reverse() };
     const id = Number(/^\/parks\/(\d+)$/.exec(path)?.[1]);
     if (path === '/parks' || (id && method === 'PUT')) {

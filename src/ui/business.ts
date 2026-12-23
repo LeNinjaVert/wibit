@@ -1,11 +1,10 @@
 import { DEFAULT_BUSINESS, DEFAULT_COSTS, profitability, revenue, type BusinessCosts, type BusinessInput } from '../core/business';
 import { eur, num } from '../io/export';
-import { isMax, openUpgrade, priceText } from './edition';
-import { icon } from './icons';
+import { isMax } from './access';
 import { h } from './panels';
 
 /*
- * Simulateur de rentabilité. Little : recettes d'une saison. Max : charges, marge et amortissement.
+ * Simulateur de rentabilité. Recettes d'une saison ; charges, marge et amortissement si le chiffrage est ouvert au compte.
  */
 
 const KEY = 'parkcraft:business';
@@ -60,10 +59,7 @@ export function openBusiness(park: { name: string; capacity: number; total: numb
     const nf = (n: number) => n.toLocaleString('fr-FR');
     const head = `<div class="biz-big"><span>Recettes par saison, HT</span><b>${eur(r.revenue)}</b><small>${nf(r.visitors)} entrées, soit ${nf(r.perDay)} par jour</small></div>`;
     if (!max) {
-      out.innerHTML = `${head}
-        <div class="biz-lock"><b>Et après les charges ?</b><p>Max calcule la marge de la saison, le remplissage à partir duquel vous gagnez de l’argent, et le nombre d’années pour rembourser les ${priceText(park.total)} d’investissement.</p>
-        <button class="btn">${icon('lock', 15)} Voir la rentabilité complète</button></div>`;
-      out.querySelector('button')!.onclick = () => (dlg.close(), openUpgrade('business'));
+      out.innerHTML = head;
       return;
     }
     const p = profitability(v, v);

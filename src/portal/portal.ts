@@ -24,10 +24,9 @@ import {
 import { eur, num } from '../io/export';
 import { loadRealModels } from '../models/glb';
 import { renderThumbnails } from '../scene/thumbnails';
-import { FEATURES, LITTLE_LIMITS } from '../core/edition';
-import { MISSIONS } from '../core/missions';
-import { PRIVACY, account, openAuthDialog } from '../ui/account';
-import { editionBadge, isMax, openUpgrade, priceText, setUpgradeHost, trialDaysLeft } from '../ui/edition';
+import { LITTLE_LIMITS } from '../core/edition';
+import { PRIVACY, account } from '../ui/account';
+import { isMax, priceText } from '../ui/access';
 import { LOGO, icon } from '../ui/icons';
 import { parseInventory } from '../ui/season';
 
@@ -140,7 +139,7 @@ function shell() {
   const u = account.user!;
   app.innerHTML = `
     <header class="top">
-      <a class="mark" href="/" title="Ouvrir l'outil de conception"><span class="logo">${LOGO}</span><div>My Park ${editionBadge()}<br><small>Mon espace</small></div></a>
+      <a class="mark" href="/" title="Ouvrir l'outil de conception"><span class="logo">${LOGO}</span><div>My Park<br><small>Mon espace</small></div></a>
       <div class="spacer"></div>
       <span class="who">${esc(u.name || u.email)}${u.company ? ` · ${esc(u.company)}` : ''}</span>
       ${account.isAdmin ? `<a class="btn" href="/admin">${icon('chart', 16)} Administration</a>` : ''}
@@ -162,8 +161,12 @@ function renderNav() {
   const items: [View, string, string, number?][] = [
     ['tableau', 'home', 'Tableau de bord'],
     ['parcs', 'folder', 'Mes parcs', parks.length],
-    ['modules', isMax() ? 'package' : 'lock', 'Mes modules', units.filter((u) => u.status !== 'retired').length],
-    ['entretien', isMax() ? 'wrench' : 'lock', 'Entretien', alerts],
+    ...(isMax()
+      ? ([
+          ['modules', 'package', 'Mes modules', units.filter((u) => u.status !== 'retired').length],
+          ['entretien', 'wrench', 'Entretien', alerts],
+        ] as [View, string, string, number][])
+      : []),
     ['profil', 'user', 'Mon profil'],
   ];
   nav.innerHTML = '';
@@ -177,18 +180,15 @@ function renderNav() {
 
 function go() {
   const v = (location.hash.slice(1) || 'tableau') as View;
-  view = ['tableau', 'parcs', 'modules', 'entretien', 'profil'].includes(v) ? v : 'tableau';
+  view = ['tableau', 'parcs', 'profil', ...(isMax() ? ['modules', 'entretien'] : [])].includes(v) ? v : 'tableau';
   renderNav();
   const main = document.getElementById('main')!;
   main.innerHTML = '';
   window.scrollTo(0, 0);
   if (view === 'tableau') renderDashboard(main);
   if (view === 'parcs') renderParks(main);
-  if (view === 'modules' || view === 'entretien') {
-    if (!isMax()) renderLocked(main);
-    else if (view === 'modules') renderModules(main);
-    else renderMaintenance(main);
-  }
+  if (view === 'modules') renderModules(main);
+  if (view === 'entretien') renderMaintenance(main);
   if (view === 'profil') renderProfile(main);
 }
 
@@ -206,45 +206,24 @@ function drawer(): { el: HTMLElement; close: () => void } {
   return { el, close };
 }
 
-// ------------------------------------------------------------ My Park Little
-
-/** Registre et entretien : présentation de ce que Max apporte. */
-function renderLocked(main: HTMLElement) {
-  const f = FEATURES.fleet;
-  main.innerHTML = `<div class="locked"><span class="ed-badge ed-max">Max</span><h1>${f.title}</h1><p class="sub">${f.text}</p>
-    <ul><li>${icon('package', 20)}<span><b>Un passeport par module</b>Numéro de série, mise en service, emplacement, statut.</span></li>
-    <li>${icon('calendar', 20)}<span><b>Les contrôles au bon moment</b>Ce qu’il faut vérifier dans les 12 prochains mois.</span></li>
-    <li>${icon('rotr', 20)}<span><b>Les renouvellements à budgéter</b>L’usure estimée de chaque module, saison par saison.</span></li>
-    <li>${icon('shuffle', 20)}<span><b>De nouveaux agencements</b>Recomposez un parc avec les modules que vous possédez.</span></li></ul>
-    <button class="btn primary">Découvrir My Park Max</button></div>`;
-  main.querySelector('button')!.onclick = () => openUpgrade('fleet');
-}
-
-function renderLittleDashboard(main: HTMLElement) {
+function renderSimpleDashboard(main: HTMLElement) {
   const u = account.user!;
-  const a = u.access!;
   const best = Math.max(0, ...parks.map((p) => p.stats?.capacity ?? 0));
   main.innerHTML = `
     <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
-    <p class="sub">Vos parcs, vos missions et la galerie.</p>
+    <p class="sub">Vos projets de parcs, au même endroit.</p>
     <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-      <div class="kpi"><span>Parcs enregistrés</span><b class="num">${parks.length} sur ${LITTLE_LIMITS.parks}</b><small>${parks.length >= LITTLE_LIMITS.parks ? 'illimités avec Max' : 'gardés en ligne'}</small></div>
+      <div class="kpi"><span>Parcs enregistrés</span><b class="num">${parks.length} sur ${LITTLE_LIMITS.parks}</b><small>${parks.length >= LITTLE_LIMITS.parks ? 'supprimez-en un pour en ajouter' : 'gardés en ligne'}</small></div>
       <div class="kpi"><span>Votre plus grand parc</span><b class="num">${best || '—'}</b><small>places</small></div>
-      <div class="kpi ${a.trialUsed ? '' : 'accent'}"><span>Missions</span><b class="num">${a.missions.length} sur ${MISSIONS.length}</b><small>${a.trialUsed ? 'essai de Max déjà utilisé' : `${a.trialDays} jours de Max à gagner`}</small></div>
+      <div class="kpi"><span>Devis en cours</span><b class="num">${parks.filter((p) => p.status === 'quote_requested' || p.status === 'quote_sent').length}</b><small>suivis par nos équipes</small></div>
     </div>
-    <div class="two">
-      <div class="card"><div class="card-head"><h2>Derniers projets</h2><a class="btn sm" href="#parcs">Tous les projets</a></div><div data-recent></div></div>
-      <div class="card"><div class="card-head"><h2>Mes missions</h2><a class="btn sm" href="/?panel=missions">Continuer</a></div>
-        <ul class="todo">${MISSIONS.map((m) => `<li class="${a.missions.includes(m.id) ? 'ok' : ''}">${icon(a.missions.includes(m.id) ? 'check' : m.icon, 16)}<span><b>${esc(m.title)}</b><br><span class="muted">${esc(m.how)}</span></span></li>`).join('')}</ul></div>
-    </div>
-    <div class="card little-max"><div><h2>Votre projet avance ?</h2><p>Max chiffre chaque module, prépare l’ancrage GPS et suit la rentabilité de votre parc.</p></div><button class="btn primary">Découvrir My Park Max</button></div>`;
-  main.querySelector<HTMLElement>('.little-max button')!.onclick = () => openUpgrade();
+    <div class="card"><div class="card-head"><h2>Derniers projets</h2><a class="btn sm" href="#parcs">Tous les projets</a></div><div data-recent></div></div>`;
   fillRecent(main);
 }
 
 // ------------------------------------------------------------ tableau de bord
 
-/** Cinq derniers projets (tableaux de bord Little et Max). */
+/** Cinq derniers projets. */
 function fillRecent(main: HTMLElement) {
   const recent = main.querySelector<HTMLElement>('[data-recent]')!;
   if (!parks.length) recent.innerHTML = `<div class="empty">Aucun projet enregistré. <a href="/">Concevez votre premier parc</a>, puis enregistrez-le (Ctrl+S).</div>`;
@@ -256,7 +235,7 @@ function fillRecent(main: HTMLElement) {
 }
 
 function renderDashboard(main: HTMLElement) {
-  if (!isMax()) return renderLittleDashboard(main);
+  if (!isMax()) return renderSimpleDashboard(main);
   const u = account.user!;
   const active = units.filter((x) => x.status !== 'retired');
   const due = active.filter(checkDue);
@@ -265,7 +244,7 @@ function renderDashboard(main: HTMLElement) {
   const season = nextSeason();
   main.innerHTML = `
     <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
-    <p class="sub">${trialDaysLeft() ? `Votre essai de My Park Max se termine dans ${trialDaysLeft()} jour${trialDaysLeft()! > 1 ? 's' : ''}.` : 'Vos projets de parcs, vos modules et leur entretien, au même endroit.'}</p>
+    <p class="sub">Vos projets de parcs, vos modules et leur entretien, au même endroit.</p>
     <div class="kpis">
       <div class="kpi"><span>Projets</span><b class="num">${parks.length}</b><small>${quotes.length} devis en cours · ${parks.filter((p) => p.status === 'won').length} commandé${parks.filter((p) => p.status === 'won').length > 1 ? 's' : ''}</small></div>
       <div class="kpi"><span>Modules possédés</span><b class="num">${active.length}</b><small>${eur(fleetValue(units))} à neuf</small></div>
@@ -417,7 +396,6 @@ function openPark(p: Park) {
       close();
       go();
     } catch (e) {
-      if ((e as { code?: string }).code === 'parks_limit') return openUpgrade('parks');
       toast((e as Error).message);
     }
   };
@@ -1030,7 +1008,6 @@ async function start() {
     go();
   });
 }
-setUpgradeHost({ toast, login: (then) => openAuthDialog(then) });
 account.onChange(() => document.querySelector('.side') && (shell(), go()));
 window.addEventListener('hashchange', () => account.loggedIn && go());
 void start();

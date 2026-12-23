@@ -1,5 +1,5 @@
 import { APP_NAME } from '../brand';
-import { challengeOf } from '../core/missions';
+import { challengeOf } from '../core/challenge';
 import { levelOf } from '../core/score';
 import { track, flush } from '../io/track';
 import { account, openAuthDialog } from '../ui/account';
