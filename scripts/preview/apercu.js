@@ -26,7 +26,14 @@
     }
     return null;
   };
-  const real = window.fetch.bind(window);
+  const network = window.fetch.bind(window);
+  // version en un seul fichier : modèles et personnages sont dans la page
+  const real = async (input, init) => {
+    const name = /^https:\/\/apercu\.invalid\/([^?]+)/.exec(typeof input === 'string' ? input : input.url)?.[1];
+    if (!name) return network(input, init);
+    const file = window.__fichiers?.[name];
+    return new Response(JSON.stringify(file ?? {}), { status: file ? 200 : 404, headers: { 'content-type': 'application/json' } });
+  };
   window.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
     const at = url.startsWith('/api/') ? url.slice(4) : null;

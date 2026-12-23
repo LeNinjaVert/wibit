@@ -1,14 +1,16 @@
 /*
  * Aperçu autonome de l'éditeur, sans serveur : node scripts/preview/build.mjs <dossier de sortie>
  * Une page et ses fichiers, en chemins relatifs, à ouvrir depuis n'importe quel hébergement statique.
+ * Avec --seul : tout tient dans index.html, à ouvrir sans hébergement.
  */
-import { copyFileSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
 
-const out = resolve(process.argv[2] ?? 'dist-apercu');
+const seul = process.argv.includes('--seul');
+const out = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist-apercu');
 process.env.VITE_APERCU = '1';
-await build({ configFile: false, base: './', logLevel: 'warn', build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1500, rollupOptions: { input: resolve('index.html') } } });
+await build({ configFile: false, base: './', logLevel: 'warn', build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1500, rollupOptions: { input: resolve('index.html'), output: { inlineDynamicImports: seul } } } });
 
 for (const f of readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js'))) {
   const p = join(out, 'assets', f);
@@ -29,4 +31,22 @@ writeFileSync(
     .replaceAll(' crossorigin', '')
     .replace('<script type="module"', '<script src="./apercu.js"></script>\n    <script type="module"'),
 );
+if (seul) {
+  const read = (f, enc = 'utf8') => readFileSync(join(out, f), enc);
+  const files = {};
+  for (const dir of ['models', 'people']) for (const f of readdirSync(join(out, dir))) files[`${dir}/${f}`] = JSON.parse(read(`${dir}/${f}`));
+  // adresse fictive : apercu.js y répond avec les fichiers embarqués ci-dessous
+  const js = (t) => t.replace(/<\/(script)/gi, '<\\/$1');
+  let html = read('index.html');
+  html = html.replace(/<link rel="stylesheet" href="\.\/(assets\/[^"]+)">/g, (_, f) => `<style>${read(f)}</style>`);
+  html = html.replace('<script src="./apercu.js"></script>', () => `<script>window.__fichiers=${js(JSON.stringify(files))};${js(read('apercu.js'))}</script>`);
+  html = html.replace(/<script type="module" src="\.\/(assets\/[^"]+)"><\/script>/, (_, f) => {
+    const code = read(f)
+      .replace(/(["'`])\.\/(models|people)\//g, '$1https://apercu.invalid/$2/')
+      .replace(/\.\/(start\/\w+\.jpg)/g, (_, i) => `data:image/jpeg;base64,${read(i, 'base64')}`);
+    return `<script type="module">${js(code)}</script>`;
+  });
+  for (const f of readdirSync(out)) if (f !== 'index.html') rmSync(join(out, f), { recursive: true });
+  writeFileSync(page, html);
+}
 console.log(`Aperçu prêt : ${out}`);
