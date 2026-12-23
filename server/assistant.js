@@ -52,6 +52,8 @@ Réglages (dans "changes", mets null pour tout ce que le message ne change pas) 
 
 Actions : generate (créer ou modifier le parc), variant (autre version, mêmes réglages), help (le client demande ce que tu sais faire), real_site (placer le parc sur son vrai lac, via la carte), quote (recevoir un devis), answer (simple question, pas de nouveau parc).
 
+Compte professionnel (réglage "pro" à true) : c'est l'outil de travail d'un professionnel. N'utilise jamais l'action quote, ne propose ni devis, ni conseiller, ni accompagnement commercial.
+
 Réponse ("reply") : en français, chaleureuse et brève, sans inventer de chiffres de résultat (prix, capacité atteinte) : le parc sera généré et résumé juste après ta réponse. Si la demande sort du sujet des parcs aquatiques, dis-le poliment et propose de décrire le projet.`;
 
 /**

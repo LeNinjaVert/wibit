@@ -66,6 +66,8 @@ async function main() {
     const at = (t: number) => new Date(Math.min(now - 3600e3, t)).toISOString();
     // profil d'engagement : de « curieux » à « prêt à signer »
     const level = i % 6;
+    // un compte sur deux est un client professionnel : il gère ses projets, sans demander de devis
+    const max = i % 2 === 1;
     const sessions = [1, 2, 3, 4, 5, 6][level];
     let t = signup;
     let lastActive = signup;
@@ -92,24 +94,24 @@ async function main() {
       for (const m of r.modules) types[m.type] = (types[m.type] ?? 0) + 1;
       // un projet sur quatre garde une erreur (module déplacé à la main sur la berge)
       const errors = k === 0 && i % 4 === 1 ? 2 : issues.filter((x) => x.level === 'error').length;
-      const park = await store.createPark(user.id, { created_at: at(lastActive - 3600e3), name: project.name, data: project, stats: { modules: st.modules, capacity: st.capacity, total: st.total, errors, warnings: issues.filter((x) => x.level === 'warning').length, types } });
+      const status = max ? (level >= 5 && k === 0 ? 'won' : 'draft') : i === 8 && k === 0 ? 'quote_sent' : i === 10 && k === 0 ? 'won' : level >= 4 && k === 0 ? 'quote_requested' : 'draft';
+      const quote = max || status === 'draft' ? null : { requested_at: at(lastActive), message: 'Ouverture souhaitée en juin, accès camion côté parking.', ...(status === 'quote_sent' ? { sent_at: at(lastActive + DAY) } : {}), total: Math.round(st.total * 0.95) };
+      const park = await store.createPark(user.id, { created_at: at(lastActive - 3600e3), name: project.name, data: project, stats: { modules: st.modules, capacity: st.capacity, total: st.total, errors, warnings: issues.filter((x) => x.level === 'warning').length, types }, status, quote });
       parkIds.push(park.id);
-      const status = level >= 5 && k === 0 ? rng.pick(['won', 'quote_sent']) : level >= 4 && k === 0 ? 'quote_requested' : 'draft';
-      const quote = status === 'draft' ? null : { requested_at: at(lastActive), message: 'Ouverture souhaitée en juin, accès camion côté parking.', total: status === 'draft' ? undefined : Math.round(st.total * 0.95) };
-      await store.updatePark(park.id, { status, quote });
       events.push({ user_id: user.id, park_id: park.id, type: 'save', created_at: at(lastActive) });
-      if (status !== 'draft') events.push({ user_id: user.id, park_id: park.id, type: 'quote_request', data: { message: quote?.message }, created_at: at(lastActive + 600e3) });
+      if (quote) events.push({ user_id: user.id, park_id: park.id, type: 'quote_request', data: { message: quote?.message }, created_at: at(lastActive + 600e3) });
       if (level >= 3) events.push({ user_id: user.id, park_id: park.id, type: 'export_pdf', data: { total: st.total }, created_at: at(lastActive + 300e3) });
       if (level >= 4 && k === 0) events.push({ user_id: user.id, park_id: park.id, type: 'export_anchors', created_at: at(lastActive + 900e3) });
     }
     if (level === 2) events.push({ user_id: user.id, type: 'season_extend', data: { budget: 50000 }, created_at: at(lastActive + 120e3) });
     await store.addEvents(events);
-    // un compte sur deux en My Park Max ; les autres en Little
-    const max = i % 2 === 1;
+    // le troisième professionnel est encore à l'essai
     const access = max
-      ? { plan: 'max' }
+      ? i === 3
+        ? { plan: 'little', trial_used: true, trial_until: new Date(now + 9 * DAY).toISOString() }
+        : { plan: 'max' }
       : { plan: 'little', ...(i === 4 ? { requested_at: at(lastActive), request: 'Hôtel au bord du lac, ouverture souhaitée en juin.' } : {}) };
-    await store.updateUser(user.id, { last_seen: new Date(lastActive).toISOString(), access });
+    await store.updateUser(user.id, { last_seen: new Date(lastActive).toISOString(), access, optin_at: max || i % 4 === 0 || level >= 4 ? new Date(signup).toISOString() : null });
     created++;
     console.log(`${name} (${company}) : ${parkIds.length} projet(s), ${events.length} événements`);
   }

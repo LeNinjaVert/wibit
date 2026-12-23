@@ -168,7 +168,8 @@ export const account = {
 };
 
 /** Accord pour être contacté : jamais coché d'avance, modifiable dans le profil. */
-export const optinField = (on = false) => `<label class="optin full"><input type="checkbox" name="optin" ${on ? 'checked' : ''}><span>Je veux bien qu’un conseiller me contacte pour m’aider à concrétiser mes parcs.</span></label>`;
+/** `pro` : un compte professionnel est déjà client, on ne lui propose pas de « concrétiser » un projet. */
+export const optinField = (on = false, pro = false) => `<label class="optin full"><input type="checkbox" name="optin" ${on ? 'checked' : ''}><span>${pro ? 'Je veux bien être contacté au sujet de mon matériel et des nouveautés.' : 'Je veux bien qu’un conseiller me contacte pour m’aider à concrétiser mes parcs.'}</span></label>`;
 
 /** Mention sous les formulaires qui recueillent des coordonnées. */
 export const PRIVACY = 'Vos coordonnées sont enregistrées par CDLD pour gérer votre compte et répondre à vos demandes. Vous pouvez demander leur suppression à tout moment.';

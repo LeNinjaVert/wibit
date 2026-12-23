@@ -249,14 +249,15 @@ export function parseRequest(text: string, prev: Brief): Intent {
 export const EXPLICIT = /propos|genere|generer|cree|creer|construi|montre|fais[- ](moi|nous|un|le)|vas[- ]y|\bgo\b|lance|c'est (bon|parfait|tout)|on y va|ok\b|d'accord|parfait|allez/;
 
 /** Aide affichée par l'assistant. */
-export const HELP = [
+export const HELP = (pro: boolean) => [
   'Décrivez votre projet, ou demandez directement. Quelques exemples :',
   'Concevoir : « budget 500 000 €, 200 personnes, parcours chronométré » · « un parc familial pour 80 personnes avec un grand toboggan » · « un parc en forme de cercle » (rectangle, carré, ovale, triangle) · « lac de 200 × 120 m, profondeur 3 m ».',
   'Retoucher : « moins cher », « plus grand », « plus facile », « une autre version », « 50 personnes de plus », « sans boucle ».',
   'Ajouter : « ajoute-moi des tours de garde », « ajoute 2 toboggans », « mets un Dome », « plus de ceci » (module sélectionné).',
   'Retirer, remplacer : « enlève les toboggans », « supprime ceci », « remplace le Dome par un Hop », « corrige les erreurs ».',
   'Questionner : « combien ça coûte ? », « combien de personnes ? », « est-ce conforme ? », « quelle taille fait le parc ? », « liste des modules », « c’est quoi un Swing ? ».',
-  'Montrer et sortir : « vue de dessus », « lance la visite », « fais-moi le devis PDF », « exporte en Excel », « lien de partage », « enregistre le parc », « appelle le parc Lagon bleu », « parler à un conseiller ».',
+  'Écrire : « écris BONJOUR », « écris VIVE L’ÉTÉ avec des modules » : le message se lit vu du ciel.',
+  `Montrer et sortir : « vue de dessus », « lance la visite », ${pro ? '« dossier du parc », « exporte en Excel », ' : ''}« lien de partage », « enregistre le parc », « appelle le parc Lagon bleu »${pro ? '' : ', « parler à un conseiller »'}.`,
 ];
 
 // ------------------------------------------------------------------ formes et ajouts

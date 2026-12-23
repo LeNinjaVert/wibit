@@ -19,6 +19,8 @@ import { LOGO, icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
 import { eur, num } from './io/export';
 import { fleetFlyout, resetFleet } from './ui/fleet';
+import { messagePlan, openMessageDialog } from './ui/message';
+import { cleanMessage, writeMessage, type Message } from './generator/letters';
 import { PRIVACY, account, openAuthDialog, optinField, parksFlyout, type ProjectStats } from './ui/account';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
@@ -381,6 +383,36 @@ function surprise() {
       btns.forEach((b) => b.classList.remove('busy'));
     }
   }, 260);
+}
+
+/** Un mot écrit en modules, lisible vu du ciel. */
+function openMessage(start = '') {
+  openMessageDialog($<HTMLDialogElement>('#message-dialog'), { site: store.project.site, modules: store.project.modules, write: putMessage }, start);
+}
+function putMessage(m: Message, mode: 'new' | 'add', text: string) {
+  const { project } = store;
+  const had = project.modules.length > 0;
+  const add = mode === 'add' && had;
+  // plan d'eau agrandi : le parc en place suit le rivage
+  const shift = (m.site.width - project.site.width) / 2;
+  const keep = add ? project.modules.map((x) => ({ ...x, z: x.z + shift })) : [];
+  const written = m.modules.map((x) => ({ ...x, uid: store.newUid() }));
+  hideFound();
+  if (add) {
+    store.setProject({ ...project, site: m.site, modules: [...keep, ...written] });
+    store.select(written.map((x) => x.uid));
+  } else {
+    remixOf = null;
+    if (had) before = { key: JSON.stringify(project.modules), id: account.currentParkId, quoted };
+    account.currentParkId = null;
+    quoted = false;
+    store.setProject({ ...project, name: cleanMessage(text).lines.join(' ').slice(0, 60), site: m.site, modules: written, decor: m.enlarged ? undefined : project.decor });
+  }
+  closeFlyout();
+  viewport.frameAll(true);
+  viewport.playIntro();
+  track('message', { letters: m.letters, modules: written.length, mode });
+  toast(add ? 'Le message est sélectionné : glissez-le pour le déplacer d’un bloc.' : had ? 'Votre message est sur l’eau. Ctrl+Z pour retrouver le parc d’avant.' : 'Votre message est sur l’eau.', 6000);
 }
 
 function openGeneratorDialog() {
@@ -810,6 +842,8 @@ function openFlyout(name: string) {
     const isPool = lake.kind === 'pool';
     const sizeClass = (L: number) => (L >= 40 ? 50 : 25);
     const items = TEMPLATES.filter((t) => (t.site.kind === 'pool') === isPool && (!isPool || sizeClass(t.site.length) === sizeClass(lake.length)));
+    const words = h(`<button class="tpl msg-tpl" data-action="message"><span class="tpl-plan">${messagePlan(writeMessage('ABC', { length: 200, width: 100, depth: 4 }).modules)}</span><span class="tpl-txt"><b>Écrire un message</b><span>Un mot en modules, qui se lit vu du ciel.</span></span></button>`);
+    el.appendChild(words);
     const list = h(`<div class="tpl-list"></div>`);
     for (const t of items) {
       const where = isPool ? `Sur votre bassin de ${String(lake.length).replace('.', ',')} × ${String(lake.width).replace('.', ',')} m` : `Plan d’eau de ${t.site.length} × ${t.site.width} m`;
@@ -1054,7 +1088,7 @@ function profileFlyout(): HTMLElement {
       <label class="field full">Nom<input data-k="name" value="${esc(u.name ?? '')}" autocomplete="name"></label>
       <label class="field full">Société / site<input data-k="company" value="${esc(u.company ?? '')}" placeholder="Base nautique, camping…" autocomplete="organization"></label>
       <label class="field full">Téléphone<input data-k="phone" type="tel" value="${esc(u.phone ?? '')}" autocomplete="tel"></label>
-      ${optinField(u.optin)}
+      ${optinField(u.optin, isMax())}
     </div>
     <div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div>
     <h3 style="margin-top:22px">Mot de passe</h3>
@@ -1169,7 +1203,7 @@ function refreshExportMenu() {
     ['share', 'share', 'Copier le lien de partage'],
     ['-', '', 'Exporter'],
     ['png', 'image', 'Image du parc'],
-    ['report', 'file', 'Devis PDF'],
+    ['report', 'file', 'Dossier du parc (PDF)'],
     ['csv', 'table', 'Liste Excel (.csv)'],
     ['json', 'download', 'Fichier projet (.json)'],
     ['open', 'folder', 'Ouvrir un fichier projet'],
@@ -1204,10 +1238,11 @@ nameInput.onchange = () => store.update((p) => (p.name = nameInput.value || 'Par
 // ------------------------------------------------ demande de devis
 
 /**
- * Le client demande un devis, en un seul formulaire : coordonnées (création du compte au passage,
+ * Le client demande à parler de son parc (jamais proposé aux professionnels), en un seul formulaire : coordonnées (création du compte au passage,
  * pour retrouver son projet), message, envoi. Le parc est enregistré puis transmis à l'équipe commerciale.
  */
 function requestQuote() {
+  if (isMax()) return void actions.report(document.body);
   if (!store.project.modules.length) return toast('Construisez d’abord votre parc.');
   const dlg = $<HTMLDialogElement>('#quote-dialog');
   const st = store.derived.stats;
@@ -1219,9 +1254,9 @@ function requestQuote() {
     const guest = !account.loggedIn;
     dlg.innerHTML = `
     <form method="dialog" class="quote-form">
-    <div class="dlg-head"><h2>${isMax() ? 'Demander un devis' : 'Parler de ce parc'}</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('dome', 'guardtower')}</div>
+    <div class="dlg-head"><h2>Parler de ce parc</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('dome', 'guardtower')}</div>
     <div class="dlg-body">
-      <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${isMax() ? priceText(st.total) : rangeShort(st.total)}</b><span>${isMax() ? 'estimation' : 'fourchette'} HT</span></div></div>
+      <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${rangeShort(st.total)}</b><span>fourchette HT</span></div></div>
       ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : on les règle avec vous.</div>` : ''}
       ${
         guest
@@ -1345,7 +1380,17 @@ function runCommand(cmd: Command): string[] {
         return ['Les exports demandent un compte gratuit : je vous ouvre la création de compte, l’export part juste après.'];
       }
       go();
-      return [{ report: 'Devis PDF ouvert dans un nouvel onglet.', csv: 'Liste Excel (.csv) téléchargée.', png: 'Capture d’écran téléchargée.', json: 'Fichier projet téléchargé.', share: 'Lien de partage copié.', 'anchors-gpx': 'Plan d’ancrage GPS (.gpx) téléchargé.', 'anchors-kml': 'Plan d’ancrage (.kml) téléchargé.', 'anchors-print': 'Plan d’ancrage imprimable ouvert.' }[cmd.format]];
+      return [{ report: 'Dossier du parc ouvert dans un nouvel onglet : imprimez-le ou enregistrez-le en PDF.', csv: 'Liste Excel (.csv) téléchargée.', png: 'Capture d’écran téléchargée.', json: 'Fichier projet téléchargé.', share: 'Lien de partage copié.', 'anchors-gpx': 'Plan d’ancrage GPS (.gpx) téléchargé.', 'anchors-kml': 'Plan d’ancrage (.kml) téléchargé.', 'anchors-print': 'Plan d’ancrage imprimable ouvert.' }[cmd.format]];
+    }
+    case 'write': {
+      const m = writeMessage(cmd.text, store.project.site, { guards: true });
+      if (!cmd.text || m.error) {
+        openMessage(cmd.text);
+        return [cmd.text ? m.error! : 'Quel message ? Tapez-le dans la fenêtre : il se compose en modules au fur et à mesure.'];
+      }
+      putMessage(m, 'new', cmd.text);
+      const st = store.derived.stats;
+      return [`« ${m.lines.join(' ')} » est écrit sur l’eau, en vue du dessus.`, `${st.modules} modules, ${st.capacity} places, ${priceText(st.total)} HT. Chaque lettre a sa marche pour remonter.${m.enlarged ? ' J’ai agrandi le plan d’eau pour le faire tenir.' : ''}`, ...(m.skipped.length ? [`Signes laissés de côté : ${m.skipped.join(' ')}`] : [])];
     }
     case 'save':
       void actions.save(document.body);
@@ -1453,6 +1498,7 @@ function refreshUI() {
       viewport.focusSelection();
     },
     quote: requestQuote,
+    report: () => actions.report(document.body),
     sent: quoted,
     business: showBusiness,
     publish: () => void publishPark(),
@@ -1599,7 +1645,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   },
   report: () => {
     track('export_pdf', { total: store.derived.stats.total });
-    if (!printReport(store.project, store.derived.stats, store.derived.issues, viewport.screenshot())) toast('Autorisez les fenêtres pop-up pour générer le devis PDF');
+    if (!printReport(store.project, store.derived.stats, store.derived.issues, viewport.screenshot())) toast('Autorisez les fenêtres pop-up pour ouvrir le dossier du parc');
   },
   csv: () => {
     track('export_csv');
@@ -1628,6 +1674,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   random: surprise,
   play: startPlay,
   'gen-settings': openGeneratorDialog,
+  message: () => openMessage(),
 };
 /** Exports réservés aux comptes : le visiteur crée son compte (le projet y est sauvegardé), puis l'export part. */
 const EXPORT_ACTIONS = new Set(['report', 'csv', 'png', 'json', 'share', 'anchors-gpx', 'anchors-kml', 'anchors-csv', 'anchors-print']);
@@ -1762,11 +1809,11 @@ const hintDo = (d: HintDo) => {
   }
 }
 
-const TOUR: Stop[] = [
-  { target: '#hotbar', title: 'Composer le parc', text: '« Parc surprise » en invente un en un clic, « Sur mesure » suit vos réglages, et « Ajouter un module » ouvre le catalogue.' },
+const TOUR = (): Stop[] => [
+  { target: '#hotbar', title: 'Composer le parc', text: '« Parc surprise » en invente un en un clic, « Sur mesure » suit vos réglages, « Écrire » compose un mot en modules, et « Ajouter un module » ouvre le catalogue.' },
   { target: '#toolrail', title: 'Choisir son terrain', text: 'Plan d’eau règle les dimensions ou retrouve votre vrai lac sur la carte. Modèles propose des parcs prêts à l’emploi.' },
   { target: '#viewbar', title: 'Regarder sous tous les angles', text: 'Zoomez, passez en 3D ou en vue du dessus. Avec la souris : clic molette pour tourner, clic droit pour décaler.' },
-  { target: '#hud', title: 'Le bilan du parc', text: 'Score, prix et capacité, à jour à chaque modification. Dépliez-le pour les conseils. Un conseiller peut aussi regarder votre parc avec vous.' },
+  { target: '#hud', title: 'Le bilan du parc', text: 'Score, prix et capacité, à jour à chaque modification. Dépliez-le pour les conseils.' + (isMax() ? ' Le dossier du parc s’imprime depuis cette carte.' : ' Un conseiller peut aussi regarder votre parc avec vous.') },
   { target: '[data-action=play]', title: 'Voir le parc vivre', text: '« Visiter » lance un film de votre parc, avec le public sur les modules. Échap pour revenir à la conception.' },
   { target: '.assistant-fab', title: 'Une question ?', text: 'Écrivez à l’assistant ce que vous voulez : « ajoute un toboggan », « 200 personnes pour 300 000 € ». L’aide est aussi dans la colonne de gauche.' },
 ];
@@ -1777,7 +1824,7 @@ function startTour() {
   setTool('select');
   store.select([]);
   track('tour');
-  runTour(TOUR);
+  runTour(TOUR());
 }
 
 const KEYS = (): [string, string][] => [
@@ -1804,11 +1851,12 @@ const HELP = (): HelpTopic[] => [
   { q: 'Relier deux modules', a: 'Approchez un module d’un autre : il s’accroche tout seul au point de connexion le plus proche. Si un module est sélectionné, le suivant se pose à sa suite.' },
   { q: 'Déplacer ou pivoter', a: 'Glissez le module pour le déplacer. La touche R, ou les boutons de sa fiche en bas à droite, le font pivoter.' },
   { q: 'Changer de plan d’eau', a: '« Plan d’eau », dans la colonne de gauche, règle les dimensions et la profondeur. Pour repartir d’un autre terrain, passez par Fichier, puis « Nouveau parc ».', show: '#toolrail' },
+  { q: 'Écrire un message vu du ciel', a: '« Écrire », en bas de l’écran, transforme un mot en modules : lettres, chiffres, ponctuation simple et cœur. Il remplace le parc ou se pose à côté, et la vue passe au-dessus pour le lire. L’assistant comprend aussi « écris BONJOUR ».', show: '[data-action=message]' },
   { q: 'Corriger une erreur', a: 'Le bilan, en haut à droite, liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '#hud' },
   { q: 'Remonter quand on tombe à l’eau', a: 'Les repères turquoise montrent les marches, qui sont sous l’eau. Affichage, puis « Distance à la nage jusqu’à une marche », colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.', show: '#hud' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
   { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
-  { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. Pour un prix ferme, montrez votre parc à un conseiller depuis cette même carte.`, show: '#hud' },
+  { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. ${isMax() ? '« Détail du prix » donne chaque poste, et « Dossier du parc » imprime le tout avec une image et la liste des modules.' : 'Pour un prix ferme, montrez votre parc à un conseiller depuis cette même carte.'}`, show: '#hud' },
 ];
 
 initTips();

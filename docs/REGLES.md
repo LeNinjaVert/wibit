@@ -49,7 +49,7 @@ sortie de glisse (orange) ou réception de saut (rose). Exemples : 4 m devant un
 | R02 | Erreur | Tout module est à ≥ 3 m du rivage et des bords du plan d'eau. | `edgeMargin = 3` |
 | R03 | Erreur | La profondeur du site est ≥ la profondeur minimale du module (catalogue Wibit). | — |
 | R04 | Erreur | Les zones de glisse / réception sont dans le plan d'eau et vides de tout module. | — |
-| R05 | Erreur | Deux modules **non reliés** sont espacés d'au moins 1,5 m (risque de coincement). Les modules reliés au même connecteur sont exemptés. | `minGap = 1.5` |
+| R05 | Erreur | Deux modules **non reliés** sont espacés d'au moins 1,5 m (risque de coincement). Les modules reliés au même connecteur sont exemptés. Un virage compte pour son arc, pas pour le carré qui l'entoure. | `minGap = 1.5` |
 | R06 | Alerte | Deux ports proches (< 90 cm) mais non alignés : connexion mal posée. | `misalignTol = 0.9` |
 | R07 | Erreur | Un module modulaire n'est jamais isolé (sauf modules autonomes). | — |
 | R08 | Erreur | Chaque îlot de modules possède au moins un accès (Base, Step, StartGate ou module SUS). | — |

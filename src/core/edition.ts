@@ -1,7 +1,7 @@
 /*
  * Deux étendues de My Park, gérées par CDLD depuis l'administration (server/editions.js) :
- *   - Little : visiteurs et comptes ordinaires. De quoi créer seul un vrai parc et demander un devis.
- *   - Max : toutes les fonctions, accordé par CDLD.
+ *   - Little : visiteurs et comptes ordinaires. De quoi créer seul un vrai parc et en parler à un conseiller.
+ *   - Max : l'outil des professionnels, toutes les fonctions, accordé par CDLD. Aucune demande de devis.
  * Le client ne doit pas savoir qu'il existe deux éditions : rien de verrouillé n'est affiché, et ces noms
  * n'apparaissent que dans l'administration.
  */

@@ -31,7 +31,7 @@ import { parseInventory } from '../ui/season';
 
 /*
  * Espace client (/compte) : pages de gestion à part entière, sans le moteur 3D.
- *   Tableau de bord · Mes parcs (projets, devis) · Mes modules (registre et passeports) ·
+ *   Tableau de bord · Mes parcs (projets et leur avancement) · Mes modules (registre et passeports) ·
  *   Entretien (contrôles, renouvellements, historique) · Mon profil.
  * L'outil de conception reste à « / » ; un projet s'y ouvre avec /?park=ID.
  */
@@ -57,13 +57,18 @@ let parks: Park[] = [];
 let units: Unit[] = [];
 const thumbs = new Map<string, string>();
 
-const PARK_STATUS: Record<ParkStatus, string> = {
+/** Étapes d'un projet : un professionnel suit ses propres parcs, un particulier son échange avec CDLD. */
+const PRO_STATUS: Record<ParkStatus, string> = { draft: 'À l’étude', quote_requested: 'À l’étude', quote_sent: 'À l’étude', won: 'Retenu', lost: 'Abandonné' };
+const CLIENT_STATUS: Record<ParkStatus, string> = {
   draft: 'Brouillon',
-  quote_requested: 'Devis demandé',
-  quote_sent: 'Devis reçu',
+  quote_requested: 'Échange en cours',
+  quote_sent: 'Proposition reçue',
   won: 'Commandé',
   lost: 'Abandonné',
 };
+const parkStatus = (s: ParkStatus) => (isMax() ? PRO_STATUS : CLIENT_STATUS)[s];
+/** Statuts tels que le compte les voit : ceux de même nom ne font qu'un. */
+const sameStatus = (a: ParkStatus, b: ParkStatus) => parkStatus(a) === parkStatus(b);
 const UNIT_PILL: Record<UnitStatus, string> = { service: 's-won', repair: 's-quote_requested', stored: 's-projet', retired: 's-perdu' };
 
 // ------------------------------------------------------------ utilitaires
@@ -214,7 +219,7 @@ function renderSimpleDashboard(main: HTMLElement) {
     <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
       <div class="kpi"><span>Parcs enregistrés</span><b class="num">${parks.length} sur ${LITTLE_LIMITS.parks}</b><small>${parks.length >= LITTLE_LIMITS.parks ? 'supprimez-en un pour en ajouter' : 'gardés en ligne'}</small></div>
       <div class="kpi"><span>Votre plus grand parc</span><b class="num">${best || '—'}</b><small>places</small></div>
-      <div class="kpi"><span>Devis en cours</span><b class="num">${parks.filter((p) => p.status === 'quote_requested' || p.status === 'quote_sent').length}</b><small>suivis par nos équipes</small></div>
+      <div class="kpi"><span>Échanges en cours</span><b class="num">${parks.filter((p) => p.status === 'quote_requested' || p.status === 'quote_sent').length}</b><small>avec un conseiller</small></div>
     </div>
     <div class="card"><div class="card-head"><h2>Derniers projets</h2><a class="btn sm" href="#parcs">Tous les projets</a></div><div data-recent></div></div>`;
   fillRecent(main);
@@ -239,13 +244,14 @@ function renderDashboard(main: HTMLElement) {
   const active = units.filter((x) => x.status !== 'retired');
   const due = active.filter(checkDue);
   const repl = active.filter(toReplace);
-  const quotes = parks.filter((p) => p.status === 'quote_requested' || p.status === 'quote_sent');
+  const kept = parks.filter((p) => p.status === 'won');
+  const places = Math.max(0, ...parks.map((p) => p.stats?.capacity ?? 0));
   const season = nextSeason();
   main.innerHTML = `
     <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
     <p class="sub">Vos projets de parcs, vos modules et leur entretien, au même endroit.</p>
     <div class="kpis">
-      <div class="kpi"><span>Projets</span><b class="num">${parks.length}</b><small>${quotes.length} devis en cours · ${parks.filter((p) => p.status === 'won').length} commandé${parks.filter((p) => p.status === 'won').length > 1 ? 's' : ''}</small></div>
+      <div class="kpi"><span>Projets</span><b class="num">${parks.length}</b><small>${kept.length} retenu${kept.length > 1 ? 's' : ''} · ${places} places au plus grand</small></div>
       <div class="kpi"><span>Modules possédés</span><b class="num">${active.length}</b><small>${eur(fleetValue(units))} à neuf</small></div>
       <div class="kpi ${due.length ? 'accent' : ''}"><span>Contrôles à prévoir</span><b class="num">${due.length}</b><small>en retard ou dans les 30 jours</small></div>
       <div class="kpi ${repl.length ? 'accent' : ''}"><span>À remplacer</span><b class="num">${repl.length}</b><small>pour la saison ${season} ou ${season + 1}</small></div>
@@ -270,10 +276,9 @@ function renderDashboard(main: HTMLElement) {
     items.push(`<li class="${d < 0 ? 'late' : ''}">${icon('calendar', 16)}<span><b>Contrôle ${esc(modName(x.type))}</b>${x.serial ? ` · ${esc(x.serial)}` : ''}<br><span class="muted">${d < 0 ? `en retard de ${-d} j` : d === 0 ? "aujourd'hui" : `dans ${d} j`} · ${date(x.nextCheck)}</span></span></li>`);
   }
   if (repl.length) items.push(`<li>${icon('rotr', 16)}<span><b>${repl.length} module${repl.length > 1 ? 's' : ''} à remplacer</b><br><span class="muted">Usure estimée : à prévoir pour ${season} ou ${season + 1} · <a href="#entretien">voir le détail</a></span></span></li>`);
-  for (const p of parks.filter((x) => x.status === 'draft' && (x.stats?.total ?? 0) > 0).slice(0, 2))
-    items.push(`<li>${icon('file', 16)}<span><b>« ${esc(p.name)} »</b> sans devis<br><span class="muted">${priceText(p.stats?.total ?? 0)} HT estimés · <a href="#parcs" data-quote="${p.id}">demander un devis</a></span></span></li>`);
+  for (const p of parks.filter((x) => (x.stats?.errors ?? 0) > 0 && x.status !== 'lost').slice(0, 2))
+    items.push(`<li>${icon('wrench', 16)}<span><b>« ${esc(p.name)} »</b> : ${p.stats!.errors} point${p.stats!.errors! > 1 ? 's' : ''} de règles à corriger<br><span class="muted"><a href="/?park=${p.id}">ouvrir le parc</a></span></span></li>`);
   todo.innerHTML = items.length ? `<ul class="todo">${items.join('')}</ul>` : '<div class="empty">Rien à signaler pour le moment.</div>';
-  todo.querySelectorAll<HTMLElement>('[data-quote]').forEach((a) => (a.onclick = (e) => (e.preventDefault(), requestQuote(parks.find((p) => p.id === Number(a.dataset.quote))!))));
   main.querySelector<HTMLElement>('[data-a=add]')!.onclick = (e) => {
     e.preventDefault();
     location.hash = 'modules';
@@ -283,13 +288,13 @@ function renderDashboard(main: HTMLElement) {
 
 // ------------------------------------------------------------ mes parcs
 
-const parkPill = (s: ParkStatus) => `<span class="pill s-${s}"><i></i>${PARK_STATUS[s]}</span>`;
+const parkPill = (s: ParkStatus) => `<span class="pill s-${s}"><i></i>${parkStatus(s)}</span>`;
 let parkFilter: 'all' | ParkStatus = 'all';
 let parkQuery = '';
 
 function renderParks(main: HTMLElement) {
   main.innerHTML = `
-    <h1>Mes parcs</h1><p class="sub">Vos projets enregistrés : ouvrez-les dans l'outil, demandez un devis, dupliquez une variante.</p>
+    <h1>Mes parcs</h1><p class="sub">Vos projets enregistrés : ouvrez-les dans l'outil, ${isMax() ? 'suivez leur avancement' : 'parlez-en à un conseiller'}, dupliquez une variante.</p>
     <div class="toolbar">
       <input type="search" placeholder="Rechercher un projet" value="${esc(parkQuery)}">
       <div class="chips"></div><span style="flex:1"></span>
@@ -298,8 +303,8 @@ function renderParks(main: HTMLElement) {
     </div>
     <div data-list></div>`;
   const chips = main.querySelector<HTMLElement>('.chips')!;
-  for (const [k, l] of [['all', 'Tous'], ...Object.entries(PARK_STATUS)] as [typeof parkFilter, string][]) {
-    const n = k === 'all' ? parks.length : parks.filter((p) => p.status === k).length;
+  for (const [k, l] of [['all', 'Tous'], ...(Object.keys(CLIENT_STATUS) as ParkStatus[]).filter((k, i, all) => all.findIndex((x) => sameStatus(x, k)) === i).map((k) => [k, parkStatus(k)])] as [typeof parkFilter, string][]) {
+    const n = k === 'all' ? parks.length : parks.filter((p) => sameStatus(p.status, k)).length;
     if (k !== 'all' && !n) continue;
     const c = h(`<button class="chip ${parkFilter === k ? 'on' : ''}">${l} <small>${n}</small></button>`);
     c.onclick = () => {
@@ -316,12 +321,12 @@ function renderParks(main: HTMLElement) {
   main.querySelector<HTMLElement>('[data-a=csv]')!.onclick = () =>
     download(
       'mes-parcs.csv',
-      csv([['Projet', 'Type', 'Modules', 'Capacité', 'Montant HT (€)', 'Statut', 'Créé le', 'Modifié le'], ...parks.map((p) => [p.name, parkKind(p), p.modules, p.stats?.capacity ?? '', p.stats?.total ? (isMax() ? p.stats.total : priceText(p.stats.total)) : '', PARK_STATUS[p.status], (p.created_at ?? '').slice(0, 10), p.updated_at.slice(0, 10)])]),
+      csv([['Projet', 'Type', 'Modules', 'Capacité', 'Montant HT (€)', 'Statut', 'Créé le', 'Modifié le'], ...parks.map((p) => [p.name, parkKind(p), p.modules, p.stats?.capacity ?? '', p.stats?.total ? (isMax() ? p.stats.total : priceText(p.stats.total)) : '', parkStatus(p.status), (p.created_at ?? '').slice(0, 10), p.updated_at.slice(0, 10)])]),
       'text/csv;charset=utf-8',
     );
   const list = main.querySelector<HTMLElement>('[data-list]')!;
   const draw = () => {
-    const rows = parks.filter((p) => (parkFilter === 'all' || p.status === parkFilter) && (!parkQuery || p.name.toLowerCase().includes(parkQuery)));
+    const rows = parks.filter((p) => (parkFilter === 'all' || sameStatus(p.status, parkFilter)) && (!parkQuery || p.name.toLowerCase().includes(parkQuery)));
     if (!parks.length) return void (list.innerHTML = `<div class="empty big">${icon('folder', 28)}<b>Aucun projet enregistré</b><span>Concevez un parc dans l'outil, puis enregistrez-le (Ctrl+S) : il apparaîtra ici.</span><a class="btn primary" href="/">Concevoir un parc</a></div>`);
     if (!rows.length) return void (list.innerHTML = '<div class="empty">Aucun projet ne correspond.</div>');
     const t = h(`<table><thead><tr><th>Projet</th><th class="r">Modules</th><th class="r">Capacité</th><th class="r">Montant HT</th><th>Statut</th><th>Modifié le</th><th></th></tr></thead><tbody></tbody></table>`);
@@ -359,13 +364,13 @@ function openPark(p: Park) {
     </div>
     <div class="btn-row">
       <a class="btn primary" href="/?park=${p.id}">${icon('cube', 15)} Ouvrir dans l'outil</a>
-      ${p.status === 'draft' ? `<button class="btn" data-a="quote">${icon('file', 15)} Demander un devis</button>` : ''}
+      ${isMax() ? `<label class="park-step">Avancement <select data-a="status">${(['draft', 'won', 'lost'] as ParkStatus[]).map((s) => `<option value="${s}" ${sameStatus(s, p.status) ? 'selected' : ''}>${parkStatus(s)}</option>`).join('')}</select></label>` : p.status === 'draft' ? `<button class="btn" data-a="quote">${icon('chat', 15)} En parler à un conseiller</button>` : ''}
       <button class="btn" data-a="rename">Renommer</button>
       <button class="btn" data-a="dup">${icon('copy', 15)} Dupliquer</button>
       <span style="flex:1"></span>
       <button class="btn danger" data-a="del">${icon('trash', 15)} Supprimer</button>
     </div>
-    ${p.quote?.requested_at ? `<section><h2>Demande de devis</h2><p>Envoyée le ${date(p.quote.requested_at)}${p.quote.total ? ` · montant du devis : <b>${eur(p.quote.total)} HT</b>` : ''}</p>${p.quote.message ? `<blockquote>${esc(p.quote.message)}</blockquote>` : ''}</section>` : ''}
+    ${!isMax() && p.quote?.requested_at ? `<section><h2>Votre échange avec un conseiller</h2><p>Envoyée le ${date(p.quote.requested_at)}${p.quote.total ? ` · proposition : <b>${eur(p.quote.total)} HT</b>` : ''}</p>${p.quote.message ? `<blockquote>${esc(p.quote.message)}</blockquote>` : ''}</section>` : ''}
     <section><h2>Composition</h2>${
       types.length
         ? `<table class="compact"><thead><tr><th>Module</th><th class="r">Quantité</th>${isMax() ? '<th class="r">Prix unitaire</th><th class="r">Total</th>' : ''}</tr></thead><tbody>${types
@@ -373,6 +378,17 @@ function openPark(p: Park) {
             .join('')}</tbody></table>`
         : '<div class="empty">Composition disponible après le prochain enregistrement du projet.</div>'
     }</section>`;
+  el.querySelector<HTMLSelectElement>('[data-a=status]')?.addEventListener('change', async (e) => {
+    const status = (e.target as HTMLSelectElement).value as ParkStatus;
+    try {
+      await account.call('PATCH', `/parks/${p.id}`, { status });
+      p.status = status;
+      toast(`« ${p.name} » : ${parkStatus(status).toLowerCase()}`);
+      go();
+    } catch (er) {
+      toast((er as Error).message);
+    }
+  });
   el.querySelector<HTMLElement>('[data-a=quote]')?.addEventListener('click', () => requestQuote(p, close));
   el.querySelector<HTMLElement>('[data-a=rename]')!.onclick = async () => {
     const name = prompt('Nouveau nom du projet', p.name)?.trim();
@@ -414,17 +430,17 @@ function openPark(p: Park) {
 
 function requestQuote(p: Park, after?: () => void) {
   const dlg = document.getElementById('dlg') as HTMLDialogElement;
-  dlg.innerHTML = `<div class="dlg-head"><h2>Demander un devis</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${priceText(p.stats.total)} HT estimés` : ''}</p></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>Parler de ce parc</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${priceText(p.stats.total)} HT estimés` : ''}</p></div>
     <div class="dlg-body"><label class="field">Votre message (facultatif)<textarea rows="4" placeholder="Date d'ouverture souhaitée, accès au site, contraintes…"></textarea></label>
-    <p class="muted" style="margin:10px 0 0">Nos équipes vérifient l'implantation et vous envoient un devis personnalisé.</p></div>
-    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="send">Envoyer la demande</button></div>`;
+    <p class="muted" style="margin:10px 0 0">Un conseiller regarde l'implantation avec vous, et la chiffre si vous le souhaitez. C'est gratuit et sans engagement.</p></div>
+    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="send">Envoyer</button></div>`;
   dlg.querySelector<HTMLElement>('[data-a=cancel]')!.onclick = () => dlg.close();
   dlg.querySelector<HTMLElement>('[data-a=send]')!.onclick = async () => {
     try {
       await account.call('POST', `/parks/${p.id}/quote-request`, { message: dlg.querySelector('textarea')!.value });
       p.status = 'quote_requested';
       dlg.close();
-      toast('Demande de devis envoyée');
+      toast('C’est envoyé : un conseiller vous répond très vite.');
       after?.();
       go();
     } catch (e) {
@@ -900,14 +916,14 @@ function renderMaintenance(main: HTMLElement) {
 function renderProfile(main: HTMLElement) {
   const u = account.user! as typeof account.user & { created_at?: string | null };
   main.innerHTML = `
-    <h1>Mon profil</h1><p class="sub">Vos coordonnées servent à vos devis et au suivi de vos projets par nos équipes.</p>
+    <h1>Mon profil</h1><p class="sub">${isMax() ? 'Vos coordonnées et l’accès à votre espace.' : 'Vos coordonnées servent au suivi de vos projets.'}</p>
     <div class="two">
       <div class="card"><h2>Coordonnées</h2><div class="fields">
         <label class="field full">E-mail<input value="${esc(u!.email)}" disabled></label>
         <label class="field full">Nom<input data-k="name" value="${esc(u!.name ?? '')}" autocomplete="name"></label>
         <label class="field full">Société / site<input data-k="company" value="${esc(u!.company ?? '')}" autocomplete="organization"></label>
         <label class="field full">Téléphone<input data-k="phone" type="tel" value="${esc(u!.phone ?? '')}" autocomplete="tel"></label>
-        ${optinField(u!.optin)}
+        ${optinField(u!.optin, isMax())}
       </div><div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div></div>
       <div class="card"><h2>Mot de passe</h2><div class="fields">
         <label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>

@@ -48,7 +48,7 @@ export function parkSteps(mods: Placed[], site?: Site): WorldStep[] {
       for (const f of [step.out + 0.1, step.out + STEP_CLEAR / 2, step.out + STEP_CLEAR])
         for (const w of [-0.4, 0, 0.4]) {
           const q = at(f, w);
-          if (obbs.some((o, j) => j !== k && pointInOBB(q, o)) || (outline && !insideSite(q, outline, 0))) open = false;
+          if (obbs.some((o, j) => j !== k && pointInOBB(q, o) && onModule(spec(mods[j].type), mods[j], q.x, q.z)) || (outline && !insideSite(q, outline, 0))) open = false;
         }
       out.push({ uid: m.uid, i, step, x: p.x, z: p.z, dx: d.x, dz: d.z, ex: e.x, ez: e.z, open, public: s.role !== 'watch' });
     });

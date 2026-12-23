@@ -144,7 +144,7 @@ export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: 
   bar.innerHTML = '';
   if (!catalogOpen)
     bar.appendChild(
-      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button></div>`),
+      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button><button class="gen-set" data-action="message" ${tipAttrs('Écrire un message', 'Tapez un mot : il se compose en modules et se lit vu du ciel.', '', 'top')}>${icon('type', 17)}<span>Écrire</span></button></div>`),
     );
   const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" ${tipAttrs(catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module', catalogOpen ? '' : 'Ouvre le catalogue : choisissez un module, il se pose dans le parc.', 'C', 'top')}>${icon(catalogOpen ? 'x' : 'plus', 18)}<span>${catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module'}</span></button>`);
   cat.onclick = onCatalog;
@@ -162,7 +162,7 @@ export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: 
   });
 }
 
-// ------------------------------------------------ tableau de bord (devis + règles)
+// ------------------------------------------------ tableau de bord (prix + règles)
 
 let rulesOpen = false;
 let detailsOpen = false;
@@ -170,7 +170,9 @@ let hudCollapsed = true; // replié par défaut : le prix et la capacité resten
 
 export interface HudHandlers {
   pick: (uids: string[]) => void;
-  /** En parler avec un conseiller (demande de devis). */
+  /** Dossier imprimable du parc (professionnels). */
+  report: () => void;
+  /** En parler avec un conseiller (visiteurs et comptes ordinaires). */
   quote: () => void;
   /** Demande déjà envoyée pour ce parc. */
   sent: boolean;
@@ -199,12 +201,16 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
   };
   const max = isMax();
   el.hidden = !st.modules; // rien à résumer sur un plan d'eau vide
-  const talk = `<button class="hud-talk" data-a="talk" ${on.sent ? 'disabled' : ''}>${icon(on.sent ? 'check' : 'chat', 15)}<span>${on.sent ? 'Demande envoyée' : max ? 'Demander un devis' : 'En parler à un conseiller'}</span></button>`;
+  // un professionnel garde son dossier ; un visiteur peut en parler à un conseiller
+  const talk = max
+    ? `<button class="hud-talk" data-a="talk">${icon('file', 15)}<span>Dossier du parc</span></button>`
+    : `<button class="hud-talk" data-a="talk" ${on.sent ? 'disabled' : ''}>${icon(on.sent ? 'check' : 'chat', 15)}<span>${on.sent ? 'Demande envoyée' : 'En parler à un conseiller'}</span></button>`;
+  const talkGo = max ? on.report : on.quote;
   el.classList.toggle('collapsed', hudCollapsed);
   if (hudCollapsed) {
     el.innerHTML = `<button class="hud-pill" ${tipAttrs('Bilan du parc', 'Le détail, le score et les conseils pour l’améliorer.')}>${ring(score)}<span class="hud-sum"><b>${max ? eur(st.total) : rangeShort(st.total)}</b><small>${st.capacity} personnes · ${st.modules} modules</small></span>${icon('chevron', 16)}</button>
       <div class="hud-foot"><button class="hud-state ${lvl}" data-a="state">${lvl === 'ok' ? icon('check', 14) : `<span class="dot ${lvl}"></span>`}<span>${label}</span></button>${talk}</div>`;
-    el.querySelector<HTMLElement>('[data-a=talk]')!.onclick = on.quote;
+    el.querySelector<HTMLElement>('[data-a=talk]')!.onclick = talkGo;
     el.querySelector<HTMLElement>('[data-a=state]')!.onclick = () => {
       hudCollapsed = false;
       rulesOpen = issues.length > 0;
@@ -255,11 +261,11 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
     more.querySelector<HTMLElement>('[data-a=pub]')!.onclick = on.publish;
     el.appendChild(more);
     const q = h(`<div class="hud-cta">${talk}</div>`);
-    q.querySelector('button')!.onclick = on.quote;
+    q.querySelector('button')!.onclick = talkGo;
     el.appendChild(q);
   }
   if (max) {
-    const det = h(`<button class="link">${detailsOpen ? 'Masquer le détail' : 'Détail du devis'}</button>`);
+    const det = h(`<button class="link">${detailsOpen ? 'Masquer le détail' : 'Détail du prix'}</button>`);
     det.onclick = () => {
       detailsOpen = !detailsOpen;
       again();

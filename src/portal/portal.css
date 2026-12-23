@@ -410,3 +410,22 @@ blockquote {
 .todo li.ok .ico {
   color: #2c8a3d;
 }
+
+/* avancement d'un projet, choisi par le professionnel lui-même */
+.park-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--slate);
+}
+.park-step select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 700;
+  color: var(--navy);
+}

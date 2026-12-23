@@ -7,7 +7,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileStore, pgStore } from './store.js';
-import { overview, userInsights } from './insights.js';
+import { STAGES, kindOf, overview, userInsights } from './insights.js';
 import { LIMITS, editionOf, publicAccess } from './editions.js';
 import { searchPlaces, waterAround } from './geo.js';
 import { askAssistant, assistantEnabled } from './assistant.js';
@@ -30,6 +30,7 @@ const EVENT_TYPES = new Set([
   'session',
   'heartbeat',
   'generate',
+  'message',
   'template',
   'pen',
   'module_add',
@@ -276,7 +277,22 @@ async function api(store, req, res, path) {
     const e = str(email).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { error: 'Adresse e-mail invalide.' });
     if (String(password ?? '').length < 8) return send(res, 400, { error: 'Le mot de passe doit faire au moins 8 caractères.' });
-    if (await store.userByEmail(e)) return send(res, 409, { error: 'Un compte existe déjà avec cette adresse.' });
+    const known = await store.userByEmail(e);
+    // fiche ouverte par l'équipe (salon, téléphone) : la personne en prend possession en s'inscrivant
+    if (known?.followup?.manual && !known.disabled && known.role !== 'admin') {
+      const mine = await store.updateUser(known.id, {
+        name: str(name, 80) || known.name,
+        company: str(company, 120) || known.company,
+        phone: str(phone, 40) || known.phone,
+        optin_at: known.optin_at ?? (optin === true ? new Date().toISOString() : null),
+        pass: await hashPassword(String(password)),
+        followup: { ...known.followup, manual: false },
+        last_seen: new Date().toISOString(),
+      });
+      await store.addEvents([{ user_id: known.id, type: 'session' }]);
+      return send(res, 201, { token: makeToken(known.id), user: publicUser(mine) });
+    }
+    if (known) return send(res, 409, { error: 'Un compte existe déjà avec cette adresse.' });
     const u = await store.createUser({
       email: e,
       name: str(name, 80) || e.split('@')[0],
@@ -418,6 +434,8 @@ async function api(store, req, res, path) {
       return send(res, 201, { park });
     }
     if (m[2] === '/quote-request' && req.method === 'POST') {
+      // un professionnel n'est pas un prospect : son outil ne demande jamais de devis
+      if (edition === 'max' && !isAdmin) return send(res, 403, { error: 'Cette demande n’existe pas pour les comptes professionnels.' });
       const { message } = await readBody(req);
       const quote = { ...(p.quote ?? {}), requested_at: new Date().toISOString(), message: str(message, 2000) };
       const park = await store.updatePark(pid, { status: p.status === 'draft' ? 'quote_requested' : p.status, quote });
@@ -434,7 +452,12 @@ async function api(store, req, res, path) {
     }
     // renommage seul (espace client) : le nom du projet est aussi mis à jour dans ses données
     if (req.method === 'PATCH') {
-      const { name } = await readBody(req);
+      const { name, status } = await readBody(req);
+      // avancement de ses propres projets, pour un professionnel
+      if (status !== undefined) {
+        if (edition !== 'max' || !['draft', 'won', 'lost'].includes(status)) return send(res, 400, { error: 'Statut inconnu.' });
+        return send(res, 200, { park: await store.updatePark(pid, { status }) });
+      }
       const n = str(name, 120);
       if (!n) return send(res, 400, { error: 'Nom vide.' });
       const park = await store.updatePark(pid, { name: n, data: { ...p.data, name: n } });
@@ -460,6 +483,16 @@ async function api(store, req, res, path) {
     const [users, parks, events] = await Promise.all([store.listUsers(), store.listAllParks(), store.listEvents({ since })]);
     return send(res, 200, { users: userInsights(users, parks, events) });
   }
+  // fiche ouverte par l'équipe pour une personne rencontrée hors ligne ; elle n'a pas encore de mot de passe
+  if (req.method === 'POST' && path === '/api/admin/users') {
+    const b = await readBody(req);
+    const e = str(b.email).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { error: 'Adresse e-mail invalide.' });
+    if (await store.userByEmail(e)) return send(res, 409, { error: 'Une fiche existe déjà avec cette adresse.' });
+    const u = await store.createUser({ email: e, name: str(b.name, 80) || e.split('@')[0], company: str(b.company, 120), phone: str(b.phone, 40), optin_at: b.optin === true ? new Date().toISOString() : null, pass: await hashPassword(randomBytes(24).toString('hex')), role: 'user' });
+    const row = await store.updateUser(u.id, { notes: str(b.notes, 5000), followup: { manual: true, source: str(b.source, 60), ...plan(b) } });
+    return send(res, 201, { user: row });
+  }
   // parc installé chez tous les clients (passeports) + modules vendus et en devis
   if (req.method === 'GET' && path === '/api/admin/fleet') {
     const [users, parks] = await Promise.all([store.listUsers(), store.listAllParks()]);
@@ -468,20 +501,33 @@ async function api(store, req, res, path) {
       const units = (await store.getSetting(`fleet:${u.id}`)) ?? [];
       if (units.length) fleets.push({ user: { id: u.id, name: u.name, company: u.company, email: u.email, phone: u.phone }, units });
     }
-    const sales = parks.filter((p) => p.status !== 'draft').map((p) => ({ id: p.id, user_id: p.user_id, status: p.status, updated_at: p.updated_at, types: p.stats?.types ?? {}, total: p.quote?.total ?? p.stats?.total ?? 0 }));
+    // un professionnel classe lui-même ses projets : seuls ceux passés par une proposition sont des ventes
+    const pros = new Set(users.filter((u) => kindOf(u) !== 'prospect').map((u) => u.id));
+    const sales = parks.filter((p) => p.status !== 'draft' && (p.quote || !pros.has(p.user_id))).map((p) => ({ id: p.id, user_id: p.user_id, status: p.status, updated_at: p.updated_at, types: p.stats?.types ?? {}, total: p.quote?.total ?? p.stats?.total ?? 0 }));
     return send(res, 200, { fleets, sales });
   }
-  m = path.match(/^\/api\/admin\/users\/(\d+)(\/followup)?$/);
+  m = path.match(/^\/api\/admin\/users\/(\d+)(\/followup|\/stage)?$/);
   if (m) {
     const tid = Number(m[1]);
     const target = await store.userById(tid);
     if (!target) return send(res, 404, { error: 'Compte introuvable.' });
-    if (m[2] && req.method === 'POST') {
-      const { channel, note, next_date } = await readBody(req);
-      const followup = { ...(target.followup ?? {}), last_contact: new Date().toISOString(), last_channel: str(channel, 20), next_date: next_date ? str(next_date, 30) : null, count: (target.followup?.count ?? 0) + 1 };
-      await store.addEvents([{ user_id: tid, type: 'followup', data: { channel: str(channel, 20), note: str(note, 2000), by: user.email, next_date: followup.next_date } }]);
+    if (m[2] === '/followup' && req.method === 'POST') {
+      const b = await readBody(req);
+      const followup = { ...(target.followup ?? {}), last_contact: new Date().toISOString(), last_channel: str(b.channel, 20), last_outcome: str(b.outcome, 20), next_date: null, next_action: '', ...plan(b), count: (target.followup?.count ?? 0) + 1 };
+      await store.addEvents([{ user_id: tid, type: 'followup', data: { channel: str(b.channel, 20), outcome: str(b.outcome, 20), note: str(b.note, 2000), by: user.email, next_date: followup.next_date, next_action: followup.next_action } }]);
       return send(res, 200, { user: await store.updateUser(tid, { followup }) });
     }
+    // étape fixée par l'équipe (« auto » : on revient à l'étape déduite de l'activité)
+    if (m[2] === '/stage' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (b.stage !== 'auto' && !STAGES.includes(b.stage)) return send(res, 400, { error: 'Étape inconnue.' });
+      const auto = b.stage === 'auto';
+      const followup = { ...(target.followup ?? {}), stage: auto ? null : b.stage, stage_at: auto ? null : new Date().toISOString(), lost_reason: b.stage === 'perdu' ? str(b.reason, 200) : '' };
+      if (b.stage === 'gagne' || b.stage === 'perdu') Object.assign(followup, { next_date: null, next_action: '' });
+      await store.addEvents([{ user_id: tid, type: 'stage', data: { stage: str(b.stage, 20), reason: followup.lost_reason, by: user.email } }]);
+      return send(res, 200, { user: await store.updateUser(tid, { followup }) });
+    }
+    if (m[2]) return send(res, 405, { error: 'Méthode non permise.' });
     if (req.method === 'GET') {
       const [parks, events] = await Promise.all([store.listParks(tid), store.listEvents({ userId: tid })]);
       const ins = userInsights([{ ...target, pass: undefined }], parks, events)[0];
@@ -501,7 +547,9 @@ async function api(store, req, res, path) {
         if (body.plan === 'max') patch.access.requested_at = null;
       }
       if (Number(body.trialDays) > 0) patch.access = { ...(patch.access ?? target.access ?? {}), plan: 'little', trial_used: true, requested_at: null, trial_until: new Date(Date.now() + Math.min(365, Number(body.trialDays)) * 864e5).toISOString() };
-      if ('followup' in body && body.followup && typeof body.followup === 'object') patch.followup = { ...(target.followup ?? {}), ...body.followup };
+      // report ou annulation de la prochaine action, sans que cela compte comme un échange
+      if (body.followup && typeof body.followup === 'object') patch.followup = { ...(target.followup ?? {}), ...plan(body.followup) };
+      if (patch.access) await store.addEvents([{ user_id: tid, type: 'access', data: { plan: patch.access.plan, trial_until: patch.access.trial_until ?? null, by: user.email } }]);
       if (tid === uid && (patch.role === 'user' || patch.disabled)) return send(res, 400, { error: 'Vous ne pouvez pas retirer vos propres droits.' });
       return send(res, 200, { user: await store.updateUser(tid, patch) });
     }
@@ -514,7 +562,7 @@ async function api(store, req, res, path) {
   if (req.method === 'GET' && path === '/api/admin/parks') {
     const [users, parks] = await Promise.all([store.listUsers(), store.listAllParks()]);
     const byId = new Map(users.map((u) => [u.id, u]));
-    return send(res, 200, { parks: parks.map((p) => ({ ...p, owner: byId.get(p.user_id) ? { id: p.user_id, email: byId.get(p.user_id).email, name: byId.get(p.user_id).name, company: byId.get(p.user_id).company } : null })) });
+    return send(res, 200, { parks: parks.map((p) => ({ ...p, owner: byId.get(p.user_id) ? { id: p.user_id, email: byId.get(p.user_id).email, name: byId.get(p.user_id).name, company: byId.get(p.user_id).company, kind: kindOf(byId.get(p.user_id)) } : null })) });
   }
   m = path.match(/^\/api\/admin\/parks\/(\d+)$/);
   if (m) {
@@ -537,6 +585,9 @@ async function api(store, req, res, path) {
       if (body.status) {
         if (!PARK_STATUSES.has(body.status)) return send(res, 400, { error: 'Statut inconnu.' });
         patch.status = body.status;
+        // le statut du projet vient d'être décidé : il prime sur une étape fixée avant lui
+        const owner = body.status !== p.status ? await store.userById(p.user_id) : null;
+        if (owner?.followup?.stage) await store.updateUser(owner.id, { followup: { ...owner.followup, stage: null, stage_at: null } });
       }
       if (body.quote !== undefined) patch.quote = body.quote;
       return send(res, 200, { park: await store.updatePark(pid, patch) });
@@ -610,6 +661,12 @@ if (process.env.SEED_DEMO === '1') {
 
 const store = process.env.DATABASE_URL ? await pgStore(process.env.DATABASE_URL) : fileStore(process.env.DATA_ROOT || ROOT);
 await store.init();
+
+/** Prochaine action d'un suivi : une date (AAAA-MM-JJ) et ce qu'il y aura à faire. */
+function plan({ next_date, next_action }) {
+  const d = /^\d{4}-\d{2}-\d{2}/.exec(String(next_date ?? ''))?.[0] ?? null;
+  return { next_date: d, next_action: d ? str(next_action, 160) : '', planned_at: new Date().toISOString() };
+}
 
 /**
  * Compte administrateur garanti (ADMIN_EMAIL + ADMIN_PASSWORD) : créé s'il n'existe pas, remis

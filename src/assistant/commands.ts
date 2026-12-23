@@ -28,6 +28,8 @@ export type Command =
   | { kind: 'view'; view: 'top' | '3d' | 'play' | 'stop' | 'frame' }
   | { kind: 'export'; format: 'report' | 'csv' | 'png' | 'json' | 'share' | 'anchors-gpx' | 'anchors-kml' | 'anchors-print' }
   | { kind: 'save' }
+  /** Écrire un mot avec des modules, lisible vu du ciel. */
+  | { kind: 'write'; text: string }
   | { kind: 'rename'; name: string }
   | { kind: 'question'; topic: Topic; module?: string }
   /** Agrandir le parc affiché avec un budget supplémentaire (€ HT). */
@@ -95,6 +97,9 @@ export function parseExtraBudget(text: string): number | null {
 
 export function parseCommand(text: string, selected: string | null): Command | null {
   const t = norm(text);
+  // ---- écrire un message en modules, vu du ciel
+  const wr = text.match(/^\s*(?:peux[- ]tu |tu peux |je (?:veux|voudrais) |j[’']aimerais )?(?:m[’'])?([ée]cri(?:s|re|vez)|dessine[rz]?|trace[rz]?|forme[rz]?)(?:[- ](?:moi|nous))?\s+(?:(?:avec (?:des|les) modules|sur l[’']eau)\s+)?((?:le|la|les|un|des) (?:mots?|messages?|textes?|lettres?|pr[ée]noms?|noms?)\b)?\s*[:«"“]?\s*([^»"”]*)/i);
+  if (wr && (/^[ée]cri/i.test(wr[1]) || wr[2])) return { kind: 'write', text: wr[3].replace(/\s+(?:avec (?:des|les) modules|en modules|sur l[’']eau|sur le lac|vus? d(?:u ciel|e haut|['’]en haut))[\s.!]*$/i, '').trim() };
   // ---- budget supplémentaire, autre disposition avec les mêmes modules
   const extra = parseExtraBudget(text);
   if (extra) return { kind: 'extend', budget: extra };
@@ -130,7 +135,7 @@ export function parseCommand(text: string, selected: string | null): Command | n
   if (/arrete (le mode play|la simulation|l'animation)|stop/.test(t)) return { kind: 'view', view: 'stop' };
   if (/(centre|cadre|recentre|zoom) (la vue|le parc|sur le parc)|montre[- ]moi (tout )?le parc/.test(t)) return { kind: 'view', view: 'frame' };
   // ---- exports
-  if (/\b(pdf|devis imprimable|imprime(r)? le devis)\b/.test(t)) return { kind: 'export', format: 'report' };
+  if (/\b(pdf|devis imprimable|imprime(r)? le (devis|dossier|parc)|dossier( du parc)?)\b/.test(t)) return { kind: 'export', format: 'report' };
   if (/\b(csv|excel|tableur|nomenclature|liste des prix)\b/.test(t)) return { kind: 'export', format: 'csv' };
   if (/capture|screenshot|image du parc|photo du parc/.test(t)) return { kind: 'export', format: 'png' };
   if (/lien de partage|partage(r)? (le|mon) parc|envoie(r)? le lien/.test(t)) return { kind: 'export', format: 'share' };
@@ -187,7 +192,7 @@ export function answer(topic: Topic, project: Project, module?: string): string[
   for (const m of mods) counts.set(m.type, (counts.get(m.type) ?? 0) + 1);
   switch (topic) {
     case 'price':
-      return [`Le parc est estimé à ${eurFmt(st.total)} HT : ${eurFmt(st.price)} de modules et ${eurFmt(st.accessoriesPrice)} de produits à prévoir (${st.anchors} ancrages, ${st.buoys} bouées, ${st.lifejackets} gilets).`, 'Le devis de CDLD fait foi.'];
+      return [`Le parc est estimé à ${eurFmt(st.total)} HT : ${eurFmt(st.price)} de modules et ${eurFmt(st.accessoriesPrice)} de produits à prévoir (${st.anchors} ancrages, ${st.buoys} bouées, ${st.lifejackets} gilets).`, 'C’est une estimation, produits à prévoir compris.'];
     case 'capacity':
       return [`Le parc accueille ${st.capacity} personnes en même temps, sur ${st.modules} modules.`];
     case 'count':
@@ -237,7 +242,7 @@ export function answer(topic: Topic, project: Project, module?: string): string[
       return [`Parc réglé pour le public « ${AUDIENCE_LIMITS[project.audience].label} » : module le plus haut ${dec(maxH)} m, difficulté maximale ${maxD}/5.`, project.audience === 'kids' ? 'Le profil « Enfants » correspond à des 6 à 12 ans : 2 m de haut et difficulté 2/5 au plus.' : 'Pour des enfants de 6 à 12 ans, limitez-vous à 2 m de haut et à la difficulté 2/5 : dites « pour des enfants » et j’adapte le parc.', 'L’âge et la taille minimum sont fixés par l’exploitant, selon la notice du fabricant et la réglementation locale. Dites « pour des enfants » ou « pour des familles » pour l’adapter.'];
     }
     case 'time':
-      return ['Je n’ai pas cette information : livraison et montage dépendent du site, de la saison et du stock. CDLD vous donne le planning avec le devis : dites « je veux le devis ».'];
+      return ['Je n’ai pas cette information : livraison et montage dépendent du site, de la saison et du stock. Votre interlocuteur CDLD vous donnera un planning.'];
   }
   return [];
 }

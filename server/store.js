@@ -199,12 +199,14 @@ export async function pgStore(url) {
     listAllParks: async () => iso(await q("select id,user_id,name,status,stats,quote,created_at,updated_at,jsonb_array_length(data->'modules') as modules from parks")),
     getPark: async (pid) => iso(await q('select * from parks where id=$1', [pid]))[0] ?? null,
     async createPark(uid, p) {
-      const r = await q("insert into parks(user_id,name,data,stats,created_at,updated_at) values($1,$2,$3,$4,coalesce($5::timestamptz, now()),coalesce($5::timestamptz, now())) returning id,user_id,name,status,stats,created_at,updated_at,jsonb_array_length(data->'modules') as modules", [
+      const r = await q("insert into parks(user_id,name,data,stats,created_at,updated_at,status,quote) values($1,$2,$3,$4,coalesce($5::timestamptz, now()),coalesce($5::timestamptz, now()),$6,$7) returning id,user_id,name,status,stats,created_at,updated_at,jsonb_array_length(data->'modules') as modules", [
         uid,
         p.name,
         JSON.stringify(p.data),
         JSON.stringify(p.stats ?? {}),
         p.created_at ?? null,
+        p.status ?? 'draft',
+        p.quote ? JSON.stringify(p.quote) : null,
       ]);
       return iso(r)[0];
     },

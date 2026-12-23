@@ -74,7 +74,7 @@ export function downloadCSV(p: Project, stats: Stats) {
   lines.push(['TOTAL HT (estimation)', '', '', '', String(stats.total)]);
   lines.push(['Capacité estimée', '', String(stats.capacity)]);
   const csv = '﻿' + lines.map((l) => l.map((c) => `"${(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-  download(`${slug(p.name)}-devis.csv`, csv, 'text/csv;charset=utf-8');
+  download(`${slug(p.name)}-modules.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 // ------------------------------------------------ lien de partage (projet encodé dans l'URL)
@@ -114,7 +114,7 @@ export function projectFromHash(hash: string): Project | null {
   }
 }
 
-// ------------------------------------------------ devis imprimable (PDF via le navigateur)
+// ------------------------------------------------ dossier imprimable (PDF via le navigateur)
 
 export function printReport(p: Project, stats: Stats, issues: Issue[], image: string) {
   const w = window.open('', '_blank');
@@ -124,7 +124,7 @@ export function printReport(p: Project, stats: Stats, issues: Issue[], image: st
   const err = issues.filter((i) => i.level === 'error').length;
   const warn = issues.filter((i) => i.level === 'warning').length;
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(p.name)} — Devis</title>
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(p.name)} — Dossier du parc</title>
 <style>
 body{font:12px/1.45 Inter,system-ui,sans-serif;color:#14202e;margin:28px}
 h1{margin:0;font-size:22px} h2{font-size:14px;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.05em;color:#0b5fae}
@@ -137,7 +137,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums} tfoot td{font-weig
 .note{font-size:10.5px;color:#637184;margin-top:18px}
 @media print{body{margin:12mm}}
 </style></head><body>
-<div class="head"><div><h1>${esc(p.name)}</h1><div class="muted">${APP_NAME} · ${new Date().toLocaleDateString('fr-FR')} · Public : ${AUDIENCE_LIMITS[p.audience].label}</div></div>
+<div class="head"><div><h1>${esc(p.name)}</h1><div class="muted">Dossier du parc · ${APP_NAME} · ${new Date().toLocaleDateString('fr-FR')} · Public : ${AUDIENCE_LIMITS[p.audience].label}</div></div>
 <div class="muted">Plan d'eau ${num(p.site.length)} × ${num(p.site.width)} m · profondeur ${num(p.site.depth)} m</div></div>
 <img src="${image}" alt="Vue 3D du parc">
 <div class="kpis">

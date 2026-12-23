@@ -44,6 +44,37 @@ await call('PATCH', `/admin/users/${me.id}`, { plan: 'little' }, a);
 ok('admin retire l’accès', (await call('GET', '/me', null, t)).d.user.access.full === false);
 await call('PATCH', `/admin/users/${me.id}`, { plan: 'max' }, a);
 ok('admin accorde Max', (await call('GET', '/me', null, t)).d.user.access.full === true);
+// clients professionnels : pas de devis, un avancement qu'ils tiennent eux-mêmes
+ok('pro : demande de devis refusée', (await call('POST', `/parks/${mine[0].id}/quote-request`, { message: 'x' }, t)).s === 403);
+ok('pro : avancement modifiable', (await call('PATCH', `/parks/${mine[0].id}`, { status: 'won' }, t)).d.park?.status === 'won');
+const t2 = reg2.d.token;
+const p2 = (await call('POST', '/parks', { project, stats }, t2)).d.park;
+ok('prospect : avancement réservé à l’équipe', (await call('PATCH', `/parks/${p2.id}`, { status: 'won' }, t2)).d.park?.status !== 'won');
+ok('prospect : échange demandé', (await call('POST', `/parks/${p2.id}/quote-request`, { message: 'Bonjour' }, t2)).s === 200);
+// suivi : étape, échange noté, action reportée
+const crm = async (id) => (await call('GET', '/admin/users', null, a)).d.users.find((u) => u.id === id);
+const id2 = reg2.d.user.id;
+ok('suivi : la demande appelle une réponse', (await crm(id2)).todo?.label === 'Répondre à sa demande', await crm(id2));
+ok('suivi : fermé aux clients', (await call('POST', `/admin/users/${id2}/stage`, { stage: 'gagne' }, t2)).s === 403 && (await call('POST', '/admin/users', { email: 'q@q.fr' }, t2)).s === 403);
+await call('PATCH', `/admin/users/${id2}`, { followup: { next_date: '2099-01-01', next_action: 'Rappeler', stage: 'gagne', hack: 1 } }, a);
+let c2 = await crm(id2);
+ok('suivi : action reportée, champs libres ignorés', c2.todo === null && c2.planned?.label === 'Rappeler' && c2.stage === 'devis_demande' && !('hack' in c2.followup), c2);
+await call('POST', `/admin/users/${id2}/followup`, { channel: 'phone', outcome: 'reached', note: 'ok' }, a);
+await call('POST', `/admin/users/${id2}/stage`, { stage: 'perdu', reason: 'Budget' }, a);
+c2 = await crm(id2);
+ok('suivi : échange compté, étape fixée', c2.followup.count === 1 && c2.stage === 'perdu' && c2.followup.lost_reason === 'Budget', c2);
+ok('suivi : étape inconnue refusée', (await call('POST', `/admin/users/${id2}/stage`, { stage: 'x' }, a)).s === 400);
+ok('suivi : rien n’est montré au client', !/followup|perdu|Budget/.test(JSON.stringify((await call('GET', '/me', null, t2)).d)));
+// fiche ouverte par l'équipe, reprise à l'inscription
+const pm = `s${Date.now()}@test.fr`;
+const pn = await call('POST', '/admin/users', { email: pm, name: 'Salon', source: 'Salon', notes: 'secret' }, a);
+ok('prospect ajouté par l’équipe', pn.s === 201 && (await crm(pn.d.user.id)).followup.manual === true, pn);
+ok('prospect ajouté : e-mail en double refusé', (await call('POST', '/admin/users', { email: pm }, a)).s === 409);
+ok('prospect ajouté : pas de connexion avant inscription', (await call('POST', '/auth/login', { email: pm, password: '' })).s === 401);
+const cl = await call('POST', '/auth/register', { email: pm, password: 'motdepasse', name: 'Salon Dupont' });
+ok('prospect ajouté : il retrouve sa fiche en s’inscrivant', cl.s === 201 && cl.d.user.id === pn.d.user.id && !JSON.stringify(cl.d).includes('secret'), cl);
+ok('fiche reprise une seule fois', (await call('POST', '/auth/register', { email: pm, password: 'autremotdepasse' })).s === 409);
+for (const x of [id2, pn.d.user.id]) await call('DELETE', `/admin/users/${x}`, null, a);
 await call('PATCH', `/admin/gallery/${g.id}`, { hidden: true }, a);
 ok('parc masqué', (await call('GET', `/gallery/${g.id}`)).s === 404 && !(await call('GET', '/gallery')).d.items.some((i) => i.id === g.id));
 const other = (await call('GET', '/gallery')).d.items[0];

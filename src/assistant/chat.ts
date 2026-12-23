@@ -60,7 +60,7 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const FULL_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Parler à un conseiller'];
+const FULL_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Dossier du parc'];
 const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Parler à un conseiller'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
@@ -230,7 +230,7 @@ export function initAssistant(host: ChatHost) {
       const r = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, brief: current, history: history.slice(-8).map((m) => ({ role: m.role, content: m.text })) }),
+        body: JSON.stringify({ message, brief: { ...current, pro: host.isMax() }, history: history.slice(-8).map((m) => ({ role: m.role, content: m.text })) }),
         signal: ctl.signal,
       });
       if (!r.ok) return null;
@@ -289,7 +289,7 @@ export function initAssistant(host: ChatHost) {
       proposed = true;
       proposeBtn.querySelector('span')!.textContent = 'Proposer une autre version';
     }
-    say('assistant', [...intro, ...plan.summary, ...(plan.ok ? ['Le parc est affiché en 3D. Dites-moi ce qu’il faut changer, ou montrez-le à un conseiller.'] : [])]);
+    say('assistant', [...intro, ...plan.summary, ...(plan.ok ? [`Le parc est affiché en 3D. Dites-moi ce qu’il faut changer${host.isMax() ? '.' : ', ou montrez-le à un conseiller.'}`] : [])]);
     setChips(plan.ok ? followUps() : examples());
     host.track('assistant', { action: 'propose', capacity: b.capacity, budget: b.budget });
     proposeBtn.disabled = false;
@@ -381,13 +381,13 @@ export function initAssistant(host: ChatHost) {
     host.track('assistant', { action, mode: ai ? 'claude' : 'local' });
 
     if (action === 'help') {
-      say('assistant', HELP);
+      say('assistant', HELP(host.isMax()));
       setChips(examples());
     } else if (action === 'real_site') {
       say('assistant', [...intro, 'Ouvrons la carte : cherchez votre lac et posez un point à l’endroit du parc. Ensuite, « Proposer un parc » le conçoit sur ce lac.']);
       host.openRealSite();
     } else if (action === 'quote') {
-      say('assistant', [...intro, 'Laissez vos coordonnées : un conseiller reprend ce parc et vous recontacte, avec un chiffrage si vous le souhaitez.']);
+      say('assistant', host.isMax() ? ['J’ouvre le dossier du parc : image, liste des modules et prix HT estimés.'] : [...intro, 'Laissez vos coordonnées : un conseiller reprend ce parc et vous recontacte, avec un chiffrage si vous le souhaitez.']);
       host.requestQuote();
     } else if (action === 'variant' || ((action === 'generate' || keys.length) && (explicit || proposed)) || (explicit && action !== 'answer')) {
       // demande explicite, autre version, ou retouche d'un parc déjà proposé : on (re)génère

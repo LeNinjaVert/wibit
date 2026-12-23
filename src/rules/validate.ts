@@ -1,6 +1,6 @@
 import { STEP_CLEAR, reboard } from '../core/reboard';
 import { ACCESSORIES, spec } from '../catalog/modules';
-import { moduleOBB, obbCorners, obbDistance, obbOverlap, zoneOBB } from '../core/geometry';
+import { footprint, moduleOBB, obbCorners, obbDistance, obbOverlap, zoneOBB } from '../core/geometry';
 import { obbInsideSite, siteOutline } from '../core/region';
 import { buildGraph, components, freePorts, loopCount, near, type ParkGraph } from '../core/graph';
 import { computeAnchors } from '../core/anchors';
@@ -92,7 +92,9 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
       if (obbOverlap(oa, ob, 0.05)) {
         add('R01', 'error', `${spec(a.type).name} et ${spec(b.type).name} se chevauchent.`, [a.uid, b.uid]);
       } else if (!near(graph, a.uid, b.uid) && obbDistance(oa, ob) < RULES.minGap - 0.01) {
-        add('R05', 'error', `Écart de ${obbDistance(oa, ob).toFixed(1)} m entre ${spec(a.type).name} et ${spec(b.type).name} : risque de coincement (min. ${RULES.minGap} m).`, [a.uid, b.uid]);
+        // un virage n'occupe que son arc : on mesure l'écart sur l'emprise réelle
+        const gap = Math.min(...footprint(a, spec(a.type)).flatMap((x) => footprint(b, spec(b.type)).map((y) => obbDistance(x, y))));
+        if (gap < RULES.minGap - 0.01) add('R05', 'error', `Écart de ${gap.toFixed(1)} m entre ${spec(a.type).name} et ${spec(b.type).name} : risque de coincement (min. ${RULES.minGap} m).`, [a.uid, b.uid]);
       }
     }
   }

@@ -59,6 +59,22 @@ export function moduleOBB(p: { x: number; z: number; rot: number }, spec: Module
   return { cx: p.x, cz: p.z, hx: spec.L / 2 + inflate, hz: spec.W / 2 + inflate, rot: p.rot };
 }
 
+/** Emprise réelle : un virage occupe son arc, pas tout le carré qui l'entoure. */
+export function footprint(p: { x: number; z: number; rot: number }, s: ModuleSpec): OBB[] {
+  if (s.model.kind !== 'turn' || s.ports.length !== 2 || s.ports[0].w > 2) return [moduleOBB(p, s)];
+  const [a, b] = s.ports;
+  const rx = b.x + s.L / 2,
+    rz = a.z + s.W / 2;
+  const n = 5;
+  const at = (i: number): Vec2 => ({ x: -s.L / 2 + rx * Math.sin((i / n) * (Math.PI / 2)), z: -s.W / 2 + rz * Math.cos((i / n) * (Math.PI / 2)) });
+  return Array.from({ length: n }, (_, i) => {
+    const u = at(i),
+      v = at(i + 1);
+    const c = rotate((u.x + v.x) / 2, (u.z + v.z) / 2, p.rot);
+    return { cx: p.x + c.x, cz: p.z + c.z, hx: Math.hypot(v.x - u.x, v.z - u.z) / 2 + 0.15, hz: 1, rot: p.rot + angleOf(v.x - u.x, v.z - u.z) };
+  });
+}
+
 export function zoneOBB(p: { x: number; z: number; rot: number }, zone: ZoneSpec): OBB {
   const c = rotate(zone.x, zone.z, p.rot);
   return { cx: p.x + c.x, cz: p.z + c.z, hx: zone.hx, hz: zone.hz, rot: p.rot };

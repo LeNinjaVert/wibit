@@ -1023,7 +1023,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 
 /* ------------------------------------------------ écrans plus étroits */
 @media (max-width: 1640px) {
-  .hotbar .slot:nth-of-type(n + 7) {
+  .hotbar .slot:nth-of-type(n + 6) {
     display: none;
   }
   /* la fiche du module passe au-dessus de la barre de composition */
@@ -1035,7 +1035,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   }
 }
 @media (max-width: 1500px) {
-  .hotbar .slot:nth-of-type(n + 6) {
+  .hotbar .slot:nth-of-type(n + 4) {
     display: none;
   }
 }
@@ -1043,7 +1043,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .brand-name {
     display: none;
   }
-  .hotbar .slot:nth-of-type(n + 5) {
+  .hotbar .slot:nth-of-type(n + 3) {
     display: none;
   }
 }
@@ -1051,7 +1051,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .user-btn > span:not(.avatar) {
     display: none;
   }
-  .hotbar .slot:nth-of-type(n + 4) {
+  .hotbar .slot:nth-of-type(n + 2) {
     display: none;
   }
 }
@@ -1072,10 +1072,12 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     display: none;
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .gen-set span {
     display: none;
   }
+}
+@media (max-width: 960px) {
   .found {
     bottom: 150px;
   }
@@ -1248,4 +1250,8 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 .assistant-panel,
 .hud {
   opacity: 0.999;
+}
+/* l'assistant est ouvert : la proposition de visite attend qu'il se referme */
+body:has(.assistant-panel:not([hidden])) .tour-offer {
+  display: none;
 }
