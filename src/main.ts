@@ -1939,6 +1939,8 @@ refreshUI();
   setTimeout(() => splash.remove(), 400);
 }
 (async () => {
+  // aperçu hors ligne lancé en Max (scripts/preview, option --max)
+  if (import.meta.env.VITE_APERCU === 'max' && !account.loggedIn) await account.auth('login', '', '');
   await account.refresh();
   refreshUserBtn();
   void syncMissions();

@@ -1,7 +1,7 @@
 /*
  * Aperçu autonome de l'éditeur, sans serveur : node scripts/preview/build.mjs <dossier de sortie>
  * Une page et ses fichiers, en chemins relatifs, à ouvrir depuis n'importe quel hébergement statique.
- * Avec --seul : tout tient dans index.html, à ouvrir sans hébergement.
+ * Avec --seul : tout tient dans index.html, à ouvrir sans hébergement. Avec --max : démarre en My Park Max.
  */
 import { copyFileSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -9,7 +9,7 @@ import { build } from 'vite';
 
 const seul = process.argv.includes('--seul');
 const out = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist-apercu');
-process.env.VITE_APERCU = '1';
+process.env.VITE_APERCU = process.argv.includes('--max') ? 'max' : '1';
 await build({ configFile: false, base: './', logLevel: 'warn', build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1500, rollupOptions: { input: resolve('index.html'), output: { inlineDynamicImports: seul } } } });
 
 for (const f of readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js'))) {
