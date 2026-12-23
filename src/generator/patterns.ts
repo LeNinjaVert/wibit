@@ -254,6 +254,8 @@ export interface ParkPatterns {
 }
 
 const isObstacle = (s: ModuleSpec) => s.role === 'obstacle' || s.role === 'tower';
+/** Plateforme de repos : connecteur, ou Base posée au milieu d'un parcours (les SportsPark en ont). */
+const isRest = (m: Placed) => spec(m.type).role === 'connector' || m.type === 'base-sus' || m.type === 'base';
 const FAST = new Set(ZONES.vitesse.ids);
 
 export function readPatterns(modules: Placed[]): ParkPatterns {
@@ -285,14 +287,14 @@ export function readPatterns(modules: Placed[]): ParkPatterns {
   const parallel = (a: Placed, b: Placed) => Math.abs(Math.sin(a.rot - b.rot)) < 0.05 && Math.abs((b.x - a.x) * Math.sin(a.rot) + (b.z - a.z) * Math.cos(a.rot)) < 0.3;
   let speedLine = { modules: 0, length: 0 };
   // les plateformes plates traversées tout droit ne coupent pas une ligne de vitesse
-  const flat = (m: Placed) => spec(m.type).role === 'connector' && spec(m.type).H <= 0.3 && spec(m.type).L <= 3;
+  const flat = (m: Placed) => isRest(m) && spec(m.type).H <= 0.3 && spec(m.type).L <= 3;
   for (const g of group((m) => FAST.has(m.type) || flat(m), (a, b) => alongX(a, b) && (flat(a) || flat(b) || parallel(a, b)))) {
     const fast = g.filter((m) => FAST.has(m.type));
     const length = fast.reduce((a, m) => a + spec(m.type).L, 0);
     if (fast.length > speedLine.modules || (fast.length === speedLine.modules && length > speedLine.length)) speedLine = { modules: fast.length, length };
   }
   const zones = (Object.keys(ZONES) as Zone[]).filter((z) => modules.filter((m) => ZONES[z].ids.includes(m.type)).length >= 2);
-  const restMods = modules.filter((m) => spec(m.type).role === 'connector' && spec(m.type).H <= 1.2);
+  const restMods = modules.filter((m) => isRest(m) && spec(m.type).H <= 1.2);
   const reboard = restMods.filter((m) => spec(m.type).stepUp || nb(m.uid).some((v) => spec(v.type).stepUp)).length;
   return {
     meanRun: runs.length ? runs.reduce((a, n) => a + n, 0) / runs.length : 0,

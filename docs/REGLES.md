@@ -61,6 +61,36 @@ sortie de glisse (orange) ou réception de saut (rose). Exemples : 4 m devant un
 | R13 | Info | Extrémité libre sur un obstacle : terminer par un TakeOff, un Slope ou un module de fin. | — |
 | R14 | Info | Au-delà de 60 places, une boucle InfinityLoop est recommandée (pas de goulet). | `loopAdvisedFrom = 60` |
 | R15 | Alerte | 1 accès pour 40 baigneurs. | `usersPerAccess = 40` |
+| R16 | Alerte | Une eau entourée de modules (l'intérieur d'une boucle) a au moins une marche : sinon, qui y tombe ne peut pas remonter. | — |
+| R17 | Info | Nage ≤ 25 m jusqu'à la marche la plus proche, en contournant les modules. | `maxSwim = 25` |
+| R18 | Alerte | 1,4 m d'eau libre devant chaque marche. | `STEP_CLEAR = 1.4` |
+
+### Marches de remontée (Step-Up System)
+
+La marche est une échelle en sangle, sous l'eau, entre deux lobes jaunes. Son emplacement sur chaque module
+(`src/catalog/steps.ts`) a été relevé sur les rendus officiels de la page « All modules » de Wibit :
+
+| Module | Marches |
+|---|---|
+| Step / Step 6 | 1 / 6, côté eau |
+| StartGate SUS | 5, côté eau |
+| Base SUS, ComeBack SUS | 2, une de chaque côté |
+| T-Connect SUS | 1, sur le côté sans connexion |
+| L-Connect SUS, R-Connect SUS | 2, une à l'extérieur et une à l'intérieur du virage |
+| Turn SUS | 1, à l'extérieur du virage |
+| WatchRaft | 2, réservées au sauveteur |
+| MatchBallArena, MultiClimb, RodeoSplash, SpeedSlide, StepSlide | 1 |
+
+Restent des hypothèses : la distance de 25 m et les 1,4 m d'eau libre (Wibit ne publie pas de valeur), et les
+faces que les rendus ne montrent pas (MatchBallArena, MultiClimb). Le LaunchGate n'a pas de marche. Les
+trampolines ont une échelle de corde, qui n'est pas comptée comme une marche.
+
+`src/core/reboard.ts` calcule la nage jusqu'à la marche la plus proche depuis chaque point de chute (tous les
+1,5 m le long des modules, et au milieu des zones de glisse et de saut). En piscine, le bord du bassin compte
+comme une sortie. Le générateur s'en sert pour échanger sur place un module contre une Base SUS, un T-Connect
+SUS ou un Turn SUS (`src/generator/reboarding.ts`, qui garantit aussi autant que possible une ligne de vitesse
+de trois modules) ; le bouton « Placer les marches » fait de
+même sur un parc dessiné à la main.
 
 ## 3. Règles de génération (bouton 🎲)
 
@@ -100,9 +130,10 @@ Boucle    := T-Connect → A → Virage → M → Virage → Bas(avec Junction) 
    accrochés aux connecteurs les plus éloignés des postes existants ; Steps ajoutés sur les
    jonctions pour atteindre 1 accès / 40 baigneurs.
 8. **Autonomes** (option) : 1 à 3 modules (Volley, Bouncer XXL, IceTower…) à distance du parc.
-9. **Sélection** : 14 variantes sont générées à partir de la graine ; la meilleure est
-   retenue selon un score (erreurs ≫ alertes ≫ écart à la capacité, variété, boucle et
-   grand toboggan présents). Même graine ⇒ même parc (partageable).
+9. **Sélection** : 14 variantes sont générées à partir de la graine. Les quatre meilleures reçoivent
+   leurs marches de remontée, puis la meilleure est retenue selon un score (erreurs ≫ alertes ≫ écart à
+   la capacité, note de conception `src/generator/quality.ts`, grand toboggan présent). Les choix sont
+   pondérés par l'entraînement (`src/generator/trained.json`, voir `scripts/train/parcs/LISEZMOI.md`). Même graine ⇒ même parc (partageable).
 
 ## 4. Stylo main levée
 

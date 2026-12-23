@@ -80,6 +80,7 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
           <div><dt>Capacité</dt><dd>${s.role === 'watch' ? 'Surveillance' : `${s.cap} personne${s.cap > 1 ? 's' : ''}`}</dd></div>
           <div><dt>Difficulté</dt><dd><span class="ms-level">${level}</span></dd></div>
           <div><dt>Connexions</dt><dd>${s.ports.length}</dd></div>
+          ${s.stepUp ? `<div><dt>Marches de remontée</dt><dd>${s.steps.length}</dd></div>` : ''}
           ${opts.hidePrice ? '' : `<div><dt>Prix indicatif</dt><dd><b>${eur(s.price)} HT</b></dd></div>`}
           ${r?.article ? `<div><dt>Référence Wibit</dt><dd>${esc(r.article)}</dd></div>` : ''}
         </dl>

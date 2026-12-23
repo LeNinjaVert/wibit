@@ -7,7 +7,7 @@ import { Store } from './editor/store';
 import { naturalOutline } from './core/region';
 import { followStroke } from './generator/freehand';
 import { ACCESSORY_FACTOR, DEFAULT_PARAMS, SHAPE_LABELS, addToPark, extendPark, generatePark, type GenParams } from './generator/generator';
-import { fixErrors, removeFromPark, replaceInPark, type EditResult } from './generator/edit';
+import { addSteps, fixErrors, removeFromPark, replaceInPark, type EditResult } from './generator/edit';
 import { answer, matcher, type Command } from './assistant/commands';
 import { randomSeed } from './generator/rng';
 import { TEMPLATES } from './generator/templates';
@@ -586,6 +586,8 @@ const LAYERS: [keyof Viewport['opts'], string][] = [
   ['grid', 'Grille'],
   ['ports', 'Points de connexion'],
   ['zones', 'Zones de glisse et de saut'],
+  ['steps', 'Marches de remontée'],
+  ['swim', 'Distance à la nage jusqu’à une marche'],
   ['anchors', 'Ancrages'],
   ['buoys', 'Balisage'],
   ['decor', 'Aménagements de piscine (gradins, transats…)'],
@@ -846,7 +848,7 @@ function refreshRail() {
     ['layout', 'Modèles', 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
     null,
     ...(isMax() ? [...draw, null] : []),
-    ['layers', 'Affichage', 'Montrer ou cacher la grille, les connexions et les zones de sécurité.', '', () => openFlyout('layers'), flyout === 'layers'],
+    ['layers', 'Affichage', 'Montrer ou cacher la grille, les connexions, les marches de remontée et les zones de sécurité.', '', () => openFlyout('layers'), flyout === 'layers'],
     ['help', 'Aide', 'Visite guidée, réponses aux questions courantes et raccourcis.', '?', () => openFlyout('help'), flyout === 'help'],
   ];
   // téléphone : la barre de composition est remplacée par ces deux boutons
@@ -1220,6 +1222,11 @@ function runCommand(cmd: Command): string[] {
       const r = fixErrors(store.project.site, store.project.modules, params, store.project.audience);
       return [`J’ai corrigé ${r.done} point${r.done > 1 ? 's' : ''}.`, ...applyEdit(r, 'corriger', 'erreur')].slice(r.done ? 0 : 1);
     }
+    case 'steps': {
+      const r = addSteps(store.project.site, store.project.modules, params);
+      if (!r.done) return ['Vos marches sont déjà bien placées, ou aucun module ne peut être échangé sur place.', ...r.notes];
+      return [`J’ai placé des marches de remontée à ${r.done} endroit${r.done > 1 ? 's' : ''}, sans toucher au reste du parc.`, ...applyEdit(r, 'placer', 'marche')];
+    }
     case 'view':
       if (cmd.view === 'top') viewport.frameAll(true);
       else if (cmd.view === 'play') startPlay();
@@ -1341,6 +1348,7 @@ function refreshUI() {
     business: showBusiness,
     publish: () => void publishPark(),
     fix: fixPark,
+    steps: () => toast(runCommand({ kind: 'steps' } as Command).join('\n'), 7000),
     toggled: refreshGuide,
   });
   $<HTMLButtonElement>('[data-action=undo]').disabled = !store.canUndo();
@@ -1703,6 +1711,7 @@ const HELP = (): HelpTopic[] => [
   { q: 'Déplacer ou pivoter', a: 'Glissez le module pour le déplacer. La touche R, ou les boutons de sa fiche en bas à droite, le font pivoter.' },
   { q: 'Changer de plan d’eau', a: 'L’étape 1 règle les dimensions et la profondeur. Pour repartir d’un autre terrain, passez par Fichier, puis « Nouveau parc ».', show: '[data-step=site]' },
   { q: 'Corriger une erreur', a: 'L’étape 3 liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '[data-step=check]' },
+  { q: 'Remonter quand on tombe à l’eau', a: 'Les repères turquoise montrent les marches, qui sont sous l’eau. Affichage, puis « Distance à la nage jusqu’à une marche », colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.', show: '[data-step=check]' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
   { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
   { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. L’étape 4 envoie le parc à nos équipes pour un devis.`, show: '[data-step=quote]' },
@@ -1730,7 +1739,7 @@ async function publishPark() {
   // photo prise sans sélection ni repères
   store.select([]);
   const opts = { ...viewport.opts };
-  Object.assign(viewport.opts, { grid: false, ports: false, zones: false, anchors: false, buoys: false, watch: false });
+  Object.assign(viewport.opts, { grid: false, ports: false, zones: false, steps: false, swim: false, anchors: false, buoys: false, watch: false });
   viewport.refreshOverlays();
   viewport.frameAll();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ModuleSpec } from '../core/types';
 import { rbox } from './builders';
-import { BLUE, Y0, arrowTex, canvasTex, frogTex, grip, hull, ladder, lathe, logo, mark, mats, numTex, pipe, put, slab, smooth, stepUp, sweep, type G, type P3, type Station } from './kit';
+import { BLUE, Y0, arrowTex, canvasTex, frogTex, grip, hull, lathe, logo, mark, mats, numTex, pipe, put, slab, smooth, steps, sweep, type G, type P3, type Station } from './kit';
 
 /* Modules autonomes, ancrés à côté du parc, d'après leurs rendus officiels. */
 
@@ -157,7 +157,7 @@ const iceTower: Make = (g) => {
 };
 
 /** MatchballArena — quatre jambes larges qui se rejoignent en faîtière, quatre ballons, couloirs jaunes en anneau. */
-const arena: Make = (g) => {
+const arena: Make = (g, s) => {
   const m = mats();
   const rx = 3.3,
     rz = 1.85;
@@ -177,12 +177,12 @@ const arena: Make = (g) => {
     mark(g, frogTex(BLUE), 0.3, 0.3, [b[0], b[1], b[2] + kz * 0.33], [0, 0, kz]);
     mark(g, logo(), 0.75, 0.38, [kx * 2.6, 0.85, kz * 2.03], [0, 0.12, kz]);
   }
-  for (const [x, ry] of [[-3.6, PI], [3.6, 0]]) stepUp(g, x, 0, ry, 1.9, 0.6);
+  steps(g, s);
   for (const z of [-1, 1]) mark(g, logo(BLUE), 0.8, 0.4, [0, 0.39, z * rz], [0, 1, 0], [0, 0, -z]);
 };
 
 /** MultiClimb — pyramide : toboggan jaune, gros blocs jaunes, paroi à prises, socle festonné. */
-const multiClimb: Make = (g) => {
+const multiClimb: Make = (g, s) => {
   const m = mats();
   const base: [number, number][] = Array.from({ length: 24 }, (_, i) => {
     const a = (i / 24) * PI * 2;
@@ -211,7 +211,7 @@ const multiClimb: Make = (g) => {
     for (let r = 0; r < 4; r++) for (const x of [-0.75, 0, 0.75]) grip(g, [x * (1 - r * 0.12), 0.65 + r * 0.45, k * (2.02 - r * 0.29 - 0.26)], [0, 0.55, k], 1.35);
     mark(g, logo(), 0.9, 0.45, [1.35, 0.5, k * 1.76], [0, 0.55, k]);
   }
-  for (const a of [0.9, 2.2, -0.9, -2.2]) ladder(g, 3.3 * Math.cos(a), 2.7 * Math.sin(a), 0.4, 0.5);
+  steps(g, s);
 };
 
 /** Polo Goal — cage flottante : poteaux verts, transversale bleue, cadre jaune, filet blanc. */
@@ -234,7 +234,7 @@ const poloGoal: Make = (g) => {
 };
 
 /** Rodeo Splash — toupie géante : cône à six pans jaunes, couchés entre des boudins verts, jupe bleue. */
-const rodeo: Make = (g) => {
+const rodeo: Make = (g, spec) => {
   const m = mats();
   const n = 6;
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 1.82, 1.15, n, 1), m.yellowFlat);
@@ -253,12 +253,11 @@ const rodeo: Make = (g) => {
     mark(g, frogTex(BLUE), 0.52, 0.52, [1.16 * Math.cos(b), 0.66, 1.16 * Math.sin(b)], [Math.cos(b), 0.9, Math.sin(b)]);
     grip(g, [0.95 * c, 1.38, 0.95 * s], [0.6 * c, 1, 0.6 * s], 1.2);
   }
-  stepUp(g, 0, 1.75, PI / 2, 1.3, 0.45);
-  stepUp(g, 0, -1.75, -PI / 2, 1.3, 0.45);
+  steps(g, spec);
 };
 
-/** SpeedSlide — longue piste jaune d'élan, départ vert, trois marches d'accès. */
-const speedSlide: Make = (g) => {
+/** SpeedSlide — longue piste jaune d'élan, départ vert, une marche d'accès sur le côté. */
+const speedSlide: Make = (g, s) => {
   const m = mats();
   put(g, slab([[-6.9, -1.35], [-5.6, -1.5], [-4.4, -1.35], [-4.2, 0], [-4.4, 1.35], [-5.6, 1.5], [-6.9, 1.35]], m.green, 0.26, Y0, [], 3), 0, Y0);
   put(g, hull([[-6.4, 1.5, 0.1, 0.35], [-5.9, 1.6, 0, 0.56], [-5.2, 1.6, 0, 0.58], [-4.5, 1.6, -0.05, 0.3], [-3.9, 1.6, -0.08, 0.16]], m.yellow, { n: 5 }));
@@ -268,11 +267,11 @@ const speedSlide: Make = (g) => {
   for (const k of [-1, 1]) put(g, pipe([[-6.2, 0.34, k * 0.92], [-5.4, 0.6, k * 0.95], [-4.6, 0.36, k * 0.95], [-3.9, 0.12, k * 0.92]], 0.14, m.green));
   put(g, pipe([[-6.35, 0.36, -0.8], [-6.35, 0.36, 0.8]], 0.15, m.green));
   for (let i = 0; i < 3; i++) mark(g, numTex(i + 1), 0.6, 0.6, [-0.6 + i * 2.8, 0.13, 0], [0, 1, 0], [-1, 0, 0]);
-  for (const [x, z, ry] of [[-6.75, 0, PI], [-5.6, 1.32, PI / 2], [-5.6, -1.32, -PI / 2]]) stepUp(g, x, z, ry, 1.5, 0.45);
+  steps(g, s);
 };
 
 /** StepSlide — marche double derrière, bosse, puis glissière jaune sur caisson vert. */
-const stepSlide: Make = (g) => {
+const stepSlide: Make = (g, s) => {
   const m = mats();
   // [x, demi-largeur, hauteur du dessus]
   const pr: [number, number, number][] = [[-1.15, 0.98, 0.26], [-0.75, 0.72, 0.36], [-0.35, 0.66, 0.72], [-0.02, 0.72, 0.98], [0.3, 0.8, 0.9], [0.9, 0.88, 0.5], [1.45, 0.94, 0.16], [1.92, 0.98, -0.02]];
@@ -280,7 +279,7 @@ const stepSlide: Make = (g) => {
   put(g, sweep(smooth(keys, 5), m.green, { vertical: true, side: [0, 0, 1], n: 7, round: 0.04 }));
   put(g, sweep(smooth(pr.map(([x, w, y]) => st([x, y, 0], 2 * w - 0.1, 0.05)), 5), m.yellow, { vertical: true, side: [0, 0, 1], n: 8, round: 0.02 }));
   mark(g, arrowTex(), 0.32, 0.95, [0.78, 0.64, 0], [0.66, 1, 0], [-1, 0, 0]);
-  stepUp(g, -1.2, 0, PI, 1.95, 0.76);
+  steps(g, s);
   put(g, rbox(0.4, 0.36, 1.8, m.green, 0.1), -1.2, 0.03);
   mark(g, logo(), 0.7, 0.35, [-0.9, 0.36, 0], [-0.2, 1, 0], [1, 0, 0]);
   for (const k of [-1, 1]) {

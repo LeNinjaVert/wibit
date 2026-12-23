@@ -326,7 +326,7 @@ export function initAssistant(host: ChatHost) {
       input.focus();
       return;
     }
-    const needsPark = cmd && ['remove', 'replace', 'fix'].includes(cmd.kind);
+    const needsPark = cmd && ['remove', 'replace', 'fix', 'steps'].includes(cmd.kind);
     if (cmd && (!needsPark || host.project().modules.length)) {
       typing.remove();
       say('assistant', host.run(cmd));

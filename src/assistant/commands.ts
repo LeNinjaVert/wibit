@@ -1,3 +1,4 @@
+import { reboard } from '../core/reboard';
 import { MODULES, spec } from '../catalog/modules';
 import { coverage, watchRange } from '../core/surveillance';
 import type { Placed, Project } from '../core/types';
@@ -22,6 +23,8 @@ export type Command =
   | { kind: 'remove'; target: Target; count: number }
   | { kind: 'replace'; from: Target; to: Target; count: number }
   | { kind: 'fix' }
+  /** Placer des marches de remontée là où l'on tombe à l'eau. */
+  | { kind: 'steps' }
   | { kind: 'view'; view: 'top' | '3d' | 'play' | 'stop' | 'frame' }
   | { kind: 'export'; format: 'report' | 'csv' | 'png' | 'json' | 'share' | 'anchors-gpx' | 'anchors-kml' | 'anchors-print' }
   | { kind: 'save' }
@@ -32,7 +35,7 @@ export type Command =
   /** Autre disposition avec exactement les mêmes modules. */
   | { kind: 'rearrange' };
 
-type Topic = 'price' | 'capacity' | 'count' | 'rules' | 'size' | 'depth' | 'watch' | 'anchors' | 'list' | 'module' | 'expensive' | 'cheap' | 'audience' | 'time';
+type Topic = 'price' | 'capacity' | 'count' | 'rules' | 'size' | 'depth' | 'watch' | 'steps' | 'anchors' | 'list' | 'module' | 'expensive' | 'cheap' | 'audience' | 'time';
 
 const WORD_NUM: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
 
@@ -118,6 +121,8 @@ export function parseCommand(text: string, selected: string | null): Command | n
   }
   // ---- corriger
   if (/(corrige|repare|resous|regle|enleve|supprime) (les |toutes les )?(erreurs?|problemes?|alertes?)|rends?[- ]le conforme|mets?[- ]le en conformite/.test(t)) return { kind: 'fix' };
+  // ---- marches de remontée
+  if (/(ajoute|place|mets|pose|installe|optimise|repartis|manque)\w* .*\b(marches?|remontees?|echelles?)\b/.test(t) && !/toboggan|glisse/.test(t)) return { kind: 'steps' };
   // ---- vues
   if (/vue (de )?dessus|vu du ciel|plan (vu )?d'en haut|vue aerienne/.test(t)) return { kind: 'view', view: 'top' };
   if (/vue (3d|en perspective)|en 3d/.test(t) && /montre|passe|affiche|vue/.test(t)) return { kind: 'view', view: '3d' };
@@ -149,6 +154,7 @@ export function parseCommand(text: string, selected: string | null): Command | n
     if (/erreur|probleme|conforme|regle|securite|alerte|norme/.test(t)) return { kind: 'question', topic: 'rules' };
     if (/taille|dimension|emprise|surface|place (prend|occupe)|encombrement/.test(t)) return { kind: 'question', topic: 'size' };
     if (/profondeur|profond|fond/.test(t)) return { kind: 'question', topic: 'depth' };
+    if (/\bmarches?\b|remont(er|e|ee|ees)\b|echelle|sortir de l'eau|tombe a l'eau/.test(t)) return { kind: 'question', topic: 'steps' };
     if (/surveill|sauveteur|maitre[- ]nageur|tour de garde/.test(t)) return { kind: 'question', topic: 'watch' };
     if (/ancrage|lest|chaine|bouee/.test(t)) return { kind: 'question', topic: 'anchors' };
     if (/liste|quels modules|composition|de quoi est compose|inventaire/.test(t)) return { kind: 'question', topic: 'list' };
@@ -198,6 +204,14 @@ export function answer(topic: Topic, project: Project, module?: string): string[
     case 'depth': {
       const deepest = [...mods].sort((a, b) => spec(b.type).depth - spec(a.type).depth)[0];
       return [`Le module le plus exigeant demande ${dec(spec(deepest.type).depth)} m de profondeur (${spec(deepest.type).name}) ; votre plan d’eau fait ${dec(project.site.depth)} m.`];
+    }
+    case 'steps': {
+      const r = reboard(mods, project.site);
+      return [
+        `${st.steps} marche${st.steps > 1 ? 's' : ''} de remontée : depuis l’eau, on en rejoint une en ${Math.round(r.mean)} m de nage en moyenne, ${Math.round(r.worst)} m au plus.`,
+        ...(r.closed.length ? [`${r.closed.length} eau${r.closed.length > 1 ? 'x' : ''} fermée${r.closed.length > 1 ? 's' : ''} par une boucle n’en ${r.closed.length > 1 ? 'ont' : 'a'} aucune : dites « place des marches » et je m’en occupe.`] : []),
+        'Elles sont sous l’eau : les repères turquoise montrent où elles se trouvent.',
+      ];
     }
     case 'watch': {
       if (project.site.kind === 'pool') return ['En piscine, pas de tour de garde : le sauveteur surveille depuis la plage du bassin.'];

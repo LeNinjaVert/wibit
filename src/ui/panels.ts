@@ -164,6 +164,8 @@ export interface HudHandlers {
   quote: () => void;
   business: () => void;
   fix: () => void;
+  /** Placer des marches de remontée là où l'on tombe à l'eau. */
+  steps: () => void;
   toggled: () => void;
   publish: () => void;
 }
@@ -210,6 +212,11 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
       list.appendChild(b);
     }
     el.appendChild(list);
+    if (issues.some((i) => i.rule === 'R16' || i.rule === 'R17')) {
+      const f = h(`<div class="hud-fix"><button class="btn">${icon('waves', 15)} Placer les marches</button></div>`);
+      f.querySelector('button')!.onclick = on.steps;
+      el.appendChild(f);
+    }
     if (errors) {
       const f = h(`<div class="hud-fix"><button class="btn">${icon('wrench', 15)} Corriger automatiquement</button></div>`);
       f.querySelector('button')!.onclick = on.fix;
@@ -303,6 +310,7 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
         <div><dt>Eau nécessaire</dt><dd>${num(s.depth, 2)} m</dd></div>
         <div><dt>${s.role === 'watch' ? 'Rôle' : 'Capacité'}</dt><dd>${s.role === 'watch' ? 'Surveillance' : `${s.cap} pers.`}</dd></div>
         ${s.ports.length ? `<div><dt>Côtés reliés</dt><dd>${used} sur ${s.ports.length}</dd></div>` : ''}
+        ${s.stepUp ? `<div><dt>Marches</dt><dd>${s.steps.length}</dd></div>` : ''}
         ${isMax() ? `<div><dt>Prix HT</dt><dd>${eur(s.price)}</dd></div>` : ''}
         ${s.role === 'watch' && isMax() ? `<div><dt>Portée</dt><dd>${watchRange(s)} m</dd></div><div><dt>Parc visible</dt><dd>${Math.round(coverage(store.project.modules, [m]).ratio * 100)} %</dd></div>` : ''}
       </dl>

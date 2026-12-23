@@ -4,7 +4,8 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { spec } from '../catalog/modules';
 import { computeAnchors } from '../core/anchors';
 import { moduleOBB, obbCorners } from '../core/geometry';
-import { bounds, editableOutline, offsetPolygon, siteOutline } from '../core/region';
+import { parkSteps, reboard } from '../core/reboard';
+import { bounds, editableOutline, insideSite, offsetPolygon, siteOutline } from '../core/region';
 import type { Project } from '../core/types';
 import { buildTerrain } from './terrain';
 import { createWater, type Water } from './water';
@@ -14,7 +15,7 @@ import { isOffshore } from '../editor/flag';
 import { findSnap } from '../core/snap';
 import type { Placed } from '../core/types';
 import type { Store } from '../editor/store';
-import { edgeMarginOf } from '../rules/validate';
+import { RULES, edgeMarginOf } from '../rules/validate';
 import { buildModel } from '../models/builders';
 import { visibilityGrid, watchRange } from '../core/surveillance';
 
@@ -22,6 +23,10 @@ export interface ViewOptions {
   grid: boolean;
   ports: boolean;
   zones: boolean;
+  /** Marches de remontée. */
+  steps: boolean;
+  /** Carte de la nage jusqu'à la marche la plus proche. */
+  swim: boolean;
   anchors: boolean;
   buoys: boolean;
   /** Aménagements (gradins, transats…) : masqués pendant la conception, affichés en mode Play. */
@@ -74,6 +79,35 @@ const ZONE_MATS = {
   slide: new THREE.MeshBasicMaterial({ color: 0xff8a00, transparent: true, opacity: 0.22, depthWrite: false }),
   jump: new THREE.MeshBasicMaterial({ color: 0xff4fa3, transparent: true, opacity: 0.22, depthWrite: false }),
 };
+const STEP_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+let STEP_MATS: Record<'open' | 'shut', THREE.MeshBasicMaterial> | null = null;
+/** Repère de marche : barreaux et flèche vers le module (côté −x de l'image). */
+function stepMats() {
+  if (STEP_MATS) return STEP_MATS;
+  const draw = (fill: string, ink: string) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = fill;
+    g.beginPath();
+    g.roundRect(3, 3, 122, 122, 22);
+    g.fill();
+    g.strokeStyle = g.fillStyle = ink;
+    g.lineWidth = 7;
+    g.stroke();
+    for (const x of [74, 92, 110]) g.fillRect(x - 4, 28, 8, 72);
+    g.beginPath();
+    g.moveTo(16, 64);
+    g.lineTo(56, 26);
+    g.lineTo(56, 102);
+    g.fill();
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  };
+  return (STEP_MATS = { open: draw('rgba(0,214,190,.55)', '#ffffff'), shut: draw('rgba(225,29,46,.7)', '#ffffff') });
+}
 const HANDLE_GEO = new THREE.SphereGeometry(0.75, 16, 12);
 const HANDLE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false });
 const MID_GEO = new THREE.SphereGeometry(0.45, 12, 8);
@@ -97,7 +131,7 @@ export class Viewport {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
-  opts: ViewOptions = { grid: true, ports: true, zones: true, anchors: false, buoys: false, decor: false, watch: false };
+  opts: ViewOptions = { grid: true, ports: true, zones: true, steps: true, swim: false, anchors: false, buoys: false, decor: false, watch: false };
   /** Aménagements affichés temporairement (panneau « Aménagements » ouvert). */
   decorEditing = false;
   onDropModule?: (type: string, x: number, z: number) => void;
@@ -112,6 +146,10 @@ export class Viewport {
   private siteGroup = new THREE.Group();
   private buoyGroup = new THREE.Group();
   private anchorGroup = new THREE.Group();
+  private stepGroup = new THREE.Group();
+  private swimGroup = new THREE.Group();
+  private swimKey = '';
+  private swimTimer = 0;
   /** Zones de surveillance : vert = vu depuis un poste, rouge = angle mort, cercle = portée. */
   private watchGroup = new THREE.Group();
   private watchKey = '';
@@ -182,7 +220,7 @@ export class Viewport {
     this.controls.maxDistance = 600;
 
     this.setupEnvironment();
-    this.scene.add(this.siteGroup, this.buoyGroup, this.anchorGroup, this.watchGroup, this.shoreGroup, this.decorGroup, this.flagGroup);
+    this.scene.add(this.siteGroup, this.buoyGroup, this.anchorGroup, this.stepGroup, this.swimGroup, this.watchGroup, this.shoreGroup, this.decorGroup, this.flagGroup);
 
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(container);
@@ -545,6 +583,8 @@ export class Viewport {
     this.updateBuoys();
     this.updateAnchors();
     this.updateWatch();
+    this.updateSteps();
+    this.updateSwim();
   }
 
   private createObj(m: Placed): ModObj {
@@ -658,6 +698,76 @@ export class Viewport {
       ring.renderOrder = 5;
       this.watchGroup.add(ring);
     }
+  }
+
+  /** Marches de remontée : elles sont sous l'eau, un repère à la surface les montre (rouge si l'eau devant est prise). */
+  private updateSteps() {
+    this.stepGroup.clear();
+    if (!this.opts.steps) return;
+    const { project } = this.store;
+    for (const s of parkSteps(project.modules, project.site)) {
+      const w = Math.min(1.5, s.step.w),
+        l = 1.3;
+      const mesh = new THREE.Mesh(STEP_GEO, stepMats()[s.open ? 'open' : 'shut']);
+      mesh.scale.set(l, 1, w);
+      const k = s.step.out * 0.35 + l / 2 - (s.step.out + 0.35);
+      mesh.position.set(s.x + s.dx * k, 0.05, s.z + s.dz * k);
+      mesh.rotation.y = Math.atan2(-s.dz, s.dx);
+      mesh.renderOrder = 6;
+      this.stepGroup.add(mesh);
+    }
+  }
+
+  /** Carte de nage : vert à côté d'une marche, orange au loin, rouge dans une eau fermée sans marche. */
+  private updateSwim() {
+    const { project } = this.store;
+    const key = this.opts.swim && project.modules.length ? JSON.stringify([project.modules.map((m) => [m.type, m.x, m.z, m.rot]), project.site.outline ?? [project.site.length, project.site.width]]) : '';
+    if (key === this.swimKey) return;
+    this.swimKey = key;
+    clearTimeout(this.swimTimer);
+    const drop = () => {
+      for (const c of [...this.swimGroup.children] as THREE.Mesh[]) {
+        this.swimGroup.remove(c);
+        c.geometry.dispose();
+        (c.material as THREE.MeshBasicMaterial).map?.dispose();
+        (c.material as THREE.Material).dispose();
+      }
+    };
+    if (!key) return drop();
+    this.swimTimer = window.setTimeout(() => {
+      drop();
+      const { grid } = reboard(project.modules, project.site, 8);
+      const outline = siteOutline(project.site);
+      const canvas = document.createElement('canvas');
+      canvas.width = grid.w;
+      canvas.height = grid.h;
+      const ctx = canvas.getContext('2d')!;
+      const img = ctx.createImageData(grid.w, grid.h);
+      for (let n = 0; n < grid.d.length; n++) {
+        const v = grid.d[n];
+        if (v < 0 || !insideSite({ x: grid.x0 + ((n % grid.w) + 0.5) * grid.cell, z: grid.z0 + (Math.floor(n / grid.w) + 0.5) * grid.cell }, outline)) continue;
+        // la carte s'efface à ses bords
+        const i = n % grid.w,
+          j = Math.floor(n / grid.w);
+        const fade = Math.min(1, Math.min(i, j, grid.w - 1 - i, grid.h - 1 - j) / 9);
+        if (v === Infinity) img.data.set([225, 29, 46, 165], n * 4);
+        else {
+          const t = Math.max(0, Math.min(1, (v - 5) / (RULES.maxSwim - 5)));
+          img.data.set([40 + 215 * t, 210 - 60 * t, 120 - 100 * t, (70 + 85 * t) * fade], n * 4);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.LinearFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const W = grid.w * grid.cell,
+        H = grid.h * grid.cell;
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(grid.x0 + W / 2, 0.035, grid.z0 + H / 2);
+      plane.renderOrder = 3;
+      this.swimGroup.add(plane);
+    }, 120);
   }
 
   private updateAnchors() {

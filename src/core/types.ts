@@ -27,6 +27,15 @@ export interface ZoneSpec {
   kind: 'slide' | 'jump';
 }
 
+/** Marche de remontée : attache sur le bord du module, direction vers l'eau (rad, 0 = +x, π/2 = +z), largeur, saillie. */
+export interface StepSpec {
+  x: number;
+  z: number;
+  a: number;
+  w: number;
+  out: number;
+}
+
 export type Category = 'fun' | 'matchtrack' | 'watch' | 'technical' | 'standalone';
 
 /**
@@ -69,7 +78,9 @@ export interface ModuleSpec {
   anchors: number;
   ports: PortSpec[];
   zones: ZoneSpec[];
-  /** Le module accepte le système de remontée (step-up) : sert aussi d'accès. */
+  /** Marches de remontée sous l'eau (src/catalog/steps.ts). */
+  steps: StepSpec[];
+  /** Le module a une marche de remontée : sert aussi d'accès. */
   stepUp?: boolean;
   /** Turn à 90° utilisable dans une boucle InfinityLoop. */
   loopCorner?: boolean;

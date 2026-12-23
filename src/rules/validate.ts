@@ -1,3 +1,4 @@
+import { STEP_CLEAR, reboard } from '../core/reboard';
 import { ACCESSORIES, spec } from '../catalog/modules';
 import { moduleOBB, obbCorners, obbDistance, obbOverlap, zoneOBB } from '../core/geometry';
 import { obbInsideSite, siteOutline } from '../core/region';
@@ -32,6 +33,8 @@ export const RULES = {
   watchRadius: 25,
   /** Un accès (entrée / step-up) pour N baigneurs. */
   usersPerAccess: 40,
+  /** Nage jusqu'à une marche de remontée (m) : au-delà, on la signale. Repère de conception, pas une norme Wibit. */
+  maxSwim: 25,
   /** Au-delà de cette capacité, une boucle InfinityLoop est recommandée. */
   loopAdvisedFrom: 60,
   /** Tolérance d'alignement : ports proches mais non connectés. */
@@ -60,6 +63,8 @@ export interface Stats {
   islands: number;
   watchPosts: number;
   accesses: number;
+  /** Marches de remontée ouvertes aux baigneurs. */
+  steps: number;
   perimeter: Vec2[];
 }
 
@@ -234,6 +239,19 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
     add('R15', 'warning', `${stats.accesses} accès pour ${stats.capacity} baigneurs : ${accessNeeded} recommandé(s) (Step, Base SUS, modules SUS…).`);
   }
 
+  // R16 eau fermée sans marche / R17 marche trop loin / R18 marche bouchée
+  if (mods.length > 3) {
+    const r = reboard(mods, project.site);
+    for (const c of r.closed) {
+      if (c.falls < 2) continue;
+      const names = [...new Set(c.uids.map((u) => spec(byUid.get(u)!.type).name))];
+      add('R16', 'warning', `Eau fermée sans marche entre ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''} : qui tombe là ne peut pas remonter. Tournez une marche vers l'intérieur (Base SUS, T-Connect SUS).`, c.uids.sort((a, b) => Math.hypot(byUid.get(a)!.x - c.x, byUid.get(a)!.z - c.z) - Math.hypot(byUid.get(b)!.x - c.x, byUid.get(b)!.z - c.z)).slice(0, 3));
+    }
+    const far = r.falls.reduce((a, f) => (f.d < Infinity && f.d > a.d ? f : a), { uid: '', x: 0, z: 0, d: 0 });
+    if (far.d > RULES.maxSwim) add('R17', 'info', `${Math.round(far.d)} m à la nage depuis ${spec(byUid.get(far.uid)!.type).name} jusqu'à la marche la plus proche : ajoutez un Step ou un module SUS à côté.`, [far.uid]);
+    for (const s of r.steps) if (!s.open && s.public) add('R18', 'warning', `La marche de ${spec(byUid.get(s.uid)!.type).name} est bouchée : gardez ${STEP_CLEAR.toString().replace('.', ',')} m d'eau libre devant.`, [s.uid]);
+  }
+
   // dédoublonnage (R04/R05 peuvent apparaître 2 fois)
   const seen = new Set<string>();
   return issues.filter((i) => {
@@ -322,6 +340,7 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
     islands: components(mods, graph).filter((c) => c.length > 1).length,
     watchPosts: mods.filter((p) => spec(p.type).role === 'watch').length,
     accesses: mods.filter((p) => spec(p.type).role === 'entry' || spec(p.type).stepUp).length,
+    steps: mods.reduce((a, p) => a + (spec(p.type).stepUp ? spec(p.type).steps.length : 0), 0),
     perimeter,
   };
 }

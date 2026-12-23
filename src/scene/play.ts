@@ -17,6 +17,7 @@ import { Film, filmSupported } from './film/film';
 import { buildHorizon } from './film/horizon';
 import { Spray } from './film/spray';
 import { Mode, Nav, type Step } from './nav';
+import { reboard, swimRoute, type Reboard } from '../core/reboard';
 import { along, makeRoute, type Route, type Spot } from './route';
 import { buildField, buildSolid, distance } from './solid';
 import type { Viewport } from './viewport';
@@ -35,7 +36,7 @@ import type { Viewport } from './viewport';
  *   tombe dans la zone de réception, saute depuis les zones de saut, rebondit sur les trampolines,
  *   s'assoit au bord des plateformes, perd parfois l'équilibre sur les passages étroits.
  * - Aucun saut ni plongeon sur un module : les réceptions se font en eau libre. Dans l'eau, le gilet
- *   les maintient à la surface ; ils nagent en contournant les modules jusqu'à un accès.
+ *   les maintient à la surface ; ils nagent en contournant les modules jusqu'à la marche la plus proche.
  * - Les postes de surveillance sont occupés par un sauveteur ; les baigneurs n'y montent pas.
  * - L'image passe par src/scene/film (eau, ciel, objectif, montage) ; la conception n'en dépend pas.
  */
@@ -75,6 +76,9 @@ interface Agent {
   slideV: number;
   landing: THREE.Vector3;
   swimTo: Access | null;
+  /** Trajet à la nage jusqu'à la marche visée, et rang du prochain point. */
+  course: Vec2[];
+  leg: number;
   lane: number;
   wait: number;
   /** Pause en cours de route : port à prendre ensuite. */
@@ -232,7 +236,10 @@ export class PlayMode {
   private guards: Agent[] = [];
   private mods = new Map<string, ModInfo>();
   private navs = new Map<string, { of: string; nav: Nav }>();
+  /** Marches de remontée, et bords bas où l'on se hisse quand aucune marche n'est accessible. */
   private access: Access[] = [];
+  private stairs = new Map<string, Access>();
+  private water: Reboard | null = null;
   private slideBusy = new Map<string, number>();
   private time = 0;
   private group = new THREE.Group();
@@ -321,7 +328,7 @@ export class PlayMode {
     if (beach) this.group.add(beach.group);
     // pas de repères techniques pendant la lecture
     this.savedOpts = { ...viewport.opts };
-    Object.assign(viewport.opts, { grid: false, ports: false, zones: false, anchors: false, buoys: false, decor: true, watch: false });
+    Object.assign(viewport.opts, { grid: false, ports: false, zones: false, steps: false, swim: false, anchors: false, buoys: false, decor: true, watch: false });
     viewport.refreshOverlays();
     this.group.add(buildHorizon(site));
     this.agents = [];
@@ -485,11 +492,13 @@ export class PlayMode {
   }
   /** Tient un nageur à distance des coques. */
   private keepOff(p: THREE.Vector3, list: ModInfo[], r: number, dt: number) {
-    const d = this.wall(list, p.x, 0.08, p.z);
+    // à fleur d'eau et à hauteur de tête : les lobes des marches débordent au-dessus de l'eau
+    const at = (x: number, z: number) => Math.min(this.wall(list, x, 0.08, z), this.wall(list, x, 0.32, z));
+    const d = at(p.x, p.z);
     if (d >= r) return;
     const h = 0.1;
-    const gx = this.wall(list, p.x + h, 0.08, p.z) - this.wall(list, p.x - h, 0.08, p.z),
-      gz = this.wall(list, p.x, 0.08, p.z + h) - this.wall(list, p.x, 0.08, p.z - h);
+    const gx = at(p.x + h, p.z) - at(p.x - h, p.z),
+      gz = at(p.x, p.z + h) - at(p.x, p.z - h);
     const l = Math.hypot(gx, gz);
     if (l < 1e-4) return;
     const k = Math.min(r - d, dt * 1.6);
@@ -500,13 +509,14 @@ export class PlayMode {
   /** Points d'accès depuis l'eau : là où un bord bas et dégagé permet de remonter (jamais un poste de surveillance). */
   private buildAccess() {
     this.access = [];
-    const add = (mi: ModInfo, x: number, z: number) => {
+    this.stairs.clear();
+    const add = (mi: ModInfo, x: number, z: number, to?: Vec2): Access | undefined => {
       const nav = mi.nav;
       if (!nav) return;
       const l = this.local(mi, x, z);
       const d = Math.hypot(l.x, l.z) || 1;
-      const ux = -l.x / d,
-        uz = -l.z / d;
+      const ux = to ? to.x : -l.x / d,
+        uz = to ? to.z : -l.z / d;
       for (let k = -0.4; k < 1.6; k += 0.08) {
         const h = nav.floor(l.x + ux * k, l.z + uz * k, 0.55, 0);
         if (h === null) continue;
@@ -516,25 +526,37 @@ export class PlayMode {
         let o = 0.36;
         while (o < 1.2 && distance(nav.field, l.x + ux * (k - o), 0.08, l.z + uz * (k - o)) < 0.36) o += 0.06;
         const w = this.toWorld(mi, { x: l.x + ux * (k - o), y: 0, z: l.z + uz * (k - o), m: Mode.Walk });
-        if (e.y < 0.6 && e.m === Mode.Walk && this.free(w.x, w.z, 0.2, mi.p.uid)) this.access.push({ x: w.x, z: w.z, ex: e.x, ey: e.y, ez: e.z, uid: mi.p.uid });
+        if (e.y < 0.6 && e.m === Mode.Walk && this.free(w.x, w.z, 0.2, mi.p.uid)) return { x: w.x, z: w.z, ex: e.x, ey: e.y, ez: e.z, uid: mi.p.uid };
         return;
       }
     };
+    const edge = (mi: ModInfo, x: number, z: number) => {
+      const a = add(mi, x, z);
+      if (a) this.access.push(a);
+    };
+    // les marches d'abord : c'est par là que l'on remonte
+    this.water = reboard(this.store.project.modules, this.store.project.site);
+    for (const s of this.water.steps) {
+      const mi = this.mods.get(s.uid);
+      if (!mi || !s.open || !s.public) continue;
+      const a = add(mi, s.x - s.dx * (s.step.out + 0.35), s.z - s.dz * (s.step.out + 0.35), { x: -Math.cos(s.step.a), z: -Math.sin(s.step.a) });
+      if (a) this.stairs.set(`${s.uid}/${s.i}`, a);
+    }
     for (const mi of this.mods.values()) {
       const { p, s } = mi;
       if (mi.watch) continue;
       if (s.role === 'entry' || s.stepUp || (s.role === 'standalone' && s.L * s.W > 4)) {
         const c = obbCorners(moduleOBB(p, s, 0.1));
-        for (let i = 0; i < 4; i++) add(mi, (c[i].x + c[(i + 1) % 4].x) / 2, (c[i].z + c[(i + 1) % 4].z) / 2);
+        for (let i = 0; i < 4; i++) edge(mi, (c[i].x + c[(i + 1) % 4].x) / 2, (c[i].z + c[(i + 1) % 4].z) / 2);
       }
-      for (const [id, w] of mi.ports) if (!mi.links.has(id) && s.role !== 'terminal') add(mi, w.x + w.dx * 0.1, w.z + w.dz * 0.1);
+      for (const [id, w] of mi.ports) if (!mi.links.has(id) && s.role !== 'terminal') edge(mi, w.x + w.dx * 0.1, w.z + w.dz * 0.1);
     }
     // aucun accès prévu : n'importe quel bord bas
     if (!this.access.length)
       for (const mi of this.mods.values()) {
         if (mi.watch) continue;
         const c = obbCorners(moduleOBB(mi.p, mi.s, 0.1));
-        for (let i = 0; i < 4; i++) add(mi, (c[i].x + c[(i + 1) % 4].x) / 2, (c[i].z + c[(i + 1) % 4].z) / 2);
+        for (let i = 0; i < 4; i++) edge(mi, (c[i].x + c[(i + 1) % 4].x) / 2, (c[i].z + c[(i + 1) % 4].z) / 2);
       }
   }
 
@@ -744,6 +766,8 @@ export class PlayMode {
       slideV: 0,
       landing: new THREE.Vector3(),
       swimTo: null,
+      course: [],
+      leg: 0,
       lane: 0.3 + r() * 0.25,
       wait: 0,
       from: new THREE.Vector3(),
@@ -1078,9 +1102,14 @@ export class PlayMode {
     a.state = 'swim';
     a.mod = null;
     a.plan = null;
+    a.course = [];
+    a.leg = 0;
+    const way = this.water && swimRoute(this.water, a.pos.x, a.pos.z);
+    const stair = way && this.stairs.get(`${way.step.uid}/${way.step.i}`);
     const near = [...this.access].sort((p, q) => Math.hypot(p.x - a.pos.x, p.z - a.pos.z) - Math.hypot(q.x - a.pos.x, q.z - a.pos.z)).slice(0, 4);
-    a.swimTo = near.length ? a.rng.pick(near) : null;
-    a.timer = 40;
+    a.swimTo = stair ?? (near.length ? a.rng.pick(near) : null);
+    if (stair) a.course = way!.path;
+    a.timer = stair ? 20 + way!.path.length * 1.6 : 40;
     a.mood = a.rng.next() < 0.24 ? 'back' : 'swim';
     a.style = 0;
     a.speed = a.speed > 0.92 || a.speed < 0.4 ? 0.45 + a.rng.next() * 0.35 : a.speed;
@@ -1837,7 +1866,7 @@ export class PlayMode {
         a.timer -= dt;
         if (a.state === 'float') {
           a.vx = a.vz = 0;
-          this.keepOff(a.pos, this.around(a.pos.x, a.pos.z, 1), 0.34, dt);
+          this.keepOff(a.pos, this.around(a.pos.x, a.pos.z, 1.5), 0.45, dt);
           if (a.timer <= 0) this.toSwim(a);
           return;
         }
@@ -1846,7 +1875,7 @@ export class PlayMode {
         const dx = tg.x - a.pos.x,
           dz = tg.z - a.pos.z;
         const d = Math.hypot(dx, dz);
-        if (d < 0.9 && this.agents.some((b) => b !== a && ((b.state === 'climbout' && Math.hypot(b.to.x - tg.ex, b.to.z - tg.ez) < 0.7) || (b.mod?.p.uid === tg.uid && b.state !== 'climbout' && Math.hypot(b.pos.x - tg.ex, b.pos.z - tg.ez) < 0.45)))) {
+        if (d < 1.25 && this.agents.some((b) => b !== a && ((b.state === 'climbout' && Math.hypot(b.to.x - tg.ex, b.to.z - tg.ez) < 0.7) || (b.mod?.p.uid === tg.uid && b.state !== 'climbout' && Math.hypot(b.pos.x - tg.ex, b.pos.z - tg.ez) < 0.45)))) {
           // l'accès est pris : on attend son tour dans l'eau
           a.state = 'float';
           a.timer = 1 + a.rng.next();
@@ -1865,11 +1894,21 @@ export class PlayMode {
           a.dur = 2.1;
           return;
         }
-        let vx = dx / d,
-          vz = dz / d;
         const close = this.around(a.pos.x, a.pos.z, 2.5);
+        // suivre le trajet : viser le point le plus lointain que rien ne masque
+        const way = a.course;
+        while (a.leg < way.length - 1 && (Math.hypot(way[a.leg].x - a.pos.x, way[a.leg].z - a.pos.z) < 0.5 || this.openWater(a.pos.x, a.pos.z, way[a.leg + 1], Math.min(3, Math.hypot(way[a.leg + 1].x - a.pos.x, way[a.leg + 1].z - a.pos.z)), close))) {
+          if (Math.hypot(way[a.leg + 1].x - a.pos.x, way[a.leg + 1].z - a.pos.z) > 3) break;
+          a.leg++;
+        }
+        const on = way.length && a.leg < way.length - 1 && d > 1 ? way[a.leg] : null;
+        const gx = on ? on.x - a.pos.x : dx,
+          gz = on ? on.z - a.pos.z : dz,
+          gl = Math.hypot(gx, gz) || 1;
+        let vx = gx / gl,
+          vz = gz / gl;
         // contourner les modules, sauf si la voie est libre jusqu'à l'accès
-        if (!this.openWater(a.pos.x, a.pos.z, tg, Math.min(d, 3), close))
+        if (!on && !this.openWater(a.pos.x, a.pos.z, tg, Math.min(d, 3), close))
           for (const mi of close) {
             const l = this.local(mi, a.pos.x, a.pos.z);
             const cx = clamp(l.x, -mi.s.L / 2, mi.s.L / 2),

@@ -50,7 +50,8 @@ async function field(type: string): Promise<Field> {
   return f;
 }
 
-export async function run(project: Project, seconds: number, stats: Map<string, Tally>) {
+/** Visite d'un parc lancée hors navigateur, avec ses baigneurs. */
+export async function visit(project: Project) {
   const data = parsePeople(buf('public/people/people.bin'));
   const st = await stage(project);
   for (const m of project.modules) await field(m.type);
@@ -64,6 +65,11 @@ export async function run(project: Project, seconds: number, stats: Map<string, 
   play.buildWorld();
   play.spawnGuards();
   play.spawn(Math.min(90, 8 + project.modules.length * 2));
+  return play;
+}
+
+export async function run(project: Project, seconds: number, stats: Map<string, Tally>) {
+  const play = await visit(project);
   const who = new Map<Actor, any>();
   for (const a of [...play.agents, ...play.guards]) who.set(a.actor, a);
   const mods = project.modules.map((m) => ({ m, s: spec(m.type), f: fields.get(m.type)!, r: Math.hypot(spec(m.type).L, spec(m.type).W) / 2 + 1 }));

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ModuleSpec } from '../core/types';
 import { flatShape, rbox, tube } from './builders';
 
 /*
@@ -358,6 +359,8 @@ export function stepUp(g: G, x: number, z: number, ry: number, w = 1.7, out = 0.
   p.rotation.y = -ry;
   put(g, p, x, 0, z);
 }
+/** Toutes les marches d'un module, telles que le catalogue les place. */
+export const steps = (g: G, s: ModuleSpec) => s.steps.forEach((p) => stepUp(g, p.x, p.z, p.a, p.w, p.out));
 /** Échelle souple grise, barreau bleu en bas. */
 export function ladder(p: G, x: number, z: number, w = 0.42, depth = 0.62) {
   const m = mats();

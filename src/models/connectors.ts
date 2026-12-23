@@ -1,6 +1,6 @@
 import type { ModuleSpec } from '../core/types';
 import { flatShape, rbox } from './builders';
-import { bar, BLUE, RED, TOP, Y0, frogTex, hull, ladder, lathe, logo, mark, mats, numTex, pad, pads, pipe, put, seams, slab, stepUp, sweep, textTex, type G, type P3, type Station } from './kit';
+import { bar, BLUE, RED, TOP, Y0, frogTex, hull, ladder, lathe, logo, mark, mats, numTex, pad, pads, pipe, put, seams, slab, steps, sweep, textTex, type G, type P3, type Station } from './kit';
 
 /* Connecteurs, accès et postes de surveillance, d'après leurs rendus officiels. */
 
@@ -22,7 +22,7 @@ export function arcStations(s: ModuleSpec, t0: number, t1: number, w: number, h:
     return { p: [p[0], y, p[2]] as P3, w, h };
   });
 }
-function flatTurn(g: G, s: ModuleSpec, steps: { t: number; side: 1 | -1 }[], innerPad = false) {
+function flatTurn(g: G, s: ModuleSpec, innerPad = false) {
   const m = mats();
   put(g, sweep(arcStations(s, 0.07, 0.93, 2, 0.3), m.green, { n: 6 }));
   for (const [t0, t1] of [[0, 0.1], [0.9, 1]]) put(g, sweep(arcStations(s, t0, t1, 2, 0.31, 0.03, 4), m.blue, { n: 6 }));
@@ -31,11 +31,7 @@ function flatTurn(g: G, s: ModuleSpec, steps: { t: number; side: 1 | -1 }[], inn
   put(g, rbox(1.64, 0.17, 0.1, m.yellow, 0.05), b.x, 0.01, b.z + 0.035);
   // coutures concentriques
   for (const off of [-0.6, -0.2, 0.2, 0.6]) put(g, sweep(arcStations(s, 0.12, 0.88, 0.025, 0.014, TOP + 0.003, 24, off), m.greenDark, { n: 6, seg: 6, round: 0 }));
-  for (const st of steps) {
-    const p = arcPath(s, st.t, st.side * 0.98);
-    const q = arcPath(s, st.t, st.side * 1.98);
-    stepUp(g, p[0], p[2], Math.atan2(q[2] - p[2], q[0] - p[0]), 1.45, 0.5);
-  }
+  steps(g, s);
   if (innerPad) {
     const p = arcPath(s, 0.5, -1.05);
     pad(g, p[0], p[2], (-3 * PI) / 4, 1.6, 0.4);
@@ -53,21 +49,21 @@ const base: Make = (g) => {
   seams(g, -0.95, 0.95, 1.9, 7);
   mark(g, logo(), 1.2, 0.6, [0, TOP + 0.012, 0], [0, 1, 0], [-1, 0, 0]);
 };
-const baseSus: Make = (g) => {
+const baseSus: Make = (g, s) => {
   const m = mats();
   put(g, slab([[-0.95, -1], [-0.4, -0.94], [0, -0.9], [0.4, -0.94], [0.95, -1], [0.95, 1], [0.4, 0.94], [0, 0.9], [-0.4, 0.94], [-0.95, 1]], m.green, TOP, Y0, [], 3), 0, Y0);
   pads(g, 2.9);
-  for (const z of [-1, 1]) stepUp(g, 0, z * 0.86, (z * PI) / 2, 1.8, 0.64);
+  steps(g, s);
   mark(g, logo(), 1.2, 0.6, [0, TOP + 0.012, 0], [0, 1, 0], [-1, 0, 0]);
 };
 /** T-Connect SUS — trois plots et une marche côté +x. */
-const tee: Make = (g) => {
+const tee: Make = (g, s) => {
   const m = mats();
   put(g, rbox(2.1, 0.3, 2.1, m.green, 0.1), 0.02, 0.03);
   pad(g, -1.22, 0, PI, 2.3);
   pad(g, 0, -1.22, -PI / 2, 2.3);
   pad(g, 0, 1.22, PI / 2, 2.3);
-  stepUp(g, 0.95, 0, 0, 1.75, 0.58);
+  steps(g, s);
   for (let i = 1; i < 6; i++) put(g, bar(0.022, 0.012, 1.85, m.greenDark), -0.95 + i * 0.32, TOP + 0.001);
   mark(g, logo(), 1.2, 0.6, [0, TOP + 0.012, 0], [0, 1, 0], [-1, 0, 0]);
 };
@@ -136,12 +132,12 @@ const step6: Make = (g) => {
   mark(g, logo(), 1.2, 0.6, [0.55, TOP + 0.012, 0], [0, 1, 0], [-1, 0, 0]);
 };
 /** StartGate SUS — grand quai à cinq marches et portique « Start Gate ». */
-const startGate: Make = (g) => {
+const startGate: Make = (g, s) => {
   const m = mats();
   put(g, rbox(2.3, 0.3, 5.1, m.green, 0.1), 0.1, 0.03);
   for (const s of [-1, 1]) pad(g, 0.1, s * 2.72, (s * PI) / 2, 2.3, 0.5);
   pad(g, 1.36, 0, 0, 2, 0.48);
-  for (let i = 0; i < 5; i++) stepUp(g, -0.95, -2.2 + i * 1.1, PI, 1.06, 0.62);
+  steps(g, s);
   for (let i = -5; i <= 5; i++) put(g, bar(2.1, 0.012, 0.022, m.greenDark), 0.1, TOP + 0.001, i * 0.42);
   const yT = 2.95;
   for (const s of [-1, 1]) {
@@ -158,7 +154,7 @@ const startGate: Make = (g) => {
   }
 };
 /** ComeBack SUS — traversée plate, deux larges marches latérales. */
-const comeback: Make = (g) => {
+const comeback: Make = (g, spec) => {
   const m = mats();
   put(g, rbox(2.1, 0.3, 2.4, m.green, 0.1), 0, 0.03);
   pads(g, 3, 2.2);
@@ -166,8 +162,8 @@ const comeback: Make = (g) => {
     // croissant jaune, bourrelet vert, puis marche
     put(g, slab([[-1.15, s * 1.0], [0, s * 1.3], [1.15, s * 1.0], [1.5, s * 1.55], [1.15, s * 1.95], [0, s * 1.8], [-1.15, s * 1.95], [-1.5, s * 1.55]], m.yellow, TOP + 0.02, Y0, [], 4), 0, Y0);
     put(g, sweep([-1.42, -0.95, -0.45, 0, 0.45, 0.95, 1.42].map((x) => ({ p: [x, 0.16, s * (1.78 + 0.14 * (x / 1.42) ** 2)] as P3, w: 0.34, h: 0.5 })), m.green, { n: 3 }));
-    stepUp(g, 0, s * 1.82, (s * PI) / 2, 1.9, 0.6);
   }
+  steps(g, spec);
   mark(g, logo(), 1.4, 0.7, [0, TOP + 0.012, 0], [0, 1, 0], [-1, 0, 0]);
 };
 
@@ -248,15 +244,15 @@ const watchSpot: Make = (g, s) => {
   parasol(g, 0.1, 1.2, 0, 3.5, 1.2);
   mark(g, logo(), 1.0, 0.5, [Math.cos(1) * 1.28, 0.7, Math.sin(1) * 1.28], [Math.cos(1), 0.3, Math.sin(1)]);
 };
-const watchRaft: Make = (g) => {
+const watchRaft: Make = (g, s) => {
   const m = mats();
   const c = 1.95,
     k = 1.3;
   put(g, slab([[-c, -k], [-k, -c], [k, -c], [c, -k], [c, k], [k, c], [-k, c], [-c, k]], m.green, 0.24, Y0, [], 3), 0, Y0);
   for (const [x, z, r] of [[c - 0.05, 0, 0], [-c + 0.05, 0, PI], [0, -c + 0.05, -PI / 2], [0, c - 0.05, PI / 2]]) {
-    if (r === 0 || r === PI / 2) stepUp(g, x, z, r, 1.7, 0.6);
-    else pad(g, x * 1.03, z * 1.03, r, 2, 0.5);
+    if (r !== 0 && r !== PI / 2) pad(g, x * 1.03, z * 1.03, r, 2, 0.5);
   }
+  steps(g, s);
   put(g, lathe([[0, 0.2], [0.85, 0.2], [0.85, 0.255], [0, 0.26]], m.yellow, 36), -0.75, 0, 0.6);
   parasol(g, -0.75, 0.24, 0.6, 2.5, 1.15);
   const bench = rbox(2.3, 0.42, 0.55, m.greenDark, 0.14);
@@ -285,9 +281,9 @@ export const CONNECTORS: Record<string, Make> = {
   step6,
   'startgate-sus': startGate,
   'comeback-sus': comeback,
-  'l-connect-sus': (g, s) => flatTurn(g, s, [{ t: 0.76, side: 1 }, { t: 0.72, side: -1 }]),
-  'r-connect-sus': (g, s) => flatTurn(g, s, [{ t: 0.24, side: 1 }, { t: 0.28, side: -1 }]),
-  'turn-sus': (g, s) => flatTurn(g, s, [{ t: 0.76, side: 1 }], true),
+  'l-connect-sus': (g, s) => flatTurn(g, s),
+  'r-connect-sus': (g, s) => flatTurn(g, s),
+  'turn-sus': (g, s) => flatTurn(g, s, true),
   doublecurve: doubleCurve,
   roundabout,
   watcharound: watchAround,

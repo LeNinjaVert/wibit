@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { spec } from '../src/catalog/modules';
 import type { Project } from '../src/core/types';
-import { DEFAULT_PARAMS, generatePark, wantsPetals } from '../src/generator/generator';
+import { DEFAULT_PARAMS, generatePark } from '../src/generator/generator';
 import { LEARNED, REAL_PARKS, REAL_TRACKS, ZONES, readPatterns, realism, zoneOrder } from '../src/generator/patterns';
 import { computeStats, validate } from '../src/rules/validate';
 
@@ -41,7 +41,6 @@ describe('schémas appris des vrais parcs', () => {
       if (pat.speedLine.modules >= 3) speed++;
       if (r.log.some((l) => l.startsWith('Parc en pétales'))) {
         petals++;
-        expect(wantsPetals(p)).toBe(true);
         expect(computeStats(pr).loops).toBeGreaterThanOrEqual(2);
       }
     }

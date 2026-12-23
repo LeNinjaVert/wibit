@@ -1,3 +1,4 @@
+import { stepsOf } from './steps';
 import type { Category, ModelSpec, ModuleSpec, PortSpec, Role, ZoneSpec } from '../core/types';
 
 /*
@@ -77,16 +78,18 @@ interface Def {
   cap?: number;
   price?: number;
   anchors?: number;
-  stepUp?: boolean;
   loopCorner?: boolean;
   displaySize?: string;
 }
 
 function m(d: Def): ModuleSpec {
   const area = d.L * d.W;
+  const steps = stepsOf(d);
   return {
     ...d,
     zones: d.zones ?? [],
+    steps,
+    stepUp: steps.length > 0 && d.role !== 'watch',
     cap: d.cap ?? Math.min(d.role === 'connector' ? 6 : 14, Math.max(2, Math.round(area / 2.8))),
     price: d.price ?? round50(2500 + area * 300 + area * Math.max(d.H, 0.3) * 90),
     anchors: d.anchors ?? Math.max(d.role === 'standalone' ? 2 : 1, Math.ceil(area / 12) + (d.H >= 3 ? 2 : 0)),
@@ -151,9 +154,9 @@ export const MODULES: ModuleSpec[] = [
   m({ id: 'zigzag', name: 'ZigZag', category: 'fun', role: 'obstacle', L: 6, W: 3, H: 0.8, depth: 1.3, diff: 2, ports: ends(6), model: { kind: 'humps', n: 4, style: 'zigzag' }, desc: 'Course avec montée ou raccourcis en sautant.' }),
 
   // ===== MatchTrack (pistes doubles de compétition)
-  m({ id: 'launchgate', name: 'LaunchGate', category: 'matchtrack', role: 'entry', L: 3, W: 4.9, H: 2.4, depth: 1.4, diff: 2, ports: head(3, 4), stepUp: true, model: { kind: 'launchgate' }, desc: 'Départ de course sur deux pistes.' }),
+  m({ id: 'launchgate', name: 'LaunchGate', category: 'matchtrack', role: 'entry', L: 3, W: 4.9, H: 2.4, depth: 1.4, diff: 2, ports: head(3, 4), model: { kind: 'launchgate' }, desc: 'Départ de course sur deux pistes.' }),
   m({ id: 'battlelogs', name: 'BattleLogs', category: 'matchtrack', role: 'tower', L: 6, W: 4, H: 2.9, depth: 1.4, diff: 4, ports: ends(6, 4), model: { kind: 'bars', style: 'battle' }, desc: 'Pousser l’adversaire hors de la piste.' }),
-  m({ id: 'comeback-sus', name: 'ComeBack SUS', category: 'matchtrack', role: 'connector', L: 3, W: 4.9, H: 1.2, depth: 1.2, diff: 1, ports: ends(3, 4), stepUp: true, model: { kind: 'flat', variant: 'sus' }, desc: 'Aide les concurrents à remonter sur la piste.' }),
+  m({ id: 'comeback-sus', name: 'ComeBack SUS', category: 'matchtrack', role: 'connector', L: 3, W: 4.9, H: 1.2, depth: 1.2, diff: 1, ports: ends(3, 4), model: { kind: 'flat', variant: 'sus' }, desc: 'Aide les concurrents à remonter sur la piste.' }),
   m({ id: 'gapjump', name: 'GapJump', category: 'matchtrack', role: 'obstacle', L: 6, W: 4, H: 1.6, depth: 1.7, diff: 4, ports: ends(6, 4), model: { kind: 'gapjump' }, desc: 'Sauts étroits et glissants.' }),
   m({ id: 'hangshake', name: 'HangShake', category: 'matchtrack', role: 'obstacle', L: 6, W: 4, H: 2.2, depth: 1.6, diff: 5, ports: ends(6, 4), model: { kind: 'bars', style: 'hang' }, desc: 'Suspension sur un tapis mobile.' }),
   m({ id: 'overclimb', name: 'OverClimb', category: 'matchtrack', role: 'tower', L: 6, W: 5.4, H: 3, depth: 2.1, diff: 4, ports: ends(6, 4), model: { kind: 'ramp', profile: 'twin' }, desc: 'Montée raide puis descente.' }),
@@ -168,18 +171,18 @@ export const MODULES: ModuleSpec[] = [
 
   // ===== Technique (bases, jonctions, entrées)
   m({ id: 'base', name: 'Base', category: 'technical', role: 'entry', L: 3, W: 2, H: 0.3, depth: 1.2, diff: 1, ports: ends(3), model: { kind: 'flat', variant: 'base' }, desc: 'Point de départ d’une combinaison.' }),
-  m({ id: 'base-sus', name: 'Base SUS', category: 'technical', role: 'entry', L: 2.9, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: ends(2.9), stepUp: true, model: { kind: 'flat', variant: 'sus' }, desc: 'Base avec système de remontée (step-up).', displaySize: '3 × 2,9 m' }),
+  m({ id: 'base-sus', name: 'Base SUS', category: 'technical', role: 'entry', L: 2.9, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: ends(2.9), model: { kind: 'flat', variant: 'sus' }, desc: 'Base avec système de remontée (step-up).', displaySize: '3 × 2,9 m' }),
   m({ id: 'guardtower', name: 'GuardTower', category: 'watch', role: 'watch', L: 6, W: 3, H: 4, depth: 1.9, diff: 1, ports: ends(6), model: { kind: 'tower', levels: 2, slide: 'none', top: 'guard' }, desc: 'Poste de sauveteur surélevé.', cap: 2 }),
   m({ id: 'junction', name: 'Junction', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: four(3, 3), model: { kind: 'flat', variant: 'junction' }, desc: 'Se connecte sur les quatre côtés.' }),
-  m({ id: 'l-connect-sus', name: 'L-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), stepUp: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
-  m({ id: 'r-connect-sus', name: 'R-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), stepUp: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
+  m({ id: 'l-connect-sus', name: 'L-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
+  m({ id: 'r-connect-sus', name: 'R-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
   m({ id: 'sidekick', name: 'SideKick', category: 'technical', role: 'connector', L: 2.5, W: 2.5, H: 0.3, depth: 1.2, diff: 1, ports: [P('a', -1.25, 0, -1, 0), P('c', 0, -1.25, 0, -1)], model: { kind: 'flat', variant: 'sidekick' }, desc: 'Permet un virage à 90°.' }),
-  m({ id: 'startgate-sus', name: 'StartGate SUS', category: 'technical', role: 'entry', L: 3.2, W: 6, H: 3.1, depth: 1.2, diff: 1, ports: head(3.2, 4), stepUp: true, model: { kind: 'launchgate', wide: true }, desc: 'Entrée step-up jusqu’à six personnes.', displaySize: '6 × 3,2 m' }),
-  m({ id: 'step', name: 'Step', category: 'technical', role: 'entry', L: 2, W: 2, H: 0.3, depth: 1.2, diff: 1, ports: head(2), stepUp: true, model: { kind: 'flat', variant: 'step' }, desc: 'Accès facile au parc.' }),
-  m({ id: 'step6', name: 'Step 6', category: 'technical', role: 'entry', L: 3, W: 6.3, H: 0.3, depth: 1.2, diff: 1, ports: head(3, 4), stepUp: true, model: { kind: 'flat', variant: 'step' }, desc: 'Accès jusqu’à six personnes simultanément.', displaySize: '6,3 × 3 m' }),
-  m({ id: 't-connect-sus', name: 'T-Connect SUS', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: tee(3, 3), stepUp: true, model: { kind: 'flat', variant: 'tee' }, desc: 'Crée plusieurs chemins, entrée step-up.' }),
+  m({ id: 'startgate-sus', name: 'StartGate SUS', category: 'technical', role: 'entry', L: 3.2, W: 6, H: 3.1, depth: 1.2, diff: 1, ports: head(3.2, 4), model: { kind: 'launchgate', wide: true }, desc: 'Entrée step-up jusqu’à six personnes.', displaySize: '6 × 3,2 m' }),
+  m({ id: 'step', name: 'Step', category: 'technical', role: 'entry', L: 2, W: 2, H: 0.3, depth: 1.2, diff: 1, ports: head(2), model: { kind: 'flat', variant: 'step' }, desc: 'Accès facile au parc.' }),
+  m({ id: 'step6', name: 'Step 6', category: 'technical', role: 'entry', L: 3, W: 6.3, H: 0.3, depth: 1.2, diff: 1, ports: head(3, 4), model: { kind: 'flat', variant: 'step' }, desc: 'Accès jusqu’à six personnes simultanément.', displaySize: '6,3 × 3 m' }),
+  m({ id: 't-connect-sus', name: 'T-Connect SUS', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: tee(3, 3), model: { kind: 'flat', variant: 'tee' }, desc: 'Crée plusieurs chemins, entrée step-up.' }),
   m({ id: 'takeoff', name: 'TakeOff', category: 'technical', role: 'terminal', L: 2, W: 1.5, H: 0.3, depth: 1.2, diff: 1, ports: tail(2, 1.5), zones: [exitX(2, 2.5, 2.5, 'jump')], model: { kind: 'flat', variant: 'takeoff' }, desc: 'Point de remise à l’eau.', cap: 2 }),
-  m({ id: 'turn-sus', name: 'Turn SUS', category: 'technical', role: 'connector', L: 5.5, W: 5.5, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 5.5), stepUp: true, loopCorner: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Virage de boucle tourné vers l’intérieur, avec step-up.' }),
+  m({ id: 'turn-sus', name: 'Turn SUS', category: 'technical', role: 'connector', L: 5.5, W: 5.5, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 5.5), loopCorner: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Virage de boucle tourné vers l’intérieur, avec step-up.' }),
   m({ id: 'y-connect', name: 'Y-Connect', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: yConn(3, 3), model: { kind: 'flat', variant: 'y' }, desc: 'Plusieurs chemins et directions dans une InfinityLoop.' }),
 
   // ===== Modules autonomes
