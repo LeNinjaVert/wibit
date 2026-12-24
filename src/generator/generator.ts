@@ -1,3 +1,4 @@
+import { alignedRot } from '../core/snap';
 import { placeSteps, speedLine } from './reboarding';
 import { MODULES, spec } from '../catalog/modules';
 import { angleOf, moduleOBB, obbDistance, obbOverlap, pointInOBB, snapTransform, worldPorts, zoneOBB, type OBB } from '../core/geometry';
@@ -835,6 +836,7 @@ export class Builder {
           z: by ? by.cz + Math.sin(a) * d : bb.minZ + this.rng.next() * (bb.maxZ - bb.minZ),
           rot: (this.rng.int(0, 3) * Math.PI) / 2,
         };
+        tf.rot += alignedRot(tf.x, tf.z, this.mods); // d'équerre avec le parc voisin
         const o = moduleOBB(tf, s, 2);
         if ([...this.obbs.values()].some((om) => obbOverlap(o, om, 0))) continue;
         if (this.fits(s, tf, null)) {

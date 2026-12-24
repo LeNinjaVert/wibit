@@ -51,19 +51,37 @@ export function attachTo(type: string, anchor: Placed, all: Placed[], site: Site
   return null;
 }
 
-/** Cherche un emplacement libre près de (x, z) en spirale. */
+/**
+ * Angle qui met un module posé en (x, z) d'équerre avec le parc : chaque module vote pour sa direction,
+ * d'autant plus fort qu'il est long et proche. Le grand côté suit celui des voisins. Plan d'eau vide : 0.
+ */
+export function alignedRot(x: number, z: number, all: Placed[]): number {
+  const votes = all.map((m) => {
+    const s = spec(m.type);
+    return { rot: m.rot, w: Math.max(s.L, s.W) / (1 + ((m.x - x) ** 2 + (m.z - z) ** 2) / 64) };
+  });
+  if (!votes.length) return 0;
+  // écart entre deux directions, à « turn » près (quart de tour pour l'équerre, demi-tour pour le sens de la longueur)
+  const gap = (a: number, b: number, turn: number) => Math.abs(a - b - Math.round((a - b) / turn) * turn);
+  const support = (rot: number, turn: number) => votes.reduce((n, v) => n + (gap(v.rot, rot, turn) < 0.06 ? v.w : 0), 0);
+  const best = votes.reduce((a, v) => (support(v.rot, Math.PI / 2) > support(a, Math.PI / 2) + 1e-9 ? v.rot : a), votes[0].rot);
+  return normAngle(support(best + Math.PI / 2, Math.PI) > support(best, Math.PI) + 1e-9 ? best + Math.PI / 2 : best);
+}
+
+/** Cherche un emplacement libre près de (x, z) en spirale, d'équerre avec le parc. */
 export function freeSpot(type: string, x: number, z: number, all: Placed[], site: Site): { x: number; z: number; rot: number } {
   const s = spec(type);
+  const rot = alignedRot(x, z, all);
   for (let r = 0; r < 60; r += 1.5) {
     const n = Math.max(1, Math.round(r * 2));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const tf = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, rot: 0 };
+      const tf = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, rot };
       const o = moduleOBB(tf, s, 1);
       if (!obbInsideSite(o, siteOutline(site), 2)) continue;
       if (all.some((q) => obbOverlap(o, moduleOBB(q, spec(q.type)), 0))) continue;
       return tf;
     }
   }
-  return { x, z, rot: 0 };
+  return { x, z, rot };
 }

@@ -1,6 +1,6 @@
 import { APP_NAME, CLIENT_NAME, PRODUCT_NAME } from './brand';
 import { MODULES, spec } from './catalog/modules';
-import { attachTo, findSnap, freeSpot } from './core/snap';
+import { alignedRot, attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
 import { Store } from './editor/store';
 import { naturalOutline } from './core/region';
@@ -156,7 +156,7 @@ function addModule(type: string, at?: { x: number; z: number }) {
   if (!at && sel.length === 1 && s.ports.length) tf = attachTo(type, sel[0], project.modules, project.site);
   if (!tf) {
     const c = at ?? viewport.centerOfView();
-    tf = at ? { x: at.x, z: at.z, rot: 0 } : freeSpot(type, c.x, c.z, project.modules, project.site);
+    tf = at ? { x: at.x, z: at.z, rot: alignedRot(at.x, at.z, project.modules) } : freeSpot(type, c.x, c.z, project.modules, project.site);
     const snap = findSnap({ uid: '_', type, ...tf }, project.modules);
     if (snap) tf = snap;
   }
