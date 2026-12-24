@@ -29,7 +29,7 @@ import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { BLOCKS, esc, h, headArt, initCatalog, moduleArt, showArt, renderHotbar, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
+import { BLOCKS, esc, h, headArt, initCatalog, moduleArt, showArt, renderHotbar, typeSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
 import { helpFlyout, initTips, offerTour, renderHint, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
 import { hintFor } from './core/hints';
 import { rangeShort } from './core/edition';
@@ -394,12 +394,15 @@ function rewind(way: 'undo' | 'redo') {
   if (after.length && before.size && !after.some((m) => before.has(m.uid))) viewport.frameAll();
 }
 
-/** Panneau « Écrire » : une demande, ou un mot en modules, lisible vu du ciel. */
+/** Le panneau a déjà été ouvert : le bouton n'a plus besoin d'attirer l'œil. */
+let writeSeen = false;
+/** Panneau « Écrivez votre parc » : une demande, ou un mot en modules, lisible vu du ciel. */
 const write = initWrite({
   show: (tab) => (tab === 'ask' ? assistant.shown() : word.shown()),
   toggled: () => {
     viewport.setAside(write.isOpen() && innerWidth > 960 ? 396 : 0);
     if (write.isOpen()) {
+      writeSeen = true;
       closeFlyout();
       catalog.close();
     }
@@ -669,6 +672,7 @@ function refreshHotbar() {
   });
 }
 renderThumbnails(MODULES, onThumb);
+typeSamples(() => writeSeen);
 
 // ------------------------------------------------ outils & panneaux latéraux
 
@@ -1839,7 +1843,7 @@ const hintDo = (d: HintDo) => {
 }
 
 const TOUR = (): Stop[] => [
-  { target: '#hotbar', title: 'Composer le parc', text: '« Parc surprise » en invente un en un clic, « Sur mesure » suit vos réglages, « Écrire » répond à vos demandes, et « Ajouter un module » ouvre le catalogue.' },
+  { target: '#hotbar', title: 'Composer le parc', text: '« Parc surprise » en invente un en un clic, « Sur mesure » suit vos réglages, « Écrivez votre parc » répond à vos demandes, et « Ajouter un module » ouvre le catalogue.' },
   { target: '#toolrail', title: 'Choisir son terrain', text: 'Plan d’eau règle les dimensions ou retrouve votre vrai lac sur la carte. Modèles propose des parcs prêts à l’emploi.' },
   { target: '#viewbar', title: 'Regarder sous tous les angles', text: 'Zoomez, passez en 3D ou en vue du dessus. Avec la souris : clic molette pour tourner, clic droit pour décaler.' },
   { target: '#hud', title: 'Le bilan du parc', text: 'Score, prix et capacité, à jour à chaque modification. Dépliez-le pour les conseils.' + (isMax() ? ' Le dossier du parc s’imprime depuis cette carte.' : ' Un conseiller peut aussi regarder votre parc avec vous.') },
@@ -1880,8 +1884,8 @@ const HELP = (): HelpTopic[] => [
   { q: 'Relier deux modules', a: 'Approchez un module d’un autre : il s’accroche tout seul au point de connexion le plus proche. Si un module est sélectionné, le suivant se pose à sa suite.' },
   { q: 'Déplacer ou pivoter', a: 'Glissez le module pour le déplacer. La touche R, ou les boutons de sa fiche en bas à droite, le font pivoter.' },
   { q: 'Changer de plan d’eau', a: '« Plan d’eau », dans la colonne de gauche, règle les dimensions et la profondeur. Pour repartir d’un autre terrain, passez par Fichier, puis « Nouveau parc ».', show: '#toolrail' },
-  { q: 'Demander un parc ou une retouche', a: '« Écrire », puis « Une demande » : décrivez votre projet, demandez un changement (« ajoute un toboggan », « enlève les tours ») ou posez une question.', show: '[data-action=write]' },
-  { q: 'Écrire un mot vu du ciel', a: '« Écrire », puis « Un mot sur l’eau » : lettres, chiffres, ponctuation simple et cœur se composent en modules. Le mot remplace le parc ou se pose à côté, et la vue passe au-dessus pour le lire.', show: '[data-action=write]' },
+  { q: 'Demander un parc ou une retouche', a: '« Écrivez votre parc », puis « Une demande » : décrivez votre projet, demandez un changement (« ajoute un toboggan », « enlève les tours ») ou posez une question.', show: '[data-action=write]' },
+  { q: 'Écrire un mot vu du ciel', a: '« Écrivez votre parc », puis « Un mot sur l’eau » : lettres, chiffres, ponctuation simple et cœur se composent en modules. Le mot remplace le parc ou se pose à côté, et la vue passe au-dessus pour le lire.', show: '[data-action=write]' },
   { q: 'Corriger une erreur', a: 'Le bilan, en haut à droite, liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '#hud' },
   { q: 'Remonter quand on tombe à l’eau', a: 'Les repères turquoise montrent les marches, qui sont sous l’eau. Affichage, puis « Distance à la nage jusqu’à une marche », colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.', show: '#hud' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
@@ -1905,7 +1909,7 @@ function showBusiness() {
 async function publishPark() {
   if (!store.project.modules.length) return toast('Construisez d’abord votre parc.');
   if (store.derived.issues.some((i) => i.level === 'error')) {
-    toast('Corrigez d’abord les erreurs du parc : tapez « corrige les erreurs » dans « Écrire », ou ouvrez le bilan.', 5000);
+    toast('Corrigez d’abord les erreurs du parc : tapez « corrige les erreurs » dans « Écrivez votre parc », ou ouvrez le bilan.', 5000);
     return;
   }
   // photo prise sans sélection ni repères

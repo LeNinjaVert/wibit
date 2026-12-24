@@ -172,7 +172,7 @@
 .hotbar {
   gap: 8px;
   padding: 8px;
-  max-width: calc(100vw - var(--rail) - 400px);
+  max-width: calc(100vw - var(--rail) - 500px);
 }
 .slot-catalog,
 .btn-generate {
@@ -333,8 +333,7 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.gen-set:hover,
-.gen-set.on {
+.gen-set:hover {
   background: var(--sky);
 }
 .gen-set .ico {
@@ -342,6 +341,112 @@
 }
 .gen-set[data-action='gen-settings']:hover .ico {
   transform: rotate(90deg);
+}
+/* « Écrivez votre parc » : une bulle où les points de saisie sont des modules, et des exemples qui se tapent */
+.btn-write {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 48px;
+  margin: 0 4px;
+  padding: 0 18px 0 11px;
+  border-radius: 24px;
+  background: #ffd21f;
+  color: var(--navy);
+  transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
+}
+.btn-write:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(196, 150, 0, 0.34);
+}
+.btn-write:active {
+  transform: none;
+}
+.btn-write.on {
+  box-shadow: inset 0 0 0 3px var(--navy);
+}
+.btn-write:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+.btn-write small {
+  width: 124px;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
+}
+.btn-write small::after {
+  content: '';
+  display: inline-block;
+  width: 1.5px;
+  height: 11px;
+  margin-left: 2px;
+  vertical-align: -1.5px;
+  background: currentColor;
+  animation: write-caret 1.1s steps(1) infinite;
+}
+.bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  flex: none;
+  width: 36px;
+  height: 28px;
+  border-radius: 11px;
+  background: #fff;
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  bottom: -5px;
+  border: solid transparent;
+  border-width: 0 8px 7px 0;
+  border-top: 7px solid #fff;
+  border-bottom: 0;
+}
+.bubble i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2.2px;
+  background: var(--blue);
+  animation: write-dot 1.5s ease-in-out infinite;
+}
+.bubble i:nth-child(2) {
+  background: #ff7a3d;
+  animation-delay: 0.16s;
+}
+.bubble i:nth-child(3) {
+  background: #7fa800;
+  animation-delay: 0.32s;
+}
+.btn-write:hover .bubble i {
+  animation-duration: 0.7s;
+}
+@keyframes write-dot {
+  0%,
+  55%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(-5px) rotate(12deg);
+  }
+}
+@keyframes write-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble i,
+  .btn-write small::after {
+    animation: none;
+  }
 }
 @keyframes gen-water {
   to {
@@ -413,7 +518,12 @@
   z-index: 13;
   display: flex;
   gap: 2px;
-  padding: 4px;
+  padding: 3px;
+  /* posée à même le décor : ni fond, ni cadre ; un voile léger n'apparaît qu'à l'approche de la souris */
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background 0.2s ease-out;
 }
 .viewbar button {
   display: flex;
@@ -423,14 +533,21 @@
   min-width: 36px;
   height: 36px;
   padding: 0 9px;
-  border-radius: 6px;
-  color: var(--slate);
+  border-radius: 11px;
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
+  text-shadow: 0 0 2px #001e38, 0 0 3px rgba(0, 30, 56, 0.9), 0 1px 7px rgba(0, 30, 56, 0.8);
+}
+.viewbar button .ico {
+  filter: drop-shadow(0 0 1px #001e38) drop-shadow(0 0 2px rgba(0, 30, 56, 0.85));
+}
+.viewbar:hover,
+.viewbar:focus-within {
+  background: rgba(0, 40, 74, 0.3);
 }
 .viewbar button:hover {
-  background: var(--sky);
-  color: var(--navy);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 /* ------------------------------------------------ conseil du moment */
@@ -884,18 +1001,6 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
 .btn.keep:hover .ico {
   transform: scale(1.2);
 }
-.found-back {
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  transform: translateX(-50%);
-  margin-bottom: 6px;
-  padding: 4px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.92);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
 body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   display: none;
 }
@@ -1022,10 +1127,42 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 }
 
 /* ------------------------------------------------ écrans plus étroits */
-@media (max-width: 1640px) {
+/* modules récents : autant que la barre peut en montrer entiers, à côté des commandes de vue */
+@media (max-width: 2010px) {
+  .hotbar .slot:nth-of-type(n + 8) {
+    display: none;
+  }
+}
+@media (max-width: 1775px) {
   .hotbar .slot:nth-of-type(n + 6) {
     display: none;
   }
+}
+@media (max-width: 1615px) {
+  .hotbar .slot:nth-of-type(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 1535px) {
+  .hotbar .slot:nth-of-type(n + 4) {
+    display: none;
+  }
+}
+@media (max-width: 1460px) {
+  .hotbar .slot:nth-of-type(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 1390px) {
+  .hotbar {
+    max-width: none;
+  }
+  .hotbar .vsep,
+  .hotbar .slot {
+    display: none;
+  }
+}
+@media (max-width: 1640px) {
   /* la fiche du module passe au-dessus de la barre de composition */
   .inspector {
     bottom: 106px;
@@ -1034,16 +1171,9 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     max-width: calc(100vw - var(--rail) - 640px);
   }
 }
-@media (max-width: 1500px) {
-  .hotbar .slot:nth-of-type(n + 4) {
-    display: none;
-  }
-}
 @media (max-width: 1400px) {
-  .brand-name {
-    display: none;
-  }
-  .hotbar .slot:nth-of-type(n + 3) {
+  .brand-name,
+  .viewbar span {
     display: none;
   }
 }
@@ -1051,16 +1181,9 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .user-btn > span:not(.avatar) {
     display: none;
   }
-  .hotbar .slot:nth-of-type(n + 2) {
-    display: none;
-  }
 }
 @media (max-width: 1180px) {
-  .hotbar .vsep,
-  .hotbar .slot {
-    display: none;
-  }
-  .viewbar span {
+  .gen-set[data-action='gen-settings'] span {
     display: none;
   }
   .hint-chip {
@@ -1072,22 +1195,10 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     display: none;
   }
 }
-@media (max-width: 1100px) {
-  .gen-set[data-action='gen-settings'] span {
-    display: none;
-  }
-}
-@media (max-width: 960px) {
+/* les commandes de vue passent au-dessus de la barre de composition */
+@media (max-width: 1080px) {
   .found {
     bottom: 150px;
-  }
-  .save-state:not(.todo),
-  .save-state span,
-  .top-btn > span:not(.avatar) {
-    display: none;
-  }
-  .hotbar {
-    max-width: none;
   }
   .viewbar {
     bottom: 98px;
@@ -1095,6 +1206,13 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .hint-chip {
     bottom: 154px;
     max-width: calc(100vw - var(--rail) - 40px);
+  }
+}
+@media (max-width: 960px) {
+  .save-state:not(.todo),
+  .save-state span,
+  .top-btn > span:not(.avatar) {
+    display: none;
   }
 }
 
@@ -1152,6 +1270,13 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .tool.gen {
     background: var(--blue);
     color: #fff;
+  }
+  .tool.write {
+    background: #ffd21f;
+    color: var(--navy);
+  }
+  .tool.write.on {
+    box-shadow: inset 0 0 0 2.5px var(--navy);
   }
   .tool.gen .ico {
     animation: gen-bob 2.4s ease-in-out infinite;
@@ -1215,11 +1340,16 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   }
   .found-act .btn {
     flex: 1 1 auto;
-    padding: 0 8px;
+    gap: 5px;
+    padding: 0 5px;
+    font-size: 13px;
   }
-  .found-back {
-    left: 0;
-    transform: none;
+  .found-act .found-back {
+    flex: none;
+    width: 44px;
+  }
+  .found-back span {
+    display: none;
   }
   .keep-card {
     left: 8px;

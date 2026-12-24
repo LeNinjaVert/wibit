@@ -3,7 +3,7 @@ import { h } from './panels';
 import './write.css';
 
 /*
- * « Écrire » : tout ce qui se fait au clavier, dans un seul panneau à côté du parc.
+ * « Écrivez votre parc » : tout ce qui se fait au clavier, dans un seul panneau à côté du parc.
  *   - Une demande : décrire son projet, retoucher le parc, poser une question (src/assistant/chat.ts) ;
  *   - Un mot sur l'eau : un message composé en modules (src/ui/message.ts).
  */
@@ -25,8 +25,8 @@ const TABS: [WriteTab, string, string][] = [
 ];
 
 export function initWrite(on: { show: (tab: WriteTab) => void; toggled: () => void }): WritePanel {
-  const el = h(`<section class="write-panel glass" id="write" aria-label="Écrire" hidden>
-    <div class="fly-head"><span class="badge">${icon('chat', 21)}</span><div><h2>Écrire</h2><span>Une demande, ou un mot sur l’eau</span></div><button class="icon-btn" data-a="shut" aria-label="Fermer">${icon('x', 17)}</button></div>
+  const el = h(`<section class="write-panel glass" id="write" aria-label="Écrivez votre parc" hidden>
+    <div class="fly-head"><span class="badge">${icon('chat', 21)}</span><div><h2>Écrivez votre parc</h2><span>Une demande, ou un mot sur l’eau</span></div><button class="icon-btn" data-a="shut" aria-label="Fermer">${icon('x', 17)}</button></div>
     <div class="seg write-tabs" role="tablist">${TABS.map(([v, ic, t]) => `<button type="button" role="tab" id="write-tab-${v}" aria-controls="write-${v}" data-tab="${v}">${icon(ic, 16)}<span>${t}</span></button>`).join('')}</div>
     ${TABS.map(([v]) => `<div class="write-body ${v}" role="tabpanel" id="write-${v}" aria-labelledby="write-tab-${v}" hidden></div>`).join('')}
   </section>`);

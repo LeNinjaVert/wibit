@@ -40,12 +40,12 @@ export function showFound(f: Found, on: FoundHandlers, ms = 14_000) {
   el.innerHTML = `
     <div class="found-txt"><b>${esc(f.name)}</b><span>${f.capacity} personnes, ${f.modules} modules</span>${f.moods.length ? `<div class="moods">${f.moods.map((m) => `<i>${esc(m)}</i>`).join('')}</div>` : ''}</div>
     <div class="found-act">
+      ${f.back ? `<button class="btn found-back" data-a="back" title="Revenir au parc précédent" aria-label="Revenir au parc précédent">${icon('undo', 16)}<span>Parc précédent</span></button>` : ''}
       <button class="btn" data-a="again">${icon('shuffle', 16)}<span>Un autre</span></button>
       <button class="btn" data-a="visit">${icon('play', 14)}<span>Le visiter</span></button>
       <button class="btn keep" data-a="keep">${icon('heart', 16)}<span>${f.loggedIn ? 'L’enregistrer' : 'Je le garde'}</span></button>
     </div>
-    <button class="hint-x" data-a="close" aria-label="Fermer">${icon('x', 15)}</button>
-    ${f.back ? '<button class="link-btn found-back" data-a="back">Revenir au parc précédent</button>' : ''}`;
+    <button class="hint-x" data-a="close" aria-label="Fermer">${icon('x', 15)}</button>`;
   const act = (a: string, fn: () => void) => el.querySelector<HTMLElement>(`[data-a=${a}]`)?.addEventListener('click', fn);
   act('again', on.again);
   act('keep', on.keep);
