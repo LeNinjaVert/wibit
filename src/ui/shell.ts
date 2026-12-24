@@ -1,9 +1,10 @@
 import { CLIENT_NAME, PRODUCT_NAME } from '../brand';
 import { icon } from './icons';
 import LOGO from './logo.svg?raw';
+import PARC from './parc.svg?raw';
 import WORDMARK from './wordmark.svg?raw';
 
-/* Éléments communs à toutes les pages : marque, barre du haut, connexion, modules qui flottent. */
+/* Éléments communs à toutes les pages : marque, barre du haut, connexion. */
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -35,11 +36,11 @@ export const topBar = (page: string, right: string, nav = '') => `<header class=
   <a class="home" href="/" title="Ouvrir l’outil de conception">${logoMark}<span class="brand-text">${wordmark}<small><span class="client">${CLIENT_NAME} · </span>${page}</small></span></a>
   ${nav ? `<nav>${nav}</nav>` : ''}<span class="grow"></span>${right}</header>`;
 
-/** Connexion : les modules à gauche, le formulaire à droite. */
+/** Connexion : un petit parc dans le style du logo à gauche, le formulaire à droite. */
 export const authCard = (o: { title: string; text: string; points?: string[]; form: string }) => `<div class="auth">
   <aside class="auth-side"><div class="auth-logo">${logoMark}${wordmark}</div><h2>${esc(o.title)}</h2><p>${esc(o.text)}</p>
     ${o.points ? `<ul>${o.points.map((p) => `<li>${icon('check', 16)} ${esc(p)}</li>`).join('')}</ul>` : ''}
-    <div class="flotilla" aria-hidden="true">${pics(['guard', 'tower', 'slope', 'trampoline', 'dome', 'bridge', 'roundabout'])}</div>
+    <div class="auth-parc" aria-hidden="true">${PARC}</div>
   </aside>
   <form class="auth-form" method="dialog">${o.form}</form>
 </div>`;
