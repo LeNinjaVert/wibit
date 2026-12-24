@@ -10,15 +10,15 @@ import { esc } from './panels';
 import './message.css';
 
 /*
- * « Écrire un message » : on tape un mot, il se compose en modules, vu du ciel. L'aperçu est le plan exact
+ * « Un mot sur l'eau », dans le panneau « Écrire » : on tape un mot, il se compose en modules, vu du ciel. L'aperçu est le plan exact
  * de ce qui sera posé ; le prix et les places suivent à chaque lettre.
  */
 
 export interface MessageHost {
-  site: Site;
-  audience: Audience;
+  site: () => Site;
+  audience: () => Audience;
   /** Parc déjà en place. */
-  modules: Placed[];
+  modules: () => Placed[];
   write: (m: Message, mode: 'new' | 'add', text: string) => void;
 }
 
@@ -61,35 +61,42 @@ const STYLES: [Style, string][] = [
 ];
 const IDEAS = ['BONJOUR', 'I ♥ LAC', 'ÉTÉ 2027', 'MERCI', 'SOS'];
 
-export function openMessageDialog(dlg: HTMLDialogElement, host: MessageHost, start = '') {
-  let text = start;
+export function initMessage(dlg: HTMLElement, host: MessageHost) {
+  let text = '';
   let style: Style = 'play';
   let guards = true;
   let mode: 'new' | 'add' = 'new';
   let now: Message | null = null;
-  const pool = host.site.kind === 'pool';
+  dlg.classList.add('msg');
   dlg.innerHTML = `
-    <div class="dlg-head"><h2>Écrire un message</h2><p>Votre mot se compose en modules, tous reliés, et se lit vu du ciel.</p></div>
-    <div class="dlg-body msg">
+    <div class="msg-form">
+      <label class="field full">Votre mot<textarea rows="2" maxlength="60" data-a="text" placeholder="BONJOUR" autocapitalize="characters" spellcheck="false"></textarea></label>
+      <div class="msg-ideas">${IDEAS.map((i) => `<button type="button" data-idea="${esc(i)}">${esc(i)}</button>`).join('')}<button type="button" data-heart aria-label="Ajouter un cœur">+ ♥</button></div>
+      <div class="seg" data-a="style">${STYLES.map(([v, t]) => `<button type="button" aria-pressed="${v === style}" class="${v === style ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>
       <div class="msg-sky"><div data-a="plan"></div><p data-a="empty">Tapez un mot pour le voir sur l’eau.</p></div>
       <ul class="msg-key" data-a="key" hidden></ul>
-      <label class="field full">Votre message<textarea rows="2" maxlength="60" data-a="text" placeholder="BONJOUR" autocapitalize="characters" spellcheck="false">${esc(text)}</textarea></label>
-      <div class="msg-ideas">${IDEAS.map((i) => `<button type="button" data-idea="${esc(i)}">${esc(i)}</button>`).join('')}<button type="button" data-heart aria-label="Ajouter un cœur">+ ♥</button></div>
       <p class="msg-note" data-a="note" role="status"></p>
-      <div class="seg" data-a="style">${STYLES.map(([v, t]) => `<button type="button" aria-pressed="${v === style}" class="${v === style ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div>
       <div class="msg-options">
-        ${pool ? '' : '<label class="check-pill"><input type="checkbox" data-o="guards" checked> Ajouter les postes de surveillance</label>'}
+        <label class="check-pill" data-a="guards"><input type="checkbox" data-o="guards" checked> Ajouter les postes de surveillance</label>
       </div>
-      ${host.modules.length ? `<div class="seg" data-a="mode"><button type="button" class="on" data-v="new">À la place du parc</button><button type="button" data-v="add">À côté du parc</button></div>` : ''}
+      <div class="seg" data-a="mode"><button type="button" class="on" data-v="new">À la place du parc</button><button type="button" data-v="add">À côté du parc</button></div>
     </div>
-    <div class="dlg-foot"><span class="where" data-a="sum"></span><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="go">${icon('type', 16)} Écrire sur l’eau</button></div>`;
+    <div class="msg-foot"><span class="where" data-a="sum"></span><button class="btn primary" data-a="go">${icon('type', 16)} Écrire sur l’eau</button></div>`;
   const q = <T extends HTMLElement>(a: string) => dlg.querySelector<T>(`[data-a=${a}]`)!;
   const area = q<HTMLTextAreaElement>('text');
+  /** Ce dont dépend l'aperçu, en plus du texte : le plan d'eau, le public, la présence d'un parc. */
+  let seen = '';
+  const around = () => JSON.stringify([host.site(), host.audience(), !!host.modules().length]);
   const draw = () => {
+    seen = around();
+    const site = host.site(),
+      audience = host.audience();
+    q('guards').hidden = site.kind === 'pool';
+    q('mode').hidden = !host.modules().length;
     text = area.value;
     const empty = !text.trim();
-    const keep = mode === 'add' ? host.modules : [];
-    now = empty ? null : writeMessage(text, host.site, { style, guards, keep, audience: host.audience });
+    const keep = mode === 'add' ? host.modules() : [];
+    now = empty ? null : writeMessage(text, site, { style, guards, keep, audience });
     const ok = !!now && !now.error;
     q('empty').hidden = !empty;
     q('plan').innerHTML = ok ? messagePlan(now!.modules) : '';
@@ -109,8 +116,8 @@ export function openMessageDialog(dlg: HTMLDialogElement, host: MessageHost, sta
         .filter(([f]) => n(f))
         .map(([f, t]) => `<li><i style="background:${INK[f]}"></i>${t}</li>`)
         .join('');
-      const st = computeStats({ version: 1, name: '', site: now!.site, audience: host.audience, modules: now!.modules });
-      q('sum').innerHTML = `<b>${priceText(st.total)}</b> HT · ${st.modules} modules · ${st.capacity} places · ${num(now!.width, 0)} × ${num(now!.height, 0)}\u00a0m`;
+      const st = computeStats({ version: 1, name: '', site: now!.site, audience, modules: now!.modules });
+      q('sum').innerHTML = `<b>${priceText(st.total)}</b> HT · ${st.modules} modules · ${st.capacity} places · ${num(now!.width, 0)}\u00a0×\u00a0${num(now!.height, 0)}\u00a0m`;
     } else q('sum').textContent = '';
   };
   let timer = 0;
@@ -156,16 +163,21 @@ export function openMessageDialog(dlg: HTMLDialogElement, host: MessageHost, sta
         draw();
       }),
   );
-  q('cancel').onclick = () => dlg.close();
   q('go').onclick = () => {
     clearTimeout(timer);
     draw(); // la dernière frappe compte, même si l'aperçu n'a pas eu le temps de suivre
     if (!now || now.error) return;
-    dlg.close();
     host.write(now, mode, text);
   };
-  draw();
-  dlg.showModal();
-  area.focus();
-  area.select();
+  return {
+    /** L'onglet s'affiche, avec un texte déjà proposé ou celui de la dernière fois. */
+    shown(start?: string) {
+      if (start !== undefined) area.value = start;
+      draw();
+      area.focus();
+      area.select();
+    },
+    /** Le parc ou le plan d'eau a changé pendant que l'onglet est ouvert. */
+    refresh: () => void (seen !== around() && draw()),
+  };
 }

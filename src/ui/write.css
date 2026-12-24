@@ -1,0 +1,97 @@
+/* « Écrire » : demandes et mot sur l'eau, dans un panneau à gauche du parc */
+.write-panel {
+  position: fixed;
+  left: calc(var(--rail) + 12px);
+  top: calc(var(--top) + 12px);
+  bottom: 96px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  width: 384px;
+  overflow: hidden;
+  border-radius: 14px;
+  opacity: 0.999; /* Chrome n'actualise pas la vue 3D derrière un panneau opaque qui défile */
+  animation: fly-in 0.24s cubic-bezier(0.2, 1.1, 0.4, 1);
+}
+.write-panel[hidden],
+.write-body[hidden],
+body.playing .write-panel {
+  display: none;
+}
+.write-panel .fly-head {
+  flex: none;
+  margin: 0;
+}
+.write-tabs {
+  flex: none;
+  margin: 2px 14px 10px;
+}
+.write-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.write-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* suggestions : en liste au début, puis sur une seule ligne pour laisser la place à la conversation */
+.assistant .assistant-chips {
+  flex: none;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 8px 14px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent);
+}
+.assistant .assistant-chips::after {
+  content: '';
+  flex: 0 0 18px;
+}
+.assistant .assistant-chips button {
+  flex: none;
+  white-space: nowrap;
+}
+.assistant.fresh .assistant-chips {
+  flex-wrap: wrap;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.assistant.fresh .assistant-chips button {
+  flex: 0 1 auto;
+  white-space: normal;
+}
+.assistant .assistant-log {
+  position: relative;
+  min-height: 0;
+}
+.assistant .assistant-propose {
+  flex: none;
+  margin: 0 14px 10px;
+}
+.assistant .assistant-form {
+  flex: none;
+  padding: 10px 14px 13px;
+}
+/* le panneau laisse la place : ni conseil ni proposition de visite par-dessous */
+body:has(.write-panel:not([hidden])) :is(.tour-offer, .hint-chip:not(.mode)) {
+  display: none;
+}
+@media (max-width: 760px) {
+  .write-panel {
+    left: 8px;
+    right: 8px;
+    top: calc(var(--top) + 8px);
+    bottom: calc(var(--dock) + 8px);
+    width: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .write-panel {
+    animation: none;
+  }
+}

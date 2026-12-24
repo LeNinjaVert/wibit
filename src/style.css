@@ -1237,8 +1237,7 @@ body.playing .hud,
 body.playing .inspector,
 body.playing .tooltip,
 body.playing .menu,
-body.playing .shore-bar,
-body.playing .assistant-fab {
+body.playing .shore-bar {
   display: none !important;
 }
 .play-wait {
@@ -1594,65 +1593,7 @@ body.play-idle .play-bar {
   }
 }
 
-/* ------------------------------------------------ assistant de conception */
-.assistant-fab {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 11px 16px;
-  border-radius: 999px;
-  background: var(--navy);
-  color: #fff;
-  font: 800 14px Karla, sans-serif;
-  box-shadow: var(--shadow);
-}
-.assistant-fab:hover {
-  background: #002a4d;
-}
-.assistant-fab[hidden],
-.assistant-panel[hidden] {
-  display: none;
-}
-.assistant-panel {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 30;
-  width: 380px;
-  height: max(360px, min(540px, calc(100vh - 330px)));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.assistant-panel header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 12px 12px 16px;
-  background: var(--navy);
-  color: #fff;
-  border-bottom: 3px solid var(--lime);
-}
-.assistant-panel header div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.assistant-panel header b {
-  font: 800 16px Karla, sans-serif;
-}
-.assistant-panel header span {
-  font-size: 12.5px;
-  opacity: 0.8;
-}
-.assistant-panel header .icon-btn {
-  color: #fff;
-}
+/* ------------------------------------------------ demandes par écrit (panneau « Écrire ») */
 .assistant-log {
   flex: 1;
   overflow-y: auto;
@@ -1662,32 +1603,32 @@ body.play-idle .play-bar {
   gap: 10px;
   background: #fff;
 }
-.assistant-panel .msg {
+.assistant .msg {
   max-width: 88%;
   padding: 9px 12px;
   border-radius: 10px;
   font-size: 13.5px;
   line-height: 1.45;
 }
-.assistant-panel .msg p {
+.assistant .msg p {
   margin: 0;
 }
-.assistant-panel .msg p + p {
+.assistant .msg p + p {
   margin-top: 6px;
 }
-.assistant-panel .msg.from-bot-panel {
+.assistant .msg.from-bot-panel {
   align-self: flex-start;
   background: var(--sky);
   color: var(--ink);
   border-bottom-left-radius: 3px;
 }
-.assistant-panel .msg.from-user {
+.assistant .msg.from-user {
   align-self: flex-end;
   background: var(--navy);
   color: #fff;
   border-bottom-right-radius: 3px;
 }
-.assistant-panel .msg.typing {
+.assistant .msg.typing {
   color: var(--muted);
   letter-spacing: 2px;
 }
@@ -1738,14 +1679,6 @@ body.play-idle .play-bar {
 }
 .assistant-form .btn svg {
   transform: rotate(-90deg);
-}
-@media (max-width: 560px) {
-  .assistant-panel {
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
-    width: auto;
-  }
 }
 .assistant-propose {
   margin: 0 12px 8px;
@@ -2425,10 +2358,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   margin: -4px 0 -4px -6px;
 }
 
-/* le bouton Assistant ne recouvre plus la fiche du module ni le tableau de bord */
-.inspector {
-  bottom: 74px;
-}
 .fields > .field {
   min-width: 0;
 }
@@ -2446,7 +2375,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 .assistant-chips button {
   flex: none;
 }
-.assistant-panel .msg.from-bot {
+.assistant .msg.from-bot {
   align-self: flex-start;
   background: var(--soft);
   border-bottom-left-radius: 3px;
@@ -2618,14 +2547,6 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
     grid-template-columns: 1fr 1fr;
     padding: 10px;
     gap: 10px;
-  }
-  .assistant-fab {
-    right: 10px;
-    bottom: calc(var(--dock) + 10px);
-    padding: 12px;
-  }
-  .assistant-fab span {
-    display: none;
   }
   .inspector {
     left: 8px;

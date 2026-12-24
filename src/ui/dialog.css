@@ -4,7 +4,6 @@
  */
 .dlg-head,
 .fly-head,
-.assistant-panel header,
 .catalog-head,
 .module-sheet header {
   position: relative;
@@ -20,9 +19,7 @@
 .dlg-head::before,
 .dlg-head::after,
 .fly-head::before,
-.fly-head::after,
-.assistant-panel header::before,
-.assistant-panel header::after {
+.fly-head::after {
   content: '';
   position: absolute;
   z-index: -1;
@@ -34,8 +31,7 @@
   animation: dlg-wave 9s linear infinite;
 }
 .dlg-head::after,
-.fly-head::after,
-.assistant-panel header::after {
+.fly-head::after {
   height: 17px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='17'%3E%3Cpath d='M0 7q30-12 60 0t60 0v10H0z' fill='%23fff'/%3E%3C/svg%3E");
 }
@@ -112,9 +108,7 @@ dialog[open]::backdrop {
   .dlg-head::before,
   .dlg-head::after,
   .fly-head::before,
-  .fly-head::after,
-  .assistant-panel header::before,
-  .assistant-panel header::after {
+  .fly-head::after {
     animation: none;
   }
 }

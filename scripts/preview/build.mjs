@@ -14,7 +14,7 @@ await build({ configFile: false, base: './', logLevel: 'warn', build: { outDir: 
 
 for (const f of readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js'))) {
   const p = join(out, 'assets', f);
-  writeFileSync(p, readFileSync(p, 'utf8').replace(/(["'`(]|src=")\/(people|start)\//g, '$1./$2/'));
+  writeFileSync(p, readFileSync(p, 'utf8').replace(/(["'`(]|src=")\/(people|start|publics)\//g, '$1./$2/'));
 }
 for (const dir of ['people'])
   for (const f of readdirSync(join(out, dir)).filter((f) => /\.bin$/.test(f))) {
@@ -43,7 +43,7 @@ if (seul) {
   html = html.replace(/<script type="module" src="\.\/(assets\/[^"]+)"><\/script>/, (_, f) => {
     const code = read(f)
       .replace(/(["'`])\.\/(people)\//g, '$1https://apercu.invalid/$2/')
-      .replace(/\.\/(start\/\w+\.jpg)/g, (_, i) => `data:image/jpeg;base64,${read(i, 'base64')}`);
+      .replace(/\.\/((?:start|publics)\/\w+\.(jpg|webp))/g, (_, i, e) => `data:image/${e === 'jpg' ? 'jpeg' : e};base64,${read(i, 'base64')}`);
     return `<script type="module">${js(code)}</script>`;
   });
   for (const f of readdirSync(out)) if (f !== 'index.html') rmSync(join(out, f), { recursive: true });

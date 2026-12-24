@@ -150,8 +150,7 @@
 }
 .hud {
   top: calc(var(--top) + 12px);
-  /* s'arrête au-dessus du bouton Assistant */
-  max-height: calc(100% - var(--top) - 84px);
+  max-height: calc(100% - var(--top) - 28px);
 }
 .hud-total.range span {
   text-align: left;
@@ -334,13 +333,14 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.gen-set:hover {
+.gen-set:hover,
+.gen-set.on {
   background: var(--sky);
 }
 .gen-set .ico {
   transition: transform 0.35s ease-out;
 }
-.gen-set:hover .ico {
+.gen-set[data-action='gen-settings']:hover .ico {
   transform: rotate(90deg);
 }
 @keyframes gen-water {
@@ -1073,7 +1073,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   }
 }
 @media (max-width: 1100px) {
-  .gen-set span {
+  .gen-set[data-action='gen-settings'] span {
     display: none;
   }
 }
@@ -1088,9 +1088,6 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   }
   .hotbar {
     max-width: none;
-  }
-  .assistant-fab span {
-    display: none;
   }
   .viewbar {
     bottom: 98px;
@@ -1231,7 +1228,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     width: auto;
     max-width: none;
   }
-  body:has(.found:not([hidden]), .keep-card) :is(.viewbar, .assistant-fab) {
+  body:has(.found:not([hidden]), .keep-card) .viewbar {
     display: none;
   }
   .facts {
@@ -1247,11 +1244,6 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 /* Chrome n'actualise pas la vue 3D derrière un panneau opaque qui défile : un voile imperceptible l'y oblige */
 .flyout,
 .catalog,
-.assistant-panel,
 .hud {
   opacity: 0.999;
-}
-/* l'assistant est ouvert : la proposition de visite attend qu'il se referme */
-body:has(.assistant-panel:not([hidden])) .tour-offer {
-  display: none;
 }

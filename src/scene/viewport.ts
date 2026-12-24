@@ -1138,7 +1138,26 @@ export class Viewport {
     return { x: this.controls.target.x, z: this.controls.target.z };
   }
 
+  /** Largeur d'écran masquée à gauche par un panneau (px) : le parc est centré dans ce qui reste visible. */
+  private hidden = 0;
+  /** Décalage de la visée (m) qui recentre le parc à côté du panneau. */
+  private aside(px: number): THREE.Vector3 {
+    const { camera, controls } = this;
+    const el = this.renderer.domElement;
+    const wide = 2 * camera.position.distanceTo(controls.target) * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    camera.updateMatrixWorld();
+    return new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar((-wide * px) / 2 / Math.max(1, el.clientWidth));
+  }
+  /** Un panneau s'ouvre ou se ferme à gauche : la vue glisse d'autant, sans tourner ni zoomer. */
+  setAside(px: number) {
+    if (px === this.hidden) return;
+    const by = this.aside(px - this.hidden);
+    this.hidden = px;
+    this.glideTo(this.controls.target.clone().add(by));
+  }
+
   frameAll(top = false) {
+    this.glide = null;
     const mods = this.store.project.modules;
     const { site } = this.store.project;
     // lac vide : on cadre la zone de baignade près de la plage plutôt que tout le lac
@@ -1162,12 +1181,18 @@ export class Viewport {
       cx = (minX + maxX) / 2;
       cz = (minZ + maxZ) / 2;
       // marge réduite en largeur d'écran, plus de recul en portrait (téléphone)
-      r = (Math.max(maxX - minX, maxZ - minZ) * 0.5 + 6) * Math.max(1, 1.15 / Math.max(0.4, this.camera.aspect));
+      r = (Math.max(maxX - minX, maxZ - minZ) * 0.5 + 6) * Math.max(1, 1.15 / Math.max(0.4, this.camera.aspect * (1 - this.hidden / Math.max(1, this.renderer.domElement.clientWidth))));
     }
     this.controls.target.set(cx, 0, cz);
     if (top) this.camera.position.set(cx, r * 2.3, cz + 0.01);
     else this.camera.position.set(cx + r * 0.6, r * 1.1, cz + r * 1.6);
     this.controls.update();
+    if (this.hidden) {
+      const by = this.aside(this.hidden);
+      this.controls.target.add(by);
+      this.camera.position.add(by);
+      this.controls.update();
+    }
   }
 
   /** Zoom restant à appliquer (logarithme du rapport de distance), amorti sur quelques images. */

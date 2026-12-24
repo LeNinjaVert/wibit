@@ -103,7 +103,6 @@ a.btn {
     transform: scale(0);
   }
 }
-.pick i,
 .option i {
   display: block;
   background: center / contain no-repeat;
@@ -112,21 +111,27 @@ a.btn {
 .pick .pool {
   align-self: stretch;
   margin: 0 -6px 9px;
-  padding: 7px 0 3px;
+  padding: 0;
+  overflow: hidden;
   border-radius: 12px 12px 0 0;
   background: linear-gradient(#e2f4fd, #bfe4f5);
 }
 .pick button.on .pool {
   margin: 2.5px -3.5px 9px;
-  padding-top: 4.5px;
   border-radius: 10px 10px 0 0;
 }
-.pick i {
-  height: 72px;
+.pick img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.pick button:hover i,
 .option:hover i {
   transform: scale(1.1) rotate(-2deg);
+}
+.pick button:hover img {
+  transform: scale(1.05);
+  transform-origin: 50% 100%;
 }
 .pick b {
   font-size: 15px;
@@ -489,7 +494,7 @@ a.btn {
   height: 42px;
 }
 
-/* ------------------------------------------------ connexion, assistant, fiche */
+/* ------------------------------------------------ connexion, demandes, fiche */
 .auth-side {
   position: relative;
   isolation: isolate;
@@ -516,12 +521,6 @@ a.btn {
 .auth-logo {
   border-radius: 13px;
 }
-.assistant-panel {
-  border-radius: 16px;
-}
-.assistant-panel header {
-  padding-bottom: 32px;
-}
 .assistant-log {
   padding-top: 6px;
 }
@@ -546,9 +545,6 @@ a.btn {
 @media (max-width: 560px) {
   .pick {
     grid-template-columns: 1fr 1fr;
-  }
-  .pick i {
-    height: 58px;
   }
   .gen-dialog .where {
     display: none;

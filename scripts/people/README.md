@@ -12,7 +12,8 @@ node scripts/people/bake.mjs <makehuman>/makehuman/data <cmu-mocap>/data
 
 - `bake.mjs` : 10 corpulences, vêtements, gilet, cheveux, trois niveaux de détail ;
 - `clips.mjs` : 40 mouvements choisis et bouclés ; `bvh.mjs` : lecture des captations ;
-- `preview.ts` : planche de contrôle (à ouvrir avec le serveur de développement).
+- `preview.ts` : planche de contrôle (à ouvrir avec le serveur de développement) ;
+- `publics.ts` : vignettes « Pour qui ? » de la fenêtre « Un parc sur mesure » (`public/publics/`).
 
 ## Sources et droits
 

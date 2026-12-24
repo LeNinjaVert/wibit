@@ -236,13 +236,13 @@ export interface HelpTopic {
 }
 export interface HelpHost {
   tour: () => void;
-  assistant: () => void;
+  ask: () => void;
   onHints: () => void;
   close: () => void;
 }
 export function helpFlyout(topics: HelpTopic[], keys: [string, string][], host: HelpHost): HTMLElement {
   const el = h(`<div class="help">
-    <div class="help-top"><button class="btn primary" data-a="tour">${icon('play', 13)} Visite guidée</button><button class="btn" data-a="ask">${icon('chat', 16)} Demander à l’assistant</button></div>
+    <div class="help-top"><button class="btn primary" data-a="tour">${icon('play', 13)} Visite guidée</button><button class="btn" data-a="ask">${icon('chat', 16)} Poser une question</button></div>
     <h4>Comment faire</h4><div class="help-list"></div>
     <button class="switch-row" data-a="hints" role="switch" aria-checked="${mem.hints}"><span>Conseils pendant que je travaille</span><span class="switch ${mem.hints ? 'on' : ''}"></span></button>
     <details class="help-keys"><summary>Gestes et raccourcis clavier</summary><div class="keys">${keys.map(([k, t]) => `<kbd>${esc(k)}</kbd><span>${esc(t)}</span>`).join('')}</div></details></div>`);
@@ -258,7 +258,7 @@ export function helpFlyout(topics: HelpTopic[], keys: [string, string][], host: 
     list.appendChild(d);
   }
   el.querySelector<HTMLElement>('[data-a=tour]')!.onclick = () => (host.close(), host.tour());
-  el.querySelector<HTMLElement>('[data-a=ask]')!.onclick = () => (host.close(), host.assistant());
+  el.querySelector<HTMLElement>('[data-a=ask]')!.onclick = () => (host.close(), host.ask());
   const sw = el.querySelector<HTMLElement>('[data-a=hints]')!;
   sw.onclick = () => {
     setHints(!mem.hints);

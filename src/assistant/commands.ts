@@ -44,7 +44,7 @@ const WORD_NUM: Record<string, number> = { un: 1, une: 1, deux: 2, trois: 3, qua
 /** Reconnaît la cible dans un bout de phrase (« les toboggans », « le Dome », « ceci »…). */
 export function findTarget(t: string, selected: string | null): Target | null {
   if (/\b(ceci|ca|cela|celui[- ]ci|celle[- ]ci|ce module|la selection|selectionne)\b/.test(t)) return selected ? { what: `=${selected}`, label: spec(selected).name } : { what: '', label: '' };
-  if (/tours? de (garde|surveillance)|postes? de (surveillance|garde)|surveillan|guard ?towers?|miradors?/.test(t)) return { what: 'watch', label: 'postes de surveillance' };
+  if (/tours? de (garde|guet|surveillance)|postes? de (surveillance|garde)|surveillan|guard ?towers?|miradors?/.test(t)) return { what: 'watch', label: 'postes de surveillance' };
   if (/tobog+ans?|glissades?/.test(t)) return { what: 'slide', label: 'toboggans' };
   if (/modules? autonomes?|autonomes/.test(t)) return { what: 'standalone', label: 'modules autonomes' };
   if (/\btours?\b/.test(t)) return { what: 'tower', label: 'tours' };

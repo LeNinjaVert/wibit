@@ -139,12 +139,12 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 /** Quatre petits modules qui flottent et s'assemblent (décor du bouton « Parc surprise »). */
 export const BLOCKS = '<span class="blocks" aria-hidden="true"><i></i><i></i><i></i><i></i><u></u></span>';
 
-export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: string) => void, onCatalog: () => void) {
+export function renderHotbar(recent: string[], catalogOpen: boolean, writing: boolean, onAdd: (t: string) => void, onCatalog: () => void) {
   const bar = document.getElementById('hotbar')!;
   bar.innerHTML = '';
   if (!catalogOpen)
     bar.appendChild(
-      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button><button class="gen-set" data-action="message" ${tipAttrs('Écrire un message', 'Tapez un mot : il se compose en modules et se lit vu du ciel.', '', 'top')}>${icon('type', 17)}<span>Écrire</span></button></div>`),
+      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button><button class="gen-set ${writing ? 'on' : ''}" aria-pressed="${writing}" data-action="write" ${tipAttrs('Écrire', 'Décrivez votre parc, demandez une retouche ou posez une question. Ou écrivez un mot sur l’eau.', '', 'top')}>${icon('chat', 17)}<span>Écrire</span></button></div>`),
     );
   const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" ${tipAttrs(catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module', catalogOpen ? '' : 'Ouvre le catalogue : choisissez un module, il se pose dans le parc.', 'C', 'top')}>${icon(catalogOpen ? 'x' : 'plus', 18)}<span>${catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module'}</span></button>`);
   cat.onclick = onCatalog;

@@ -31,6 +31,7 @@ describe('formes de parc', () => {
 describe('ajouts au parc', () => {
   it('comprend les demandes d’ajout', () => {
     expect(parseAdd('ajoute-moi des tours de garde', null)).toMatchObject({ what: 'watch', count: 2 });
+    expect(parseAdd('ajoute une tour de guet', null)).toMatchObject({ what: 'watch', count: 1 });
     expect(parseAdd('ajoute 3 toboggans', null)).toMatchObject({ what: 'slide', count: 3 });
     expect(parseAdd('plus de toboggans', null)).toMatchObject({ what: 'slide' });
     expect(parseAdd('mets un Dome', null)).toMatchObject({ what: 'dome', count: 1 });

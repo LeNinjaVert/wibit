@@ -65,7 +65,7 @@ export function parkScore(project: Project, stats: Stats = computeStats(project)
   const errors = issues.filter((i) => i.level === 'error').length;
   const warnings = issues.filter((i) => i.level === 'warning').length;
   const safety = Math.max(0, 25 - errors * 8 - warnings * 3);
-  if (errors) tips.push({ axis: 'safety', text: `Corrigez ${errors > 1 ? `les ${errors} erreurs` : 'l’erreur'} signalée${errors > 1 ? 's' : ''} dans le tableau de bord, ou demandez-le à l’assistant.`, gain: 20 });
+  if (errors) tips.push({ axis: 'safety', text: `Corrigez ${errors > 1 ? `les ${errors} erreurs` : 'l’erreur'} signalée${errors > 1 ? 's' : ''} dans le tableau de bord, ou demandez-le dans « Écrire ».`, gain: 20 });
   else if (warnings) tips.push({ axis: 'safety', text: `Regardez ${warnings > 1 ? `les ${warnings} alertes` : 'l’alerte'} du tableau de bord.`, gain: warnings * 3 });
 
   // un parc minuscule ne peut pas être une légende : pleine note à partir de 30 places (12 en piscine)

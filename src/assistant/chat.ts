@@ -89,22 +89,16 @@ function briefLines(b: Brief, known: Set<string>): [string, string][] {
   return rows;
 }
 
-export function initAssistant(host: ChatHost) {
+/** `shell` : l'onglet « Une demande » du panneau « Écrire » (src/ui/write.ts). */
+export function initAssistant(host: ChatHost, shell: { body: HTMLElement; open: () => void }) {
   const followUps = () => (host.isMax() ? FULL_FOLLOW_UPS : FOLLOW_UPS);
-  const fab = document.createElement('button');
-  fab.className = 'assistant-fab';
-  fab.title = 'Assistant : décrivez votre projet';
-  fab.innerHTML = `${icon('chat', 18)}<span>Assistant</span>`;
-  const panel = document.createElement('section');
-  panel.className = 'assistant-panel glass';
-  panel.hidden = true;
+  const panel = shell.body;
+  panel.classList.add('assistant', 'fresh');
   panel.innerHTML = `
-    <header><div><b>Assistant</b><span>Décrivez votre projet, je conçois le parc.</span></div><button class="icon-btn" data-a="close" title="Fermer">${icon('x', 17)}</button></header>
     <div class="assistant-log" aria-live="polite"></div>
     <div class="assistant-chips"></div>
     <button type="button" class="btn primary assistant-propose" data-a="propose">${icon('shuffle', 16)}<span>Proposer un parc d’après notre échange</span></button>
-    <form class="assistant-form"><textarea rows="2" placeholder="Ex. : budget 500 000 €, 200 personnes, parcours chronométré…" maxlength="600"></textarea><button class="btn primary" type="submit" title="Envoyer">${icon('chevron', 17)}</button></form>`;
-  document.body.append(fab, panel);
+    <form class="assistant-form"><textarea rows="2" aria-label="Votre demande" placeholder="Ex. : 200 personnes, budget 500 000 €… ou « ajoute un toboggan »" maxlength="600"></textarea><button class="btn primary" type="submit" title="Envoyer">${icon('chevron', 17)}</button></form>`;
 
   const log = panel.querySelector<HTMLElement>('.assistant-log')!;
   const chips = panel.querySelector<HTMLElement>('.assistant-chips')!;
@@ -122,7 +116,11 @@ export function initAssistant(host: ChatHost) {
   const proposeBtn = panel.querySelector<HTMLButtonElement>('[data-a=propose]')!;
   const currentBrief = () => brief ?? { ...briefFrom(host.params()), audience: host.project().audience };
 
-  const scroll = () => (log.scrollTop = log.scrollHeight);
+  /** Montre le dernier message depuis son début : une longue réponse se lit de haut en bas. */
+  const scroll = () => {
+    const last = log.lastElementChild as HTMLElement | null;
+    if (last) log.scrollTop = last.offsetTop - 4;
+  };
   const say = (role: Msg['role'], lines: string[] | string, record = true) => {
     const list = Array.isArray(lines) ? lines : [lines];
     const el = document.createElement('div');
@@ -143,6 +141,7 @@ export function initAssistant(host: ChatHost) {
       b.onclick = () => void act();
       chips.appendChild(b);
     }
+    scroll();
   };
   /** Demande qui porte sur « mon parc » (budget en plus, autre disposition) : il faut un parc affiché. */
   async function onMyPark(cmd: Command) {
@@ -204,23 +203,18 @@ export function initAssistant(host: ChatHost) {
       b.onclick = () => void send(c);
       chips.appendChild(b);
     }
+    scroll();
   };
 
-  const open = () => {
-    panel.hidden = false;
-    fab.hidden = true;
+  /** L'onglet vient de s'afficher. */
+  const shown = () => {
     if (!log.childElementCount) {
-      say('assistant', ['Bonjour ! Parlons de votre projet : budget, nombre de personnes, public, envies (toboggan, parcours chronométré…). Quand vous êtes prêt, je vous propose un parc en 3D.'], false);
-      setChips(examples());
+      say('assistant', ['Bonjour ! Parlons de votre projet : budget, nombre de personnes, public, envies (toboggan, parcours chronométré…). Quand vous êtes prêt, je vous propose un parc en 3D.', 'Je peux aussi retoucher le parc affiché et répondre à vos questions.'], false);
+      setChips(host.project().modules.length ? [...followUps().slice(1, 3), ...examples().slice(0, 2)] : examples());
     }
+    scroll();
     input.focus();
   };
-  const close = () => {
-    panel.hidden = true;
-    fab.hidden = false;
-  };
-  fab.onclick = open;
-  panel.querySelector<HTMLElement>('[data-a=close]')!.onclick = close;
 
   /** Compréhension par le serveur (Claude) ; null si indisponible. */
   async function remote(message: string, current: Brief): Promise<{ brief: Brief; action: Action | 'answer'; reply: string; keys: string[] } | null> {
@@ -306,6 +300,7 @@ export function initAssistant(host: ChatHost) {
     busy = true;
     input.value = '';
     setChips([]);
+    panel.classList.remove('fresh');
     say('user', text);
     const typing = say('assistant', '…', false);
     typing.classList.add('typing');
@@ -415,13 +410,11 @@ export function initAssistant(host: ChatHost) {
     void send(input.value);
   };
   input.onkeydown = (e) => {
-    e.stopPropagation(); // pas de raccourcis clavier de l'éditeur pendant la saisie
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void send(input.value);
     }
-    if (e.key === 'Escape') close();
   };
 
-  return { open, close, send: (t: string) => (open(), void send(t)) };
+  return { shown, send: (t: string) => (shell.open(), void send(t)) };
 }

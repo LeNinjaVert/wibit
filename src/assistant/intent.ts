@@ -300,7 +300,7 @@ export function parseAdd(text: string, selected: string | null): AddRequest | nu
     const name = MODULES.find((m) => m.id === selected)?.name ?? selected;
     return { what: selected, count, label: name };
   }
-  if (/tours? de (garde|surveillance)|postes? de (surveillance|garde|secours|sauveteur)|surveillan|guard ?towers?|maitres?[- ]nageurs?|sauveteurs?|miradors?/.test(t)) return { what: 'watch', count, label: count > 1 ? 'postes de surveillance' : 'poste de surveillance' };
+  if (/tours? de (garde|guet|surveillance)|postes? de (surveillance|garde|secours|sauveteur)|surveillan|guard ?towers?|maitres?[- ]nageurs?|sauveteurs?|miradors?/.test(t)) return { what: 'watch', count, label: count > 1 ? 'postes de surveillance' : 'poste de surveillance' };
   if (/tobog+ans?|glissades?|glissieres?/.test(t)) return { what: 'slide', count, label: count > 1 ? 'toboggans' : 'toboggan' };
   // un module du catalogue nommé (le nom le plus long d'abord : « ActionTower XXL » avant « ActionTower »)
   for (const m of [...MODULES].sort((a, b) => b.name.length - a.name.length)) {
