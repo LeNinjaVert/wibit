@@ -3,6 +3,7 @@ import type { Issue, Project } from '../core/types';
 import type { Stats } from '../rules/validate';
 import { AUDIENCE_LIMITS } from '../rules/validate';
 import { APP_NAME } from '../brand';
+import LOGO from '../ui/logo.svg?raw';
 
 export const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
 export const num = (v: number, d = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d }).format(v);
@@ -129,6 +130,7 @@ export function printReport(p: Project, stats: Stats, issues: Issue[], image: st
 body{font:12px/1.45 Inter,system-ui,sans-serif;color:#14202e;margin:28px}
 h1{margin:0;font-size:22px} h2{font-size:14px;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.05em;color:#0b5fae}
 .head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #ffc20e;padding-bottom:10px}
+.logo svg{display:block;width:52px;height:55px;margin-right:14px} .grow{flex:1}
 .muted{color:#637184} img{width:100%;border-radius:8px;margin-top:14px}
 table{width:100%;border-collapse:collapse} th,td{padding:6px 8px;border-bottom:1px solid #dde3ea;text-align:left}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums} tfoot td{font-weight:700;font-size:14px}
@@ -137,7 +139,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums} tfoot td{font-weig
 .note{font-size:10.5px;color:#637184;margin-top:18px}
 @media print{body{margin:12mm}}
 </style></head><body>
-<div class="head"><div><h1>${esc(p.name)}</h1><div class="muted">Dossier du parc · ${APP_NAME} · ${new Date().toLocaleDateString('fr-FR')} · Public : ${AUDIENCE_LIMITS[p.audience].label}</div></div>
+<div class="head"><div class="logo">${LOGO}</div><div class="grow"><h1>${esc(p.name)}</h1><div class="muted">Dossier du parc · ${APP_NAME} · ${new Date().toLocaleDateString('fr-FR')} · Public : ${AUDIENCE_LIMITS[p.audience].label}</div></div>
 <div class="muted">Plan d'eau ${num(p.site.length)} × ${num(p.site.width)} m · profondeur ${num(p.site.depth)} m</div></div>
 <img src="${image}" alt="Vue 3D du parc">
 <div class="kpis">

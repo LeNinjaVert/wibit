@@ -1,4 +1,4 @@
-import { APP_NAME, CLIENT_NAME, PRODUCT_NAME } from './brand';
+import { APP_NAME, CLIENT_NAME } from './brand';
 import { MODULES, spec } from './catalog/modules';
 import { alignedRot, attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
@@ -24,7 +24,7 @@ import { initWrite } from './ui/write';
 import { cleanMessage, writeMessage, type Message } from './generator/letters';
 import { PRIVACY, account, openAuthDialog, optinField, parksFlyout, type ProjectStats } from './ui/account';
 import { googleBox } from './ui/google';
-import { headArt, logoMark } from './ui/shell';
+import { headArt, logoMark, wordmark } from './ui/shell';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
 import { DECOR, defaultPoolDecor } from './scene/decor';
@@ -84,7 +84,7 @@ function projectStats(): ProjectStats {
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 document.title = APP_NAME;
 const refreshBrand = () => {
-  $('#brand-name').innerHTML = `${PRODUCT_NAME}<small>${CLIENT_NAME}</small>`;
+  $('#brand-name').innerHTML = `${wordmark}<small>${CLIENT_NAME}</small>`;
   $('#brand-name').title = `${APP_NAME}, distribué par ${CLIENT_NAME}`;
   document.body.classList.toggle('ranged', !isMax());
 };

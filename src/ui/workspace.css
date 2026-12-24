@@ -1178,7 +1178,6 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   }
 }
 @media (max-width: 1400px) {
-  .brand-name,
   .viewbar span {
     display: none;
   }

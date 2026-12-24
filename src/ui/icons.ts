@@ -68,6 +68,3 @@ const P: Record<string, string> = {
 export function icon(name: keyof typeof P | string, size = 20): string {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ''}</svg>`;
 }
-
-/** Marque de l'outil : bouée et vague. */
-export const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="13" r="8.5" fill="none" stroke="currentColor" stroke-width="4"/><path d="M16 4.5v4M16 17.5v4M7.5 13h4M20.5 13h4" stroke="#fff" stroke-width="2.6"/><path d="M3 27c3 0 3.8-2.2 6.5-2.2S13 27 16 27s3.8-2.2 6.5-2.2S26 27 29 27" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;

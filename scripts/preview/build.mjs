@@ -38,7 +38,7 @@ if (seul) {
   // adresse fictive : apercu.js y répond avec les fichiers embarqués ci-dessous
   const js = (t) => t.replace(/<\/(script)/gi, '<\\/$1');
   let html = read('index.html');
-  html = html.replace(/<link rel="stylesheet" href="\.\/(assets\/[^"]+)">/g, (_, f) => `<style>${read(f)}</style>`);
+  html = html.replace(/<link rel="stylesheet" href="\.\/(assets\/[^"]+)">/g, (_, f) => `<style>${read(f).replace(/url\(["']?(?:\.\/)?([\w-]+\.svg)["']?\)/g, (_, i) => `url(data:image/svg+xml;base64,${read(`assets/${i}`, 'base64')})`)}</style>`);
   html = html.replace('<script src="./apercu.js"></script>', () => `<script>window.__fichiers=${js(JSON.stringify(files))};${js(read('apercu.js'))}</script>`);
   html = html.replace(/<script type="module" src="\.\/(assets\/[^"]+)"><\/script>/, (_, f) => {
     const code = read(f)
@@ -46,6 +46,8 @@ if (seul) {
       .replace(/\.\/((?:start|publics|modules)\/\w+\.(jpg|webp))/g, (_, i, e) => `data:image/${e === 'jpg' ? 'jpeg' : e};base64,${read(i, 'base64')}`);
     return `<script type="module">${js(code)}</script>`;
   });
+  html = html.replace(/\s*<link rel="apple-touch-icon"[^>]*>/, '');
+  html = html.replace(/\.\/(assets\/logo-[^"]+\.svg)/g, (_, f) => `data:image/svg+xml;base64,${read(f, 'base64')}`);
   for (const f of readdirSync(out)) if (f !== 'index.html') rmSync(join(out, f), { recursive: true });
   writeFileSync(page, html);
 }

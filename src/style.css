@@ -2180,14 +2180,18 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   color: #fff;
   transition: opacity 0.35s ease-out;
 }
-.splash svg {
-  width: 74px;
-  height: 74px;
-  color: var(--sun);
+.splash img {
+  width: 128px;
+  height: 135px;
   animation: bob 1.8s ease-in-out infinite;
 }
+/* « My Park » dans les lettres du logo */
 .splash b {
-  font-size: 22px;
+  width: 164px;
+  height: 42px;
+  font-size: 0;
+  background: #fff;
+  mask: url('./ui/wordmark.svg') center / contain no-repeat;
 }
 .splash.out {
   opacity: 0;
@@ -2199,7 +2203,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .splash svg {
+  .splash img {
     animation: none;
   }
 }

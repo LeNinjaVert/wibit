@@ -58,15 +58,20 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-card);
-  background: var(--sun);
-  color: var(--navy);
 }
 .logo-mark svg {
-  width: 28px;
-  height: 28px;
+  display: block;
+  width: 44px;
+  height: 46px;
+}
+.wordmark svg {
+  display: block;
+  height: 23px;
+}
+@media (max-width: 600px) {
+  .brand-text .client {
+    display: none;
+  }
 }
 .brand-text {
   display: flex;

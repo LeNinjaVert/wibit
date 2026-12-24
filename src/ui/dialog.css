@@ -87,6 +87,19 @@
   background: var(--art);
   color: var(--slate);
 }
+.auth-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--navy);
+}
+.auth-logo .logo-mark svg {
+  width: 62px;
+  height: 66px;
+}
+.auth-logo .wordmark svg {
+  height: 34px;
+}
 .auth-side h2 {
   margin: 16px 0 6px;
   color: var(--navy);
@@ -103,7 +116,7 @@
 .auth-side ul {
   display: grid;
   gap: 7px;
-  margin: 14px 0 0;
+  margin: 14px 0 20px;
   padding: 0;
   list-style: none;
   color: var(--navy);
@@ -251,12 +264,20 @@ dialog[open]::backdrop {
   .auth-side {
     padding: 18px 20px 14px;
   }
-  .auth-side > .logo-mark {
-    display: none;
+  .auth-logo {
+    gap: 9px;
+    margin-bottom: 10px;
+  }
+  .auth-logo .logo-mark svg {
+    width: 40px;
+    height: 42px;
+  }
+  .auth-logo .wordmark svg {
+    height: 23px;
   }
   .auth-side ul {
     gap: 4px;
-    margin-top: 10px;
+    margin: 10px 0 0;
     font-size: 14px;
   }
   .auth-side h2 {
