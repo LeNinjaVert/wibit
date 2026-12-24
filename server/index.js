@@ -128,6 +128,8 @@ function readBody(req) {
   });
 }
 const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', optin: !!u.optin_at, has_password: !!u.pass, created_at: u.created_at ?? null, access: publicAccess(u) });
+/** Accès complet demandé à l'inscription : il attend la réponse de l'équipe (fiche client, à faire). */
+const askMax = (pro, access) => (pro === true && access?.plan !== 'max' ? { access: { plan: 'little', ...(access ?? {}), requested_at: new Date().toISOString() } } : {});
 const validProject = (p) => p && p.version === 1 && Array.isArray(p.modules) && p.site && typeof p.name === 'string';
 const cleanStats = (s) => {
   if (!s || typeof s !== 'object') return {};
@@ -279,7 +281,7 @@ async function api(store, req, res, path) {
   }
 
   if (req.method === 'POST' && path === '/api/auth/register') {
-    const { email, password, name, company, phone, optin } = await readBody(req);
+    const { email, password, name, company, phone, optin, pro } = await readBody(req);
     const e = str(email).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return send(res, 400, { error: 'Adresse e-mail invalide.' });
     if (String(password ?? '').length < 8) return send(res, 400, { error: 'Le mot de passe doit faire au moins 8 caractères.' });
@@ -293,6 +295,7 @@ async function api(store, req, res, path) {
         optin_at: known.optin_at ?? (optin === true ? new Date().toISOString() : null),
         pass: await hashPassword(String(password)),
         followup: { ...known.followup, manual: false },
+        ...askMax(pro, known.access),
         last_seen: new Date().toISOString(),
       });
       await store.addEvents([{ user_id: known.id, type: 'session' }]);
@@ -307,6 +310,7 @@ async function api(store, req, res, path) {
       optin_at: optin === true ? new Date().toISOString() : null,
       pass: await hashPassword(String(password)),
       role: ADMIN_EMAILS.has(e) ? 'admin' : 'user',
+      ...askMax(pro),
     });
     await store.addEvents([{ user_id: u.id, type: 'session' }]);
     return send(res, 201, { token: makeToken(u.id), user: publicUser(u) });
@@ -325,7 +329,7 @@ async function api(store, req, res, path) {
   // compte Google : connexion, ou création du compte à la première visite
   if (req.method === 'POST' && path === '/api/auth/google') {
     if (!verifyGoogle) return send(res, 404, { error: 'La connexion Google n’est pas disponible.' });
-    const { credential, password, optin } = await readBody(req);
+    const { credential, password, optin, pro } = await readBody(req);
     const g = await verifyGoogle(credential);
     const open = async (u, status = 200) => {
       await store.addEvents([{ user_id: u.id, type: 'session' }]);
@@ -338,11 +342,11 @@ async function api(store, req, res, path) {
     const known = linked ?? (await store.userByEmail(g.email));
     if (known?.disabled) return send(res, 403, { error: 'Ce compte est désactivé. Contactez-nous.' });
     if (linked) return open({ ...linked, ...(await store.updateUser(linked.id, seen)) });
-    if (!known) return open(await store.createUser({ email: g.email, name: str(g.name, 80) || g.email.split('@')[0], company: '', phone: '', optin_at: agreed, pass: '', google_sub: g.sub, ...role }), 201);
+    if (!known) return open(await store.createUser({ email: g.email, name: str(g.name, 80) || g.email.split('@')[0], company: '', phone: '', optin_at: agreed, pass: '', google_sub: g.sub, ...role, ...askMax(pro) }), 201);
     if (known.google_sub) return send(res, 409, { error: 'Cette adresse est déjà reliée à un autre compte Google.' });
     // fiche ouverte par l'équipe : la personne en prend possession, comme à l'inscription
     if (known.followup?.manual && known.role !== 'admin') {
-      const patch = { ...seen, name: known.name || str(g.name, 80), optin_at: known.optin_at ?? agreed, pass: '', google_sub: g.sub, followup: { ...known.followup, manual: false } };
+      const patch = { ...seen, name: known.name || str(g.name, 80), optin_at: known.optin_at ?? agreed, pass: '', google_sub: g.sub, followup: { ...known.followup, manual: false }, ...askMax(pro, known.access) };
       return open({ ...known, ...(await store.updateUser(known.id, patch)), pass: '' }, 201);
     }
     // Compte existant : les adresses ne sont pas vérifiées à l'inscription, quelqu'un d'autre a pu l'ouvrir.

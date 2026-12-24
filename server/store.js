@@ -176,7 +176,7 @@ export async function pgStore(url) {
     },
     createUser: async (u) =>
       iso(
-        await q('insert into users(email,name,pass,company,phone,role,created_at,optin_at,google_sub) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),$8,$9) returning *', [
+        await q('insert into users(email,name,pass,company,phone,role,created_at,optin_at,google_sub,access) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),$8,$9,$10) returning *', [
           u.email,
           u.name,
           u.pass,
@@ -186,6 +186,7 @@ export async function pgStore(url) {
           u.created_at ?? null,
           u.optin_at ?? null,
           u.google_sub ?? null,
+          JSON.stringify(u.access ?? {}),
         ]),
       )[0],
     userByEmail: async (email) => iso(await q('select * from users where email=$1', [email]))[0] ?? null,

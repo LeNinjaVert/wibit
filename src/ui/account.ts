@@ -131,7 +131,7 @@ export const account = {
     return data as T;
   },
 
-  async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string; optin?: boolean } = {}) {
+  async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string; optin?: boolean; pro?: boolean } = {}) {
     const r = await this.call<{ token: string; user: User }>('POST', `/auth/${mode}`, { email, password, ...extra });
     this.token = r.token;
     write(TOKEN_KEY, r.token);
@@ -139,7 +139,7 @@ export const account = {
   },
 
   /** Jeton remis par Google ; `password` relie un compte déjà ouvert avec la même adresse. */
-  async google(credential: string, extra: { optin?: boolean; password?: string } = {}) {
+  async google(credential: string, extra: { optin?: boolean; pro?: boolean; password?: string } = {}) {
     const r = await this.call<{ token: string; user: User }>('POST', '/auth/google', { credential, ...extra });
     this.token = r.token;
     write(TOKEN_KEY, r.token);
@@ -183,6 +183,9 @@ export const account = {
 /** `pro` : un compte professionnel est déjà client, on ne lui propose pas de « concrétiser » un projet. */
 export const optinField = (on = false, pro = false) => `<label class="optin full"><input type="checkbox" name="optin" ${on ? 'checked' : ''}><span>${pro ? 'Je veux bien être contacté au sujet de mon matériel et des nouveautés.' : 'Je veux bien qu’un conseiller me contacte pour m’aider à concrétiser mes parcs.'}</span></label>`;
 
+/** Demande d'accès complet, faite en créant son compte : l'équipe l'ouvre depuis l'administration. */
+const PRO_FIELD = '<label class="optin full"><input type="checkbox" name="pro"><span>Je suis un professionnel et je demande l’accès à <b>My Park Max</b>. CDLD l’ouvre après vérification.</span></label>';
+
 /** Mention sous les formulaires qui recueillent des coordonnées. */
 export const PRIVACY = 'Vos coordonnées sont enregistrées par CDLD pour gérer votre compte et répondre à vos demandes. Vous pouvez demander leur suppression à tout moment.';
 
@@ -217,7 +220,7 @@ export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions
     box.innerHTML = authCard({
       title: opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'),
       text: opts.reason ?? 'Concevez votre parc aquatique en 3D, et retrouvez-le sur tous vos appareils.',
-      points: ['Sauvegarder votre parc', 'Importer et exporter votre parc', 'Demander un devis'],
+      points: ['Sauvegarder votre parc', 'Importer et exporter votre parc', 'Demander un devis', 'Accéder à My Park Max'],
       form: `
         <div class="auth-tabs">
           <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}" aria-pressed="${mode === 'login'}">Se connecter</button>
@@ -234,7 +237,7 @@ export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions
           <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
           <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
         </div>
-        ${mode === 'register' ? `${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
+        ${mode === 'register' ? `${PRO_FIELD}${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
         ${err ? `<div class="form-error" role="alert">${esc(err)}</div>` : ''}
         <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
         <button type="button" class="link-btn auth-skip" data-a="${opts.welcome ? 'skip' : 'cancel'}">${opts.welcome ? 'Continuer sans compte' : 'Annuler'}</button>`,
@@ -249,6 +252,7 @@ export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions
     const form = box.querySelector('form')!;
     googleBox(form.querySelector('[data-google]')!, {
       optin: () => form.querySelector<HTMLInputElement>('[name=optin]')?.checked ?? false,
+      pro: () => form.querySelector<HTMLInputElement>('[name=pro]')?.checked ?? false,
       done: onDone,
     });
     form.onsubmit = async (e) => {
@@ -256,7 +260,7 @@ export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions
       const fd = new FormData(form);
       const v = (k: string) => String(fd.get(k) ?? '');
       try {
-        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), optin: fd.has('optin') });
+        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), optin: fd.has('optin'), pro: fd.has('pro') });
         onDone();
       } catch (er) {
         draw((er as Error).message);

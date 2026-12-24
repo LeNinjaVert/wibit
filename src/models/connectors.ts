@@ -237,11 +237,9 @@ const startGate: Make = (g, s) => {
   }
   put(g, pipe([[-0.45, yT, -2.0], [-0.45, yT, 2.0]], 0.16, m.green));
   put(g, pipe([[0.55, yT, -2.0], [0.55, yT, 2.0]], 0.15, m.green));
-  for (const [y, w, t, c, x] of [[2.5, 3.95, 'Start Gate', BLUE, -0.56], [1.3, 4.5, 'Closed', RED, -0.74]] as [number, number, string, string, number][]) {
-    put(g, rbox(0.04, 0.42, w, m.yellow, 0.015), x, y);
-    mark(g, textTex(t, c), 2.0, 0.38, [x - 0.025, y, 0], [-1, 0, 0]);
-    mark(g, textTex(t, c), 2.0, 0.38, [x + 0.025, y, 0], [1, 0, 0]);
-  }
+  // seule l'enseigne du haut : le passage reste ouvert
+  put(g, rbox(0.04, 0.42, 3.95, m.yellow, 0.015), -0.56, 2.5);
+  for (const s of [-1, 1]) mark(g, textTex('Start Gate', BLUE), 2.0, 0.38, [-0.56 + s * 0.025, 2.5, 0], [s, 0, 0]);
 };
 /** ComeBack SUS — traversée plate, deux larges marches latérales. */
 const comeback: Make = (g, spec) => {
