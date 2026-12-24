@@ -1278,19 +1278,22 @@ nameInput.onchange = () => store.update((p) => (p.name = nameInput.value || 'Par
  * pour retrouver son projet), message, envoi. Le parc est enregistré puis transmis à l'équipe commerciale.
  */
 function requestQuote() {
+  openQuote();
+}
+function openQuote({ title = 'Parler de ce parc', message = '' } = {}) {
   if (isMax()) return void actions.report(document.body);
   if (!store.project.modules.length) return toast('Construisez d’abord votre parc.');
   const dlg = $<HTMLDialogElement>('#quote-dialog');
   const st = store.derived.stats;
   const errors = store.derived.issues.filter((i) => i.level === 'error').length;
   let mode: 'register' | 'login' = 'register';
-  let msg = '';
+  let msg = message;
   let email = '';
   const draw = (err = '') => {
     const guest = !account.loggedIn;
     dlg.innerHTML = `
     <form method="dialog" class="quote-form">
-    <div class="dlg-head"><h2>Parler de ce parc</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('bridge', 'tower', 'dome')}</div>
+    <div class="dlg-head"><h2>${title}</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('bridge', 'tower', 'dome')}</div>
     <div class="dlg-body">
       <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${rangeShort(st.total)}</b><span>fourchette HT</span></div></div>
       ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : on les règle avec vous.</div>` : ''}
@@ -1311,7 +1314,7 @@ function requestQuote() {
         <button type="button" class="link-btn quote-switch" data-a="switch">${mode === 'register' ? 'J’ai déjà un compte' : 'Créer un compte'}</button>`
           : `<div class="muted quote-who">Envoyé au nom de ${esc(account.user!.name || account.user!.email)} (${esc(account.user!.email)})</div>`
       }
-      <label class="field" style="margin-top:12px"><span>Votre message <small class="muted">(facultatif)</small></span><textarea rows="3" name="msg" placeholder="Ouverture souhaitée en juin, accès camion par le parking nord…">${esc(msg)}</textarea></label>
+      <label class="field" style="margin-top:12px"><span>Votre message <small class="muted">(facultatif)</small></span><textarea rows="${message ? 5 : 3}" name="msg" placeholder="Ouverture souhaitée en juin, accès camion par le parking nord…">${esc(msg)}</textarea></label>
       ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
       ${guest && mode === 'register' ? `<p class="form-privacy">${PRIVACY}</p>` : ''}
     </div>
@@ -1918,7 +1921,12 @@ function showBusiness() {
   if (!store.project.modules.length) return toast('Construisez d’abord votre parc.');
   const st = store.derived.stats;
   track('simulate', { capacity: st.capacity });
-  openBusiness({ name: store.project.name, capacity: st.capacity, total: st.total, watchPosts: st.watchPosts });
+  openBusiness({ name: store.project.name, capacity: st.capacity, total: st.total, watchPosts: st.watchPosts }, {
+    quote: (message) => openQuote({ title: 'Demander un devis', message }),
+    ask: () => openQuote({ title: 'Poser une question' }),
+    sent: quoted,
+    report: () => actions.report(document.body),
+  });
 }
 
 async function publishPark() {

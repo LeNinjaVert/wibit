@@ -1,7 +1,9 @@
 /* Fiche module (outil et page catalogue) */
 dialog.module-sheet {
   width: min(1100px, 94vw);
-  height: min(680px, 90vh);
+  height: min(740px, 92vh);
+  height: min(740px, 92dvh);
+  max-height: none;
   padding: 0;
   border: 0;
   border-radius: var(--r-dialog);
@@ -103,6 +105,7 @@ dialog.module-sheet[open] {
   font-size: 13px;
   font-weight: 600;
   color: var(--navy);
+  white-space: nowrap;
   cursor: pointer;
 }
 .module-sheet .ms-tools button.on {
@@ -110,7 +113,8 @@ dialog.module-sheet[open] {
   color: #fff;
 }
 .module-sheet aside {
-  padding: 18px 20px;
+  min-height: 0;
+  padding: 16px 20px 18px;
   overflow: auto;
   border-left: 1px solid var(--line-soft);
   display: flex;
@@ -142,6 +146,7 @@ dialog.module-sheet[open] {
   margin: 0;
   font-weight: 600;
   text-align: right;
+  white-space: nowrap;
 }
 .module-sheet .ms-level {
   color: var(--navy);
@@ -152,17 +157,25 @@ dialog.module-sheet[open] {
   border: 1px solid var(--line-soft);
   border-radius: var(--r-card);
   overflow: hidden;
-  flex: none;
+  /* le visuel prend la place qui reste : la colonne tient sans défiler */
+  flex: 0 1 300px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--soft);
 }
 .module-sheet figure img {
+  flex: 1;
   width: 100%;
+  min-height: 0;
+  object-fit: contain;
   display: block;
-  background: var(--soft);
 }
 .module-sheet figcaption {
   font-size: 12px;
   color: var(--muted);
-  padding: 7px 16px 10px;
+  padding: 5px 14px 7px;
+  background: #fff;
 }
 .module-sheet .ms-add {
   flex: none;
@@ -171,13 +184,41 @@ dialog.module-sheet[open] {
   width: 100%;
   justify-content: center;
 }
+/* écran bas : lignes resserrées, et le visuel s'efface devant les informations */
+@media (max-height: 720px) {
+  .module-sheet dl > div {
+    padding: 5px 0;
+  }
+  .module-sheet aside {
+    gap: 9px;
+    padding-block: 12px 14px;
+  }
+}
+@media (max-height: 610px) {
+  .module-sheet figure {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   .module-sheet .ms-body {
     grid-template-columns: 1fr;
-    grid-template-rows: 55% 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
   }
   .module-sheet aside {
     border-left: 0;
     border-top: 1px solid var(--line-soft);
+  }
+  .module-sheet dl {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+  }
+  .module-sheet dl > div {
+    padding: 5px 0;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .module-sheet figure,
+  .module-sheet .ms-hint {
+    display: none;
   }
 }

@@ -930,6 +930,32 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
   border: 1px solid var(--line);
 }
 
+.hud-biz {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 16px);
+  height: 36px;
+  margin: 2px 8px 8px;
+  padding: 0 12px;
+  border-radius: var(--r-btn);
+  background: var(--sky);
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+}
+.hud-biz span {
+  flex: 1;
+  text-align: left;
+}
+.hud-biz .ico:last-child {
+  transform: rotate(-90deg);
+}
+.hud-biz:hover {
+  background: var(--navy);
+  color: #fff;
+}
+
 /* ------------------------------------------------ parc tout juste proposé */
 .found {
   position: fixed;

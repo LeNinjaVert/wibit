@@ -99,7 +99,7 @@
 }
 .biz-grid {
   display: grid;
-  grid-template-columns: 1fr 1.05fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   gap: 28px;
 }
 .biz-in {
@@ -127,10 +127,35 @@
   padding: 0;
   accent-color: var(--navy);
 }
+.biz-side,
 .biz-out {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.biz-cta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 16px 18px 18px;
+  border-radius: var(--r-card);
+  background: var(--sky);
+}
+.biz-cta b {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  color: var(--navy);
+}
+.biz-cta p {
+  grid-column: 1 / -1;
+  margin: -6px 0 2px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--slate);
+}
+.biz-cta .btn {
+  justify-content: center;
+  padding-inline: 8px;
 }
 .biz-big {
   display: flex;
@@ -169,7 +194,14 @@
 }
 @media (max-width: 700px) {
   .biz-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .biz-cta .btn {
+    grid-column: 1 / -1;
+  }
+  /* téléphone : le résultat d'abord, les réglages, puis le contact */
+  .biz-side {
+    display: contents;
   }
   .biz-out {
     order: -1;

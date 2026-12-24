@@ -113,7 +113,26 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
   const rad = Math.max(size.x, size.y, size.z) * 0.9 + 0.5;
   const camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 500);
   const views: Record<string, [number, number, number]> = { front: [0, 0.45, 2.1], side: [2.1, 0.45, 0], top: [0.01, 2.4, 0.01], auto: [1.2, 0.8, 1.5] };
-  const setView = (v: string) => camera.position.set(c.x + rad * views[v][0], c.y + rad * views[v][1], c.z + rad * views[v][2]);
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(((i & 1) - 0.5) * size.x, (((i >> 1) & 1) - 0.5) * size.y, (((i >> 2) & 1) - 0.5) * size.z));
+  /** Recul juste suffisant pour que le module entier tienne dans le cadre, sur un tour complet s'il tourne. */
+  const distance = (dir: THREE.Vector3, turning: boolean) => {
+    const th = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.55, Math.min(0.84, 1 - 130 / host.clientHeight)), // la barre des vues et la consigne restent dégagées
+      tw = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * 0.92;
+    let d = 0;
+    for (let k = 0; k < (turning ? 24 : 1); k++) {
+      const f = dir.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, (k * Math.PI) / 12);
+      const right = new THREE.Vector3().crossVectors(THREE.Object3D.DEFAULT_UP, f).normalize();
+      const up = new THREE.Vector3().crossVectors(f, right);
+      for (const p of corners) d = Math.max(d, p.dot(f) + Math.max(Math.abs(p.dot(right)) / tw, Math.abs(p.dot(up)) / th));
+    }
+    return d;
+  };
+  let view = 'auto';
+  const setView = (v: string) => {
+    view = v;
+    const dir = new THREE.Vector3(...views[v]).normalize();
+    camera.position.copy(c).addScaledVector(dir, distance(dir, v === 'auto'));
+  };
   setView('auto');
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(c);
@@ -121,9 +140,10 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
   controls.autoRotateSpeed = 1.5;
   controls.enableDamping = true;
   controls.minDistance = rad * 0.4;
-  controls.maxDistance = rad * 6;
+  controls.maxDistance = rad * 8;
   controls.addEventListener('start', () => {
     controls.autoRotate = false;
+    view = '';
     host.querySelector('[data-v=auto]')?.classList.remove('on');
   });
   host.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) => {
@@ -133,6 +153,17 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
       setView(b.dataset.v!);
     };
   });
+  // fenêtre ou téléphone redimensionné : l'image garde ses proportions et le module reste entier
+  const resize = new ResizeObserver(() => {
+    const nw = host.clientWidth,
+      nh = host.clientHeight;
+    if (!nw || !nh || (nw === renderer.domElement.clientWidth && Math.abs(camera.aspect - nw / nh) < 0.001)) return;
+    renderer.setSize(nw, nh);
+    camera.aspect = nw / nh;
+    camera.updateProjectionMatrix();
+    if (view) setView(view);
+  });
+  resize.observe(host);
   let raf = 0;
   const loop = () => {
     controls.update();
@@ -142,6 +173,7 @@ export function openModuleSheet(s: ModuleSpec, opts: SheetOptions = {}) {
   loop();
   stop = () => {
     cancelAnimationFrame(raf);
+    resize.disconnect();
     controls.dispose();
     renderer.dispose();
     renderer.domElement.remove();

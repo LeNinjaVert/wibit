@@ -228,7 +228,9 @@ export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
   el.classList.toggle('collapsed', hudCollapsed);
   if (hudCollapsed) {
     el.innerHTML = `<button class="hud-pill" ${tipAttrs('Bilan du parc', 'Le détail, le score et les conseils pour l’améliorer.')}>${ring(score)}<span class="hud-sum"><b>${max ? eur(st.total) : rangeShort(st.total)}</b><small>${st.capacity} personnes · ${st.modules} modules</small></span>${icon('chevron', 16)}</button>
-      <div class="hud-foot"><button class="hud-state ${lvl}" data-a="state">${lvl === 'ok' ? icon('check', 14) : `<span class="dot ${lvl}"></span>`}<span>${label}</span></button>${talk}</div>`;
+      <div class="hud-foot"><button class="hud-state ${lvl}" data-a="state">${lvl === 'ok' ? icon('check', 14) : `<span class="dot ${lvl}"></span>`}<span>${label}</span></button>${talk}</div>
+      <button class="hud-biz" data-a="biz">${icon('chart', 15)}<span>Calculer la rentabilité</span>${icon('chevron', 14)}</button>`;
+    el.querySelector<HTMLElement>('[data-a=biz]')!.onclick = on.business;
     el.querySelector<HTMLElement>('[data-a=talk]')!.onclick = talkGo;
     el.querySelector<HTMLElement>('[data-a=state]')!.onclick = () => {
       hudCollapsed = false;

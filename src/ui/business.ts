@@ -15,7 +15,17 @@ try {
   /* valeurs de départ */
 }
 
-export function openBusiness(park: { name: string; capacity: number; total: number; watchPosts: number }) {
+export interface BusinessActions {
+  /** Contacter CDLD (visiteurs et comptes ordinaires) : `message` reprend les hypothèses réglées. */
+  quote: (message: string) => void;
+  ask: () => void;
+  /** Demande de devis déjà envoyée pour ce parc. */
+  sent: boolean;
+  /** Dossier imprimable (professionnels). */
+  report: () => void;
+}
+
+export function openBusiness(park: { name: string; capacity: number; total: number; watchPosts: number }, on: BusinessActions) {
   document.querySelector('.biz')?.remove();
   const max = isMax();
   const v = { ...DEFAULT_BUSINESS, ...DEFAULT_COSTS, staff: park.watchPosts + 2, ...saved, capacity: park.capacity, investment: park.total } as BusinessInput & BusinessCosts;
@@ -46,11 +56,16 @@ export function openBusiness(park: { name: string; capacity: number; total: numb
               : ''
           }
         </div>
-        <div class="biz-out" aria-live="polite"></div>
+        <div class="biz-side"><div class="biz-out" aria-live="polite"></div>
+        ${
+          max
+            ? ''
+            : `<div class="biz-cta"><b>Et si on le réalisait ?</b><p>Un conseiller CDLD reprend ces chiffres avec vous. C’est gratuit et sans engagement.</p><button class="btn primary" data-a="quote" ${on.sent ? 'disabled' : ''}>${on.sent ? 'Demande envoyée' : 'Demander un devis'}</button><button class="btn" data-a="ask">Poser une question</button></div>`
+        }</div>
       </div>
       <p class="note">Calcul simple à partir de vos réglages : les valeurs de départ sont des ordres de grandeur, pas une prévision. Hors impôts, financement et météo.</p>
     </div>
-    <div class="dlg-foot"><button class="btn primary" data-a="close">Fermer</button></div>
+    <div class="dlg-foot"><button class="btn" data-a="close">Fermer</button>${max ? '<button class="btn primary" data-a="report">Dossier du parc</button>' : ''}</div>
   </dialog>`) as HTMLDialogElement;
   document.body.appendChild(dlg);
   const out = dlg.querySelector<HTMLElement>('.biz-out')!;
@@ -88,6 +103,14 @@ export function openBusiness(park: { name: string; capacity: number; total: numb
   });
   dlg.querySelector<HTMLElement>('[data-a=close]')!.onclick = () => dlg.close();
   dlg.onclose = () => dlg.remove();
+  const leave = (a: string, then: () => void) =>
+    dlg.querySelector<HTMLElement>(`[data-a=${a}]`)?.addEventListener('click', () => {
+      dlg.close();
+      then();
+    });
+  leave('quote', () => on.quote(`Je souhaite un devis pour ce parc. Mes hypothèses : billet à ${FMT.ticket(v.ticket)} HT, ${FMT.days(v.days)} d’ouverture, ${FMT.hours(v.hours)} par jour, ${FMT.fill(v.fill)} de remplissage, soit ${eur(revenue(v).revenue)} HT de recettes par saison.`));
+  leave('ask', on.ask);
+  leave('report', on.report);
   draw();
   dlg.showModal();
 }
