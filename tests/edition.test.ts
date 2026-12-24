@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODULES, spec } from '../src/catalog/modules';
-import { LITTLE_LIMITS, LITTLE_MODULES, MAX_LIMITS, priceRange, rangeText } from '../src/core/edition';
+import { LITTLE_LIMITS, MAX_LIMITS, priceRange, rangeText } from '../src/core/edition';
 import { profitability, revenue, DEFAULT_BUSINESS, DEFAULT_COSTS } from '../src/core/business';
 import { challengeOf, meetsChallenge } from '../src/core/challenge';
 import { parkScore } from '../src/core/score';
@@ -21,12 +20,6 @@ const park = (over: object, site = lake): Project => {
 };
 
 describe('éditions', () => {
-  it('Little permet de composer un parc complet', () => {
-    for (const id of LITTLE_MODULES) expect(MODULES.some((m) => m.id === id), id).toBe(true);
-    const roles = new Set([...LITTLE_MODULES].map((id) => spec(id).role));
-    for (const r of ['entry', 'connector', 'obstacle', 'tower', 'terminal', 'watch', 'standalone']) expect(roles.has(r as never), r).toBe(true);
-    expect(LITTLE_MODULES.has('mountain')).toBe(false);
-  });
   it('la fourchette encadre toujours le prix', () => {
     for (const n of [4200, 48999, 50000, 151000, 200655, 612345]) {
       const [a, b] = priceRange(n);

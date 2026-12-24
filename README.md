@@ -56,7 +56,7 @@ Parcours client : deux questions (pour qui, où : lac type ou vrai lac sur la ca
 
 | Fonction | Détail |
 | --- | --- |
-| Catalogue | 88 modules Wibit (Fun, MatchTrack, WatchLine, Technique, Autonomes) avec dimensions, hauteur et profondeur officielles, vignettes 3D, recherche et filtres. |
+| Catalogue | 89 modules Wibit (Fun, MatchTrack, WatchLine, Technique, Autonomes) avec dimensions, hauteur et profondeur officielles, vignettes 3D, recherche et filtres. |
 | Scène 3D | Plan d'eau paramétrable (longueur, largeur, profondeur), plage de sable texturée, berge immergée, écume, pelouse, ciel, ombres, grille, ligne de sécurité 3 m. |
 | Créer un projet | Fenêtre d'accueil en trois cartes illustrées (captures du moteur 3D, `public/start/`) : **Bac à sable** (lac imaginaire), **Piscine** (bassin carrelé 25 × 12,5 m, 25 × 15 m ou 50 × 25 m, profondeur 2 m, marge de 1,5 m aux parois, lignes de nage, margelle, plage dallée) et **Vrai terrain** (carte : adresse, géolocalisation « Me localiser », vraie forme du lac). Chaque carte démarre avec un parc généré. En dessous : connexion (ou « Ouvrir un de mes parcs ») et description du projet par écrit. |
 | Dernières générations | Panneau « Modèles de parcs » : les 3 dernières générations aléatoires (miniature, modules, capacité, prix) pour revenir à une proposition, puis les modèles. |

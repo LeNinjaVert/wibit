@@ -38,7 +38,7 @@ import { rangeShort } from './core/edition';
 import { planSvg } from './gallery/plan';
 import { hideFound, inviteToKeep, showFound } from './ui/found';
 import { parkScore, type ParkScore } from './core/score';
-import { canUseModule, isMax, previewing, priceText, setPreview } from './ui/access';
+import { isMax, previewing, priceText, setPreview } from './ui/access';
 import { openBusiness } from './ui/business';
 import { openPublish } from './ui/publish';
 
@@ -144,15 +144,11 @@ function pushRecent(type: string) {
 
 // ------------------------------------------------ opérations d'édition
 
-/** Module présent dans les parcs générés, mais que le client ne pose pas lui-même. */
-const ON_QUOTE = 'Ce module se place avec un conseiller : montrez-lui votre parc, il l’y intègre avec vous.';
-
 function addModule(type: string, at?: { x: number; z: number }) {
   const { project } = store;
   const s = spec(type);
   let tf: { x: number; z: number; rot: number } | null = null;
   const sel = store.selected();
-  if (!canUseModule(type)) return toast(ON_QUOTE);
   if (!at && sel.length === 1 && s.ports.length) tf = attachTo(type, sel[0], project.modules, project.site);
   if (!tf) {
     const c = at ?? viewport.centerOfView();
@@ -190,7 +186,6 @@ function rotateSelection(deg: number) {
 function duplicateSelection() {
   const sel = store.selected();
   if (!sel.length) return;
-  if (sel.some((m) => !canUseModule(m.type))) return toast(ON_QUOTE);
   const copies = sel.map((m) => ({ ...m, uid: store.newUid(), x: m.x + 2, z: m.z + 2 }));
   store.update((p) => p.modules.push(...copies));
   store.select(copies.map((c) => c.uid));
@@ -666,7 +661,7 @@ const catalog = initCatalog(store, (t) => addModule(t), () => {
 });
 /** Barre du bas : modules récents ou, si rien n'a encore été posé à la main, ceux du parc affiché. */
 function quickModules(): string[] {
-  return (recent.length ? recent : [...new Set(store.project.modules.map((m) => m.type))]).filter(canUseModule).slice(0, 9);
+  return (recent.length ? recent : [...new Set(store.project.modules.map((m) => m.type))]).slice(0, 9);
 }
 function refreshHotbar() {
   renderHotbar(quickModules(), catalog.isOpen(), write.isOpen(), (t) => addModule(t), () => {
@@ -1778,7 +1773,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'delete' || k === 'backspace') return e.preventDefault(), deleteSelection();
-  if (/^[1-9]$/.test(k) && recent.filter(canUseModule)[Number(k) - 1]) return addModule(recent.filter(canUseModule)[Number(k) - 1]);
+  if (/^[1-9]$/.test(k) && recent[Number(k) - 1]) return addModule(recent[Number(k) - 1]);
   if (k === 'c') return closeFlyout(), write.close(), catalog.toggle();
   if (k === 'v') return setTool('select');
   if (k === 'h') return setTool(tool === 'hand' ? 'select' : 'hand');

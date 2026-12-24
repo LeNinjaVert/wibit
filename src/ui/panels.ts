@@ -10,7 +10,7 @@ import { openModuleSheet, type SheetOptions } from './moduleSheet';
 import { AXIS_LABEL, type Axis, type ParkScore } from '../core/score';
 import { tipAttrs } from './guide';
 import { rangeShort } from '../core/edition';
-import { canUseModule, isMax, priceText } from './access';
+import { isMax, priceText } from './access';
 
 export const thumbs = new Map<string, string>();
 
@@ -65,7 +65,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const list = MODULES.filter((s) => !s.disabled && canUseModule(s.id)).filter((s) => !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q)).filter((s) => !fit.checked || fits(s));
+    const list = MODULES.filter((s) => !s.disabled).filter((s) => !q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q)).filter((s) => !fit.checked || fits(s));
     tabs.innerHTML = '';
     const cats: (Category | 'all')[] = ['all', ...(Object.keys(CATEGORY_LABELS) as Category[])];
     for (const c of cats) {

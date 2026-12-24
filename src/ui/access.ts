@@ -1,4 +1,4 @@
-import { LITTLE_MODULES, rangeText } from '../core/edition';
+import { rangeText } from '../core/edition';
 import { eur } from '../io/export';
 import { account } from './account';
 import './access.css';
@@ -30,6 +30,5 @@ export function setPreview(on: boolean) {
   }
 }
 
-export const canUseModule = (id: string) => isMax() || LITTLE_MODULES.has(id);
 /** Montant affiché au client : exact quand le chiffrage est ouvert, fourchette sinon. */
 export const priceText = (total: number) => (isMax() ? eur(total) : rangeText(total));

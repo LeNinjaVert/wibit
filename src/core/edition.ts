@@ -1,17 +1,10 @@
 /*
  * Deux étendues de My Park, gérées par CDLD depuis l'administration (server/editions.js) :
- *   - Little : visiteurs et comptes ordinaires. De quoi créer seul un vrai parc et en parler à un conseiller.
+ *   - Little : visiteurs et comptes ordinaires. Tout le catalogue, de quoi créer seul un vrai parc et en parler à un conseiller.
  *   - Max : l'outil des professionnels, toutes les fonctions, accordé par CDLD. Aucune demande de devis.
  * Le client ne doit pas savoir qu'il existe deux éditions : rien de verrouillé n'est affiché, et ces noms
  * n'apparaissent que dans l'administration.
  */
-
-/** Modules que l'on peut poser à la main en Little : de quoi composer un parc complet et varié. */
-export const LITTLE_MODULES = new Set([
-  'base', 'base-sus', 'step', 'junction', 't-connect-sus', 'y-connect', 'turn-sus', 'bend', 'curve', 'roundabout', 'trampoline-4',
-  'bridge', 'balancebeam', 'balancebar-s', 'hop', 'hurdle', 'slide', 'plank', 'wiggleboard', 'wigglebridge', 'quickjump', 'triplejump', 'dome', 'v-connect', 'twist', 'swing',
-  'actiontower-xl', 'slope', 'takeoff', 'guardtower', 'watchspot', 'volley',
-]);
 
 export const LITTLE_LIMITS = { parks: 3, gallery: 3 };
 export const MAX_LIMITS = { gallery: 30 };

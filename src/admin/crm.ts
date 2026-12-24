@@ -674,7 +674,7 @@ export async function openUser(id: number, refresh: () => void, keep?: ReturnTyp
           admin
             ? ''
             : `<section class="access"><h2>Accès à l’outil</h2><p>${
-                pro && !u.trialUntil ? 'Accès pro permanent : tous les modules, le stylo, les ancrages et le registre des modules.' : u.trialUntil ? `Essai pro jusqu’au ${date(u.trialUntil)}.` : `Accès découverte.${u.wantsMax ? ' Accès pro demandé.' : ''}`
+                pro && !u.trialUntil ? 'Accès pro permanent : le stylo, les prix exacts, les ancrages et le registre des modules.' : u.trialUntil ? `Essai pro jusqu’au ${date(u.trialUntil)}.` : `Accès découverte.${u.wantsMax ? ' Accès pro demandé.' : ''}`
               }</p><div class="actions">${pro && !u.trialUntil ? '<button class="btn" data-plan="little">Retirer l’accès pro</button>' : `<button class="btn ${u.wantsMax ? 'primary' : ''}" data-plan="max">Ouvrir l’accès pro</button><button class="btn" data-trial="14">${u.trialUntil ? 'Prolonger de 14 jours' : 'Offrir 14 jours d’essai'}</button>${u.trialUntil ? '<button class="btn" data-plan="little">Arrêter l’essai</button>' : ''}`}</div></section>`
         }
         <section><h2>Historique</h2>${story.length ? timeline(story) : '<p class="muted">Aucun échange noté pour l’instant.</p>'}</section>`;
