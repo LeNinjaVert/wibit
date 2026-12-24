@@ -29,7 +29,7 @@ import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { BLOCKS, esc, h, headArt, initCatalog, moduleArt, showArt, renderHotbar, typeSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
+import { BLOCKS, esc, h, headArt, initCatalog, moduleArt, showArt, renderHotbar, glideSamples, quietSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
 import { helpFlyout, initTips, offerTour, renderHint, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
 import { hintFor } from './core/hints';
 import { rangeShort } from './core/edition';
@@ -394,15 +394,27 @@ function rewind(way: 'undo' | 'redo') {
   if (after.length && before.size && !after.some((m) => before.has(m.uid))) viewport.frameAll();
 }
 
-/** Le panneau a déjà été ouvert : le bouton n'a plus besoin d'attirer l'œil. */
-let writeSeen = false;
+/** Le panneau a déjà été ouvert sur cet appareil : le bouton n'a plus besoin d'attirer l'œil. */
+const WRITE_SEEN = 'parkcraft:write-seen';
+try {
+  if (localStorage.getItem(WRITE_SEEN)) quietSamples();
+} catch {
+  /* stockage indisponible */
+}
+/** Le parc est centré dans ce que la colonne d'outils et le panneau « Écrivez votre parc » laissent visible. */
+const recentre = () => viewport.setAside((innerWidth > 760 ? 88 : 0) + (write.isOpen() && innerWidth > 960 ? 396 : 0));
 /** Panneau « Écrivez votre parc » : une demande, ou un mot en modules, lisible vu du ciel. */
 const write = initWrite({
   show: (tab) => (tab === 'ask' ? assistant.shown() : word.shown()),
   toggled: () => {
-    viewport.setAside(write.isOpen() && innerWidth > 960 ? 396 : 0);
+    recentre();
     if (write.isOpen()) {
-      writeSeen = true;
+      quietSamples();
+      try {
+        localStorage.setItem(WRITE_SEEN, '1');
+      } catch {
+        /* stockage indisponible */
+      }
       closeFlyout();
       catalog.close();
     }
@@ -410,6 +422,8 @@ const write = initWrite({
     refreshHotbar();
   },
 });
+recentre();
+addEventListener('resize', recentre);
 const word = initMessage(write.word, { site: () => store.project.site, audience: () => store.project.audience, modules: () => store.project.modules, write: putMessage });
 /** Ouvre l'onglet du mot sur l'eau, avec un texte déjà proposé. */
 function openWord(text: string) {
@@ -672,7 +686,7 @@ function refreshHotbar() {
   });
 }
 renderThumbnails(MODULES, onThumb);
-typeSamples(() => writeSeen);
+glideSamples();
 
 // ------------------------------------------------ outils & panneaux latéraux
 
@@ -1101,7 +1115,7 @@ function toggleAccountMenu(btn: HTMLElement) {
     };
   });
   const r = btn.getBoundingClientRect();
-  accountMenu.style.top = `${r.bottom + 10}px`;
+  accountMenu.style.top = `${$('.topbar').getBoundingClientRect().bottom + 8}px`;
   accountMenu.style.left = `${Math.min(r.right - 260, window.innerWidth - 270)}px`;
   accountMenu.hidden = false;
 }
@@ -1670,7 +1684,7 @@ const actions: Record<string, (btn: HTMLElement) => void> = {
   account: (btn) => (account.loggedIn ? toggleAccountMenu(btn) : openAuthDialog(afterLogin)),
   'export-menu': (btn) => {
     const r = btn.getBoundingClientRect();
-    exportMenu.style.top = `${r.bottom + 10}px`;
+    exportMenu.style.top = `${$('.topbar').getBoundingClientRect().bottom + 8}px`;
     exportMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 270))}px`;
     accountMenu.hidden = true;
     exportMenu.hidden = !exportMenu.hidden;

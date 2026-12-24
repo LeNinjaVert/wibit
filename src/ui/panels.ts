@@ -72,6 +72,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
     const cats: (Category | 'all')[] = ['all', ...(Object.keys(CATEGORY_LABELS) as Category[])];
     for (const c of cats) {
       const n = c === 'all' ? list.length : list.filter((s) => s.category === c).length;
+      if (!n && cat !== c) continue; // famille sans module à proposer
       const b = h(`<button class="cat-tab ${cat === c ? 'on' : ''}">${c === 'all' ? 'Tous' : SHORT_CAT[c]}<small>${n}</small></button>`);
       b.onclick = () => {
         cat = c;
@@ -139,27 +140,29 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 /** Quatre petits modules qui flottent et s'assemblent (décor du bouton « Parc surprise »). */
 /** Bulle dont les points de saisie sont des modules. */
 const BUBBLE = '<span class="bubble" aria-hidden="true"><i></i><i></i><i></i></span>';
-/** Exemples qui se tapent tout seuls sous « Écrivez votre parc » ; ils s'arrêtent une fois le panneau découvert. */
-const SAMPLES = ['un grand toboggan', 'pour 200 personnes', 'BONJOUR sur l’eau', 'encore plus sportif'];
-let sample = 0,
-  letters = SAMPLES[0].length,
-  rest = 26;
-const typed = () => SAMPLES[sample].slice(0, letters) || '\u00a0';
-export function typeSamples(stopped: () => boolean) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const timer = window.setInterval(() => {
-    if (document.hidden) return;
-    if (rest > 0) return void rest--;
-    // phrase entière à l'écran : on peut s'arrêter là
-    if (letters === SAMPLES[sample].length) {
-      if (stopped()) return clearInterval(timer);
-      sample = (sample + 1) % SAMPLES.length;
-      letters = 0;
-    }
-    if (++letters === SAMPLES[sample].length) rest = 26;
-    const el = document.querySelector('[data-type]');
-    if (el) el.textContent = typed();
-  }, 85);
+/** Exemples qui défilent doucement sous « Écrivez votre parc », jusqu'au premier clic. */
+const SAMPLES = ['un grand toboggan', 'pour 200 personnes', 'BONJOUR sur l’eau', 'encore plus sportif', 'à moins de 300 000 €'];
+let sample = 0;
+let quiet = false;
+/** Le bouton a servi : le texte se pose et la bulle ne bouge plus. */
+export const quietSamples = () => void (quiet = true);
+const sampleText = () => (quiet ? 'en quelques mots' : SAMPLES[sample]);
+export function glideSamples() {
+  if (quiet || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const line = () => document.querySelector<HTMLElement>('[data-sample]');
+  const soft = { duration: 620, easing: 'cubic-bezier(0.45, 0, 0.3, 1)', fill: 'both' } as const;
+  const timer = window.setInterval(async () => {
+    if (quiet) return clearInterval(timer);
+    const el = line();
+    if (document.hidden || !el) return;
+    await el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px)' }], soft).finished.catch(() => {});
+    if (quiet) return;
+    sample = (sample + 1) % SAMPLES.length;
+    const now = line();
+    if (!now) return;
+    now.textContent = sampleText();
+    now.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], soft);
+  }, 3800);
 }
 
 export const BLOCKS = '<span class="blocks" aria-hidden="true"><i></i><i></i><i></i><i></i><u></u></span>';
@@ -169,7 +172,7 @@ export function renderHotbar(recent: string[], catalogOpen: boolean, writing: bo
   bar.innerHTML = '';
   if (!catalogOpen)
     bar.appendChild(
-      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button><button class="btn-write ${writing ? 'on' : ''}" aria-pressed="${writing}" data-action="write" ${tipAttrs('Écrivez votre parc', 'Décrivez votre parc, demandez une retouche ou posez une question. Ou écrivez un mot sur l’eau.', '', 'top')}>${BUBBLE}<span class="gen-txt"><b>Écrivez votre parc</b><small data-type aria-hidden="true">${esc(typed())}</small></span></button></div>`),
+      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button><button class="btn-write ${writing ? 'on' : ''} ${quiet ? 'quiet' : ''}" aria-pressed="${writing}" data-action="write" ${tipAttrs('Écrivez votre parc', 'Décrivez votre parc, demandez une retouche ou posez une question. Ou écrivez un mot sur l’eau.', '', 'top')}>${BUBBLE}<span class="gen-txt"><b>Écrivez votre parc</b><small data-sample aria-hidden="true">${esc(sampleText())}</small></span></button></div>`),
     );
   const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" ${tipAttrs(catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module', catalogOpen ? '' : 'Ouvre le catalogue : choisissez un module, il se pose dans le parc.', 'C', 'top')}>${icon(catalogOpen ? 'x' : 'plus', 18)}<span>${catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module'}</span></button>`);
   cat.onclick = onCatalog;

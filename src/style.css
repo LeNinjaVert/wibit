@@ -1,6 +1,7 @@
+@import './ui/shape.css';
 /*
  * Interface aux couleurs Wibit : bleu marine #003865, vert citron #C8D400, bleu #005EE9,
- * bleu ciel #E7F6FF. Panneaux pleins, coins peu arrondis, typographie Karla.
+ * bleu ciel #E7F6FF. Panneaux pleins, formes rondes (src/ui/shape.css), typographie Karla.
  */
 :root {
   --navy: #003865;
@@ -23,7 +24,7 @@
   --red: #dc2626;
   --orange: #f59e0b;
   --green: #16a34a;
-  --radius: 8px;
+  --radius: var(--r-panel);
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 6px 20px rgba(15, 23, 42, 0.1);
   --top: 54px;
   --rail: 60px;
@@ -66,7 +67,8 @@ select {
 /* la scène occupe l'espace laissé par la barre du haut et la colonne d'outils ; tout l'écran pendant Play */
 .viewport {
   position: fixed;
-  inset: var(--top) 0 0 var(--rail);
+  /* la scène passe derrière la colonne d'outils */
+  inset: var(--top) 0 0;
 }
 body.playing .viewport {
   inset: 0;
@@ -138,7 +140,7 @@ body.playing .viewport {
 .icon-btn {
   width: 36px;
   height: 36px;
-  border-radius: 6px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   color: var(--slate);
@@ -165,7 +167,7 @@ body.playing .viewport {
   gap: 8px;
   height: 36px;
   padding: 0 16px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   background: var(--lime);
   color: var(--navy);
   font-weight: 800;
@@ -183,7 +185,7 @@ body.playing .viewport {
   gap: 7px;
   height: 36px;
   padding: 0 14px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   border: 1px solid rgba(255, 255, 255, 0.35);
   color: #fff;
   font-weight: 700;
@@ -195,7 +197,7 @@ body.playing .viewport {
 .avatar {
   width: 28px;
   height: 28px;
-  border-radius: 4px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   background: var(--lime);
@@ -226,7 +228,7 @@ body.playing .viewport {
   position: relative;
   width: 44px;
   height: 42px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   display: grid;
   place-items: center;
   color: var(--slate);
@@ -289,7 +291,7 @@ body.playing .viewport {
 .field select {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 8px 10px;
   color: var(--ink);
   font-weight: 500;
@@ -352,10 +354,10 @@ body.playing .viewport {
 .tpl {
   text-align: left;
   padding: 12px 14px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #fff;
   border: 1px solid var(--line);
-  border-left: 4px solid var(--lime);
+  border-left: 1px solid var(--line);
 }
 .tpl:hover {
   background: var(--sky);
@@ -383,7 +385,7 @@ body.playing .viewport {
   background: var(--soft);
   border: 1px solid var(--line);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-key);
   padding: 2px 7px;
   justify-self: start;
   white-space: nowrap;
@@ -428,7 +430,7 @@ body.playing .viewport {
   gap: 8px;
   background: var(--soft);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 0 10px;
   color: var(--muted);
   max-width: 360px;
@@ -502,7 +504,7 @@ body.playing .viewport {
 }
 .card {
   text-align: left;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #fff;
   border: 1px solid var(--line);
   padding: 0;
@@ -518,7 +520,7 @@ body.playing .viewport {
 .card .thumb {
   height: 112px;
   flex: none;
-  border-radius: 5px 5px 0 0;
+  border-radius: calc(var(--r-card) - 1px) calc(var(--r-card) - 1px) 0 0;
   overflow: hidden;
   background: linear-gradient(180deg, var(--sky) 0%, var(--sky-2) 100%);
   display: grid;
@@ -553,7 +555,7 @@ body.playing .viewport {
 .level i {
   width: 7px;
   height: 7px;
-  border-radius: 1px;
+  border-radius: 50%;
   background: #dbe3ec;
 }
 .level i.on {
@@ -583,7 +585,7 @@ body.playing .viewport {
   position: relative;
   width: 64px;
   height: 64px;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: linear-gradient(180deg, var(--sky) 0%, var(--sky-2) 100%);
   border: 1px solid var(--line);
   overflow: hidden;
@@ -794,7 +796,7 @@ body.playing .viewport {
   width: 76px;
   height: 56px;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   border: 1px solid var(--line);
   background: linear-gradient(180deg, var(--sky) 0%, var(--sky-2) 100%);
 }
@@ -815,7 +817,7 @@ body.playing .viewport {
   background: var(--navy);
   color: #fff;
   padding: 6px 10px;
-  border-radius: 4px;
+  border-radius: var(--r-in);
   font-size: 12.5px;
   white-space: nowrap;
 }
@@ -829,9 +831,9 @@ body.playing .viewport {
   transform: translateX(-50%);
   background: var(--navy);
   color: #fff;
-  border-left: 4px solid var(--lime);
+
   padding: 10px 16px;
-  border-radius: 4px;
+  border-radius: var(--r-panel);
   box-shadow: var(--shadow);
   max-width: min(640px, 80%);
   white-space: pre-line;
@@ -851,7 +853,7 @@ body.playing .viewport {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 4px;
+  border-radius: var(--r-in);
   text-align: left;
   font-weight: 600;
   color: var(--ink);
@@ -914,7 +916,7 @@ body.playing .viewport {
 .btn {
   height: 36px;
   padding: 0 14px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   background: #fff;
   border: 1px solid var(--line);
   font-weight: 700;
@@ -941,7 +943,7 @@ body.playing .viewport {
 .seg {
   display: flex;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   overflow: hidden;
 }
 .seg button {
@@ -983,7 +985,7 @@ body.playing .viewport {
   align-items: center;
   gap: 7px;
   padding: 7px 11px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   border: 1px solid var(--line);
   color: var(--ink);
   font-size: 13px;
@@ -1003,7 +1005,7 @@ body.playing .viewport {
 .start-grid button {
   text-align: left;
   padding: 16px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #fff;
   border: 1px solid var(--line);
   display: flex;
@@ -1057,7 +1059,7 @@ body.playing .viewport {
   overflow: auto;
   margin-bottom: 8px;
   border: 1px solid var(--line-soft);
-  border-radius: 6px;
+  border-radius: var(--r-card);
 }
 .inv-row {
   display: flex;
@@ -1089,7 +1091,7 @@ body.playing .viewport {
 .qty {
   width: 24px;
   height: 24px;
-  border-radius: 4px;
+  border-radius: var(--r-in);
   border: 1px solid var(--line);
   color: var(--navy);
   font-weight: 800;
@@ -1102,7 +1104,7 @@ body.playing .viewport {
   width: 100%;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 8px 10px;
 }
 .btn-row {
@@ -1133,10 +1135,10 @@ body.playing .viewport {
 .result {
   margin-top: 12px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #f4f9d6;
   border: 1px solid #dfe78a;
-  border-left: 4px solid var(--lime);
+  border-left: 1px solid var(--line);
   font-size: 13px;
 }
 .result-list {
@@ -1158,12 +1160,13 @@ body.playing .viewport {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   border: 1px solid var(--line);
 }
 .park-row.current {
   border-color: var(--navy);
-  border-left: 4px solid var(--lime);
+  border-color: var(--lime);
+  background: #fbfde8;
 }
 .park-row:hover {
   background: var(--sky);
@@ -1211,7 +1214,7 @@ body.playing .viewport {
   gap: 10px;
   padding: 10px 10px 10px 16px;
   z-index: 18;
-  border-left: 4px solid var(--lime);
+
 }
 .shore-bar div {
   display: flex;
@@ -1325,7 +1328,7 @@ body.play-idle .play-bar {
   place-items: center;
   background: var(--lime);
   color: var(--navy);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   margin-bottom: 18px;
 }
 .auth-logo svg {
@@ -1375,6 +1378,9 @@ body.play-idle .play-bar {
   color: var(--muted);
   border-bottom: 3px solid transparent;
 }
+.auth-tabs button:focus-visible {
+  border-radius: var(--r-key);
+}
 .auth-tabs button.on {
   color: var(--navy);
   border-bottom-color: var(--lime);
@@ -1392,7 +1398,7 @@ body.play-idle .play-bar {
 .field textarea {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 8px 10px;
   font: 500 14px var(--ui);
   resize: vertical;
@@ -1412,7 +1418,7 @@ body.play-idle .play-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-card);
 }
 .quote-sum div {
   padding: 10px 14px;
@@ -1480,7 +1486,7 @@ body.play-idle .play-bar {
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--r-key);
   background: var(--navy);
   color: var(--lime);
   display: grid;
@@ -1500,7 +1506,7 @@ body.play-idle .play-bar {
 .map-result {
   text-align: left;
   padding: 7px 9px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   border: 1px solid var(--line-soft);
   font-size: 12.5px;
 }
@@ -1515,15 +1521,15 @@ body.play-idle .play-bar {
   font-weight: 700;
   font-size: 11px;
   padding: 0 6px;
-  border-radius: 3px;
+  border-radius: var(--r-pill);
   margin-right: 6px;
 }
 .map-status {
   font-size: 13px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: var(--soft);
-  border-left: 4px solid var(--lime);
+  border-left: 1px solid var(--line);
 }
 .map-foot {
   margin-top: auto;
@@ -1547,7 +1553,7 @@ body.play-idle .play-bar {
 }
 .start-grid .wide {
   grid-column: 1 / -1;
-  border-left: 4px solid var(--lime);
+  border-left: 1px solid var(--line);
 }
 .real-btn {
   width: 100%;
@@ -1606,7 +1612,7 @@ body.play-idle .play-bar {
 .assistant .msg {
   max-width: 88%;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   font-size: 13.5px;
   line-height: 1.45;
 }
@@ -1670,7 +1676,7 @@ body.play-idle .play-bar {
   font-size: 13.5px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
 }
 .assistant-form .btn {
   align-self: stretch;
@@ -1692,7 +1698,7 @@ body.play-idle .play-bar {
   padding: 10px 12px;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
 }
 .brief-card > b {
   display: block;
@@ -1735,8 +1741,7 @@ body.play-idle .play-bar {
   gap: 10px;
   padding: 18px 16px 16px;
   border: 1px solid var(--line);
-  border-top: 4px solid var(--lime);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   background: #fff;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1799,7 +1804,7 @@ body.play-idle .play-bar {
   text-align: left;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #fff;
 }
 .recent:hover {
@@ -1811,7 +1816,7 @@ body.play-idle .play-bar {
   width: 112px;
   height: 63px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: var(--r-in);
   flex: none;
   background: #cfe3ee;
 }
@@ -1838,12 +1843,12 @@ body.play-idle .play-bar {
   padding: 3px;
   margin-bottom: 14px;
   background: #eef3f7;
-  border-radius: 7px;
+  border-radius: var(--r-field);
 }
 .flyout-tabs button {
   flex: 1;
   padding: 8px 6px;
-  border-radius: 5px;
+  border-radius: var(--r-in);
   font-weight: 700;
   font-size: 13px;
   color: var(--slate);
@@ -1877,14 +1882,14 @@ body.play-idle .play-bar {
   width: 100%;
   margin: 8px 0 4px;
   background: #f4f7f9;
-  border-radius: 6px;
+  border-radius: var(--r-in);
 }
 .mode-img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   background: #dbe9f1;
 }
 @media (max-width: 760px) {
@@ -1899,7 +1904,7 @@ body.flag-mode .viewport canvas {
   margin-left: auto;
   padding: 7px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   color: var(--navy);
   font-weight: 700;
   font-size: 13px;
@@ -1924,7 +1929,7 @@ body.flag-mode .viewport canvas {
   gap: 1px;
   padding: 8px 4px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #fff;
 }
 .fleet-kpis button.on {
@@ -1947,7 +1952,7 @@ body.flag-mode .viewport canvas {
 }
 .fleet-group {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-card);
   margin-bottom: 8px;
   overflow: hidden;
   background: #fff;
@@ -2031,7 +2036,7 @@ body.flag-mode .viewport canvas {
 .fleet-add {
   margin-top: 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 8px 10px;
   background: #fff;
 }
@@ -2061,8 +2066,8 @@ body.flag-mode .viewport canvas {
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-left: 4px solid var(--lime);
-  border-radius: 6px;
+  border-left: 1px solid var(--line);
+  border-radius: var(--r-card);
   background: #fff;
 }
 .proposal > b {
@@ -2093,7 +2098,7 @@ body.flag-mode .viewport canvas {
   height: 84px;
   object-fit: contain;
   background: #f4f7fa;
-  border-radius: 6px;
+  border-radius: var(--r-in);
 }
 .pp-figs {
   display: grid;
@@ -2103,7 +2108,7 @@ body.flag-mode .viewport canvas {
 }
 .pp-figs div {
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: #f4f7fa;
   text-align: center;
 }
@@ -2143,7 +2148,7 @@ body.flag-mode .viewport canvas {
 .pp-add select {
   padding: 7px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   font: inherit;
   font-size: 13px;
   min-width: 0;
@@ -2163,15 +2168,15 @@ body.flag-mode .viewport canvas {
 .wear-bar i{display:block;height:100%;background:#22a06b;border-radius:3px}
 .wear-bar i.mid{background:#e3a008}
 .wear-bar i.hi{background:#d64545}
-.pp-wear{margin:4px 0 14px;padding:12px;border:1px solid var(--line,#e2e8f0);border-radius:10px;background:#f8fafc}
+.pp-wear{margin:4px 0 14px;padding:12px;border:1px solid var(--line,#e2e8f0);border-radius:var(--r-card);background:#f8fafc}
 .pp-wear .wear-bar{max-width:none;height:8px;margin:8px 0 6px}
 .pp-wear-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13.5px}
 .pp-wear-head .warn{color:#c2410c;font-weight:600}
 .pp-wear small{display:block;font-size:12px;line-height:1.45}
 
 /* invitation à sauvegarder le projet (après 5 min sans compte) */
-.save-nudge{position:fixed;left:84px;bottom:96px;z-index:60;display:flex;align-items:center;gap:14px;max-width:520px;padding:14px 16px;border-radius:14px;box-shadow:0 12px 32px rgba(0,40,80,.22);animation:nudge-in .35s ease-out}
-.save-nudge .sn-ico{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#003865;color:#d4e000}
+.save-nudge{position:fixed;left:calc(var(--rail) + 12px);bottom:96px;z-index:60;display:flex;align-items:center;gap:14px;max-width:520px;padding:14px 16px;border-radius:var(--r-panel);box-shadow:0 12px 32px rgba(0,40,80,.22);animation:nudge-in .35s ease-out}
+.save-nudge .sn-ico{flex:none;width:40px;height:40px;border-radius:var(--r-field);display:grid;place-items:center;background:#003865;color:#d4e000}
 .save-nudge .sn-text{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.4}
 .save-nudge .sn-text b{font-size:14.5px;color:#003865}
 .save-nudge .sn-actions{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
@@ -2189,7 +2194,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 
 /* menu du compte */
 .account-menu{min-width:260px}
-.account-menu a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:4px;font-weight:600;color:var(--ink);text-decoration:none}
+.account-menu a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-in);font-weight:600;color:var(--ink);text-decoration:none}
 .account-menu a .ico{color:var(--navy)}
 .account-menu a:hover{background:var(--sky)}
 .account-menu .am-head{display:flex;align-items:center;gap:10px;padding:10px 10px 12px;margin-bottom:4px;border-bottom:1px solid var(--line-soft)}
@@ -2198,7 +2203,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 .account-menu .menu-sep{height:1px;background:var(--line-soft);margin:4px 0}
 
 /* nom de la solution : My Park + client */
-.brand-client{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--lime,#c8d400);color:var(--navy,#003865);font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+.brand-client{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--lime,#c8d400);color:var(--navy,#003865);font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
 
 /* Modèles de parcs : parc affiché, parcs du compte */
 .tpl-current {
@@ -2239,7 +2244,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 .budget-row input {
   padding: 7px 9px;
   border: 1px solid var(--line, #d5e0ea);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   font: inherit;
   width: 100%;
 }
@@ -2270,7 +2275,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-in);
   background: var(--sky, #e8f3fb);
   color: var(--navy, #003462);
 }
@@ -2328,7 +2333,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   justify-content: space-between;
   gap: 16px;
   padding: 10px 14px;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   background: var(--sky);
   color: var(--slate);
 }
@@ -2487,6 +2492,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   .toolrail {
     top: auto;
     left: 0;
+    border-radius: var(--r-panel) var(--r-panel) 0 0;
     right: 0;
     bottom: 0;
     width: auto;

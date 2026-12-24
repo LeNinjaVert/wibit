@@ -1,0 +1,19 @@
+/* Formes de toute l'application : rondes, dans l'esprit de « Parc surprise », un peu plus sages ailleurs. */
+:root {
+  /* fenêtres */
+  --r-dialog: 30px;
+  /* panneaux posés sur le parc */
+  --r-panel: 26px;
+  /* cartes, listes, encadrés */
+  --r-card: 20px;
+  /* boutons et outils */
+  --r-btn: 18px;
+  /* champs de saisie, petites vignettes */
+  --r-field: 15px;
+  /* éléments rangés dans un champ, un menu ou un sélecteur */
+  --r-in: 13px;
+  /* touches de clavier, repères */
+  --r-key: 7px;
+  /* étiquettes, compteurs */
+  --r-pill: 999px;
+}

@@ -20,7 +20,7 @@
   place-items: center;
   height: clamp(130px, 20vh, 190px);
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--r-card);
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='34'%3E%3Cpath d='M8 10q9-6 18 0t18 0M52 27q7-5 14 0t14 0' fill='none' stroke='%23fff' stroke-opacity='.13' stroke-width='2.500' stroke-linecap='round'/%3E%3C/svg%3E"),
     linear-gradient(#0a6cb4, #1187c9 82%, #6cc3e0 95%, #f1dfae 95%);
@@ -85,7 +85,7 @@
   flex: none;
   height: 32px;
   padding: 0 11px;
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   background: var(--sky);
   color: var(--navy);
   font-size: 13.5px;

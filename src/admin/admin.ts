@@ -137,7 +137,7 @@ async function renderDashboard(main: HTMLElement) {
 
 function loginScreen(err = '') {
   app.innerHTML = `<div class="login"><form>
-    <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:4px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Administration</span></div></div>
+    <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:13px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Administration</span></div></div>
     <h1>Connexion</h1>
     <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label class="field">Mot de passe<input name="password" type="password" required autocomplete="current-password"></label>

@@ -9,7 +9,7 @@
   flex-direction: column;
   width: 384px;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--r-panel);
   opacity: 0.999; /* Chrome n'actualise pas la vue 3D derrière un panneau opaque qui défile */
   animation: fly-in 0.24s cubic-bezier(0.2, 1.1, 0.4, 1);
 }

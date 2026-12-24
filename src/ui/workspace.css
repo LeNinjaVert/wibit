@@ -4,8 +4,9 @@
  */
 :root {
   --top: 60px;
-  --rail: 76px;
-  --radius: 10px;
+  /* colonne flottante de 76 px, à 12 px du bord */
+  --rail: 88px;
+  --radius: var(--r-panel);
   --shadow: 0 1px 2px rgba(0, 40, 75, 0.07), 0 8px 24px rgba(0, 40, 75, 0.1);
 }
 :where(button, a, input, select, summary, [tabindex]):focus-visible {
@@ -38,7 +39,7 @@
   width: 100%;
   padding: 2px 6px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--r-in);
   background: transparent;
   color: #fff;
   font-weight: 700;
@@ -88,7 +89,7 @@
   gap: 7px;
   height: 38px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--r-btn);
   color: #d5e2ee;
   font-weight: 700;
   white-space: nowrap;
@@ -102,7 +103,7 @@
   margin-left: 6px;
   padding: 0 16px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r-pill);
   background: #fff;
   color: var(--navy);
   font-weight: 800;
@@ -112,14 +113,30 @@
 }
 
 /* ------------------------------------------------ colonne d'outils */
+@media (min-width: 761px) {
+  .toolrail {
+    left: 12px;
+    top: calc(var(--top) + 12px);
+    bottom: 12px;
+    width: 76px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-panel);
+  }
+  .brand-mark {
+    width: 76px;
+    height: 42px;
+    margin-left: 12px;
+    border-radius: 21px;
+  }
+}
 .toolrail {
   gap: 3px;
-  padding: 10px 0;
+  padding: 7px 0;
 }
 .tool {
   width: 64px;
   min-height: 50px;
-  border-radius: 8px;
+  border-radius: var(--r-btn);
   gap: 4px;
 }
 .tool-name {
@@ -181,8 +198,8 @@
   gap: 8px;
   flex: none;
   height: 48px;
-  padding: 0 16px;
-  border-radius: 8px;
+  padding: 0 18px;
+  border-radius: 24px;
   font-size: 14.5px;
   font-weight: 800;
   letter-spacing: 0;
@@ -327,7 +344,7 @@
   gap: 6px;
   height: 40px;
   padding: 0 11px;
-  border-radius: 8px;
+  border-radius: var(--r-btn);
   color: var(--navy);
   font-size: 13.5px;
   font-weight: 700;
@@ -373,19 +390,8 @@
 }
 .btn-write small {
   width: 124px;
-  overflow: hidden;
   white-space: nowrap;
   opacity: 1;
-}
-.btn-write small::after {
-  content: '';
-  display: inline-block;
-  width: 1.5px;
-  height: 11px;
-  margin-left: 2px;
-  vertical-align: -1.5px;
-  background: currentColor;
-  animation: write-caret 1.1s steps(1) infinite;
 }
 .bubble {
   position: relative;
@@ -414,37 +420,31 @@
   height: 7px;
   border-radius: 2.2px;
   background: var(--blue);
-  animation: write-dot 1.5s ease-in-out infinite;
+  animation: write-dot 3.2s ease-in-out infinite;
 }
 .bubble i:nth-child(2) {
   background: #ff7a3d;
-  animation-delay: 0.16s;
+  animation-delay: -2.7s;
 }
 .bubble i:nth-child(3) {
   background: #7fa800;
-  animation-delay: 0.32s;
+  animation-delay: -2.2s;
 }
-.btn-write:hover .bubble i {
-  animation-duration: 0.7s;
+/* panneau déjà ouvert une fois : plus rien ne bouge */
+.btn-write.quiet .bubble i {
+  animation: none;
 }
 @keyframes write-dot {
   0%,
-  55%,
   100% {
-    transform: none;
+    transform: translateY(1.4px) rotate(-4deg);
   }
-  25% {
-    transform: translateY(-5px) rotate(12deg);
-  }
-}
-@keyframes write-caret {
   50% {
-    opacity: 0;
+    transform: translateY(-1.8px) rotate(5deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bubble i,
-  .btn-write small::after {
+  .bubble i {
     animation: none;
   }
 }
@@ -479,7 +479,7 @@
   flex-direction: column;
   align-items: center;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: none;
 }
 .slot:hover {
@@ -533,7 +533,7 @@
   min-width: 36px;
   height: 36px;
   padding: 0 9px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -563,7 +563,7 @@
   max-width: min(600px, calc(100vw - var(--rail) - 680px));
   min-height: 38px;
   padding: 7px 8px 7px 13px;
-  border-radius: 10px;
+  border-radius: var(--r-panel);
   background: rgba(255, 255, 255, 0.96);
   box-shadow: var(--shadow);
   color: var(--slate);
@@ -585,7 +585,7 @@
   flex: none;
   height: 28px;
   padding: 0 11px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   background: var(--navy);
   color: #fff;
   font-weight: 700;
@@ -600,7 +600,7 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--r-pill);
   color: var(--muted);
 }
 .hint-x:hover {
@@ -640,7 +640,7 @@
   align-items: center;
   gap: 4px;
   padding: 7px 0;
-  border-radius: 7px;
+  border-radius: var(--r-in);
   color: var(--navy);
   font-size: 12px;
   font-weight: 700;
@@ -666,7 +666,7 @@
   gap: 3px 12px;
   max-width: 270px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: var(--r-card);
   background: var(--navy-3);
   color: #fff;
   box-shadow: var(--shadow);
@@ -679,19 +679,19 @@
 }
 .tip-card kbd {
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--r-key);
   background: rgba(255, 255, 255, 0.15);
   font: 700 11px Inter, sans-serif;
 }
 .toast {
   border-left: 0;
-  border-radius: 10px;
+  border-radius: var(--r-panel);
   padding: 11px 16px;
 }
 .toast-undo {
   margin-left: 14px;
   padding: 3px 11px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   background: rgba(255, 255, 255, 0.15);
   color: #fff;
   font-weight: 800;
@@ -704,7 +704,7 @@
 }
 .menu button,
 .account-menu a {
-  border-radius: 6px;
+  border-radius: var(--r-in);
 }
 .menu .menu-title {
   font-size: 12px;
@@ -724,11 +724,11 @@
 .mode-card {
   border-top-width: 1px;
   border-top-color: var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 .tpl {
   border-left: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
 }
 .tpl:hover {
   border-left-color: var(--navy);
@@ -800,7 +800,7 @@
 }
 .tour-hole {
   position: fixed;
-  border-radius: 12px;
+  border-radius: var(--r-panel);
   box-shadow: 0 0 0 3px var(--lime), 0 0 0 200vmax rgba(0, 30, 55, 0.55);
   pointer-events: none;
   transition: all 0.28s ease-out;
@@ -809,7 +809,7 @@
   position: fixed;
   width: min(360px, calc(100vw - 24px));
   padding: 18px 18px 16px;
-  border-radius: 12px;
+  border-radius: var(--r-panel);
   background: #fff;
   box-shadow: 0 20px 50px rgba(0, 20, 40, 0.3);
   transition: left 0.28s ease-out, top 0.28s ease-out;
@@ -840,6 +840,10 @@
   margin-left: calc(var(--rail) / 2);
   width: max-content;
   max-width: min(560px, calc(100vw - 24px));
+}
+/* un panneau est ouvert : la proposition attend */
+body:has(:is(.flyout, .catalog):not([hidden])) .tour-offer {
+  display: none;
 }
 /* une seule sollicitation à la fois */
 body:has(.save-nudge) .hint-chip:not(.mode) {
@@ -902,7 +906,7 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
   gap: 6px;
   height: 32px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--r-btn);
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -943,7 +947,7 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
   width: max-content;
   max-width: calc(100vw - var(--rail) - 24px);
   padding: 11px 10px 11px 18px;
-  border-radius: 14px;
+  border-radius: var(--r-panel);
   box-shadow: 0 10px 30px rgba(0, 40, 80, 0.18);
   animation: found-in 0.45s 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
 }
@@ -971,7 +975,7 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
 }
 .moods i {
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--r-pill);
   background: var(--sky);
   color: var(--navy);
   font-size: 12px;
@@ -1118,7 +1122,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 }
 .topbar .btn-play {
   border-color: transparent;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   background: var(--lime);
   color: var(--navy);
 }
@@ -1128,7 +1132,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 
 /* ------------------------------------------------ écrans plus étroits */
 /* modules récents : autant que la barre peut en montrer entiers, à côté des commandes de vue */
-@media (max-width: 2010px) {
+@media (max-width: 2060px) {
   .hotbar .slot:nth-of-type(n + 8) {
     display: none;
   }
@@ -1239,7 +1243,20 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     height: 52px;
   }
   .brand-mark {
-    width: 50px;
+    width: 46px;
+    height: 36px;
+    margin-left: 8px;
+    border-radius: 18px;
+  }
+  /* un panneau ouvert occupe tout l'écran : le bilan ne doit pas recouvrir son en-tête */
+  body:has(:is(.flyout, .write-panel, .catalog):not([hidden])) .hud {
+    display: none;
+  }
+  .catalog-head .search-wrap {
+    min-width: 0;
+  }
+  .catalog-head .icon-btn {
+    flex: none;
   }
   .project {
     display: flex;

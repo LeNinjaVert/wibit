@@ -4,7 +4,7 @@ dialog.module-sheet {
   height: min(680px, 90vh);
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-dialog);
   box-shadow: 0 30px 80px rgba(0, 30, 60, 0.35);
   overflow: hidden;
   font-family: inherit;
@@ -43,7 +43,7 @@ dialog.module-sheet[open] {
 .module-sheet .icon {
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   border: 1px solid rgba(255, 255, 255, 0.35);
   background: transparent;
   color: #fff;
@@ -91,14 +91,14 @@ dialog.module-sheet[open] {
   gap: 4px;
   padding: 4px;
   background: rgba(255, 255, 255, 0.9);
-  border-radius: 10px;
+  border-radius: var(--r-field);
   box-shadow: 0 4px 14px rgba(0, 40, 80, 0.15);
 }
 .module-sheet .ms-tools button {
   border: 0;
   background: transparent;
   padding: 7px 12px;
-  border-radius: 7px;
+  border-radius: var(--r-in);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -150,7 +150,7 @@ dialog.module-sheet[open] {
 .module-sheet figure {
   margin: 0;
   border: 1px solid #e3ebf2;
-  border-radius: 8px;
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 .module-sheet figure img {
@@ -161,7 +161,7 @@ dialog.module-sheet[open] {
 .module-sheet figcaption {
   font-size: 12px;
   color: #5d768e;
-  padding: 6px 10px;
+  padding: 7px 16px 10px;
 }
 .module-sheet .ms-add {
   margin-top: auto;

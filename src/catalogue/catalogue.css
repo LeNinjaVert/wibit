@@ -1,3 +1,4 @@
+@import '../ui/shape.css';
 :root {
   --navy: #003865;
   --lime: #c8d400;
@@ -25,7 +26,7 @@ button {
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   border: 1px solid var(--line);
   background: #fff;
   color: var(--navy);
@@ -91,7 +92,7 @@ button {
   width: 240px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   font: inherit;
 }
 .tabs {
@@ -127,8 +128,7 @@ button {
 .card {
   background: #fff;
   border: 1px solid var(--line);
-  border-top: 4px solid var(--lime);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   padding: 14px 16px;
   break-inside: avoid;
 }
@@ -163,7 +163,7 @@ button {
   margin: 0;
   background: linear-gradient(#fbfcfd, #eef3f7);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-panel);
   aspect-ratio: 3 / 2;
   overflow: hidden;
 }
@@ -175,8 +175,8 @@ button {
 }
 .side figcaption {
   position: absolute;
-  left: 8px;
-  top: 6px;
+  left: 14px;
+  top: 10px;
   z-index: 1;
   font-size: 11px;
   font-weight: 700;
@@ -231,7 +231,7 @@ button {
   width: min(1100px, 96vw);
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-panel);
   overflow: hidden;
 }
 .viewer::backdrop {
@@ -313,7 +313,7 @@ button {
 }
 
 
-.brand small{margin-left:6px;padding:1px 6px;border-radius:4px;background:#c8d400;color:#003865;font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+.brand small{margin-left:6px;padding:1px 7px;border-radius:var(--r-pill);background:#c8d400;color:#003865;font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
 
 .card {
   cursor: pointer;

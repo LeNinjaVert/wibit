@@ -631,7 +631,9 @@ function renderModules(main: HTMLElement) {
       for (const u of rows) all.checked ? checked.add(u.id) : checked.delete(u.id);
       draw();
     };
-    list.replaceChildren(t);
+    const frame = h('<div class="register-wrap"></div>');
+    frame.appendChild(t);
+    list.replaceChildren(frame);
     drawBulk();
   };
   draw();
@@ -966,7 +968,7 @@ function loginScreen(err = '') {
   let mode: 'login' | 'register' = 'login';
   const draw = (e = err) => {
     app.innerHTML = `<div class="login"><form>
-      <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:4px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Mon espace</span></div></div>
+      <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:13px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Mon espace</span></div></div>
       <h1>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h1>
       ${mode === 'register' ? '<label class="field">Nom<input name="name" required autocomplete="name"></label><label class="field">Société / site<input name="company" autocomplete="organization"></label><label class="field">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>' : ''}
       <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>

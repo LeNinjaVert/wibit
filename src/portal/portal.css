@@ -26,7 +26,7 @@ a.btn {
   align-items: center;
   gap: 8px;
   padding: 6px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   color: var(--slate);
   font-weight: 600;
   font-size: 13px;
@@ -106,7 +106,7 @@ label.inline {
 label.inline select {
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: #fff;
 }
 .bulk {
@@ -121,11 +121,11 @@ label.inline select {
   margin: 0 0 12px;
   background: var(--navy);
   color: #fff;
-  border-radius: 8px;
+  border-radius: var(--r-card);
 }
 .bulk select {
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   border: 0;
 }
 .bulk .btn {
@@ -172,7 +172,7 @@ tr.group td b {
 .thumb {
   display: inline-block;
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   background: linear-gradient(180deg, #eaf6ff, #f7fbff);
   border: 1px solid var(--line-soft);
   overflow: hidden;
@@ -225,7 +225,7 @@ tr.group td b {
 .wearbox {
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   background: var(--soft);
 }
 .wb-head {
@@ -247,7 +247,7 @@ tr.group td b {
 .add-log select {
   padding: 7px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   min-width: 0;
 }
 .add-log input[hidden] {
@@ -271,7 +271,7 @@ tr.group td b {
 .kind {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 10px;
+  border-radius: var(--r-btn);
   font-size: 12px;
   font-weight: 700;
   background: var(--soft);
@@ -291,8 +291,8 @@ tr.group td b {
 }
 blockquote {
   margin: 8px 0 0;
-  padding: 8px 12px;
-  border-left: 3px solid var(--lime);
+  padding: 10px 16px;
+  border-radius: var(--r-field);
   background: var(--soft);
   color: var(--slate);
 }
@@ -331,7 +331,7 @@ blockquote {
   gap: 4px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-btn);
   text-decoration: none;
   color: var(--ink);
 }
@@ -371,7 +371,7 @@ blockquote {
 .season {
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
 }
 .season.now {
   border-color: #f3c98b;
@@ -424,8 +424,27 @@ blockquote {
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: #fff;
   font-weight: 700;
   color: var(--navy);
+}
+
+/* rangées de boutons : ni collées entre elles, ni au champ du dessus */
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+/* registre des modules : plus large que l'écran, il défile dans son cadre */
+.register-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: #fff;
+}
+.register-wrap > table {
+  border: 0;
+  border-radius: 0;
 }

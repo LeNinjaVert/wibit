@@ -145,14 +145,14 @@ main h2 {
   border-bottom-width: 0;
 }
 .task:first-child {
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
 }
 .task:last-child {
   border-bottom-width: 1px;
-  border-radius: 0 0 10px 10px;
+  border-radius: 0 0 var(--r-card) var(--r-card);
 }
 .task:only-child {
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 .task .who-line {
   cursor: pointer;
@@ -177,7 +177,7 @@ main h2 {
   align-items: center;
   gap: 10px;
   padding: 7px 6px;
-  border-radius: 8px;
+  border-radius: var(--r-in);
   text-align: left;
 }
 .mini button:hover {
@@ -205,7 +205,7 @@ main h2 {
 .seg {
   display: inline-flex;
   padding: 3px;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: #e3eaf1;
 }
 .seg button {
@@ -213,7 +213,7 @@ main h2 {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   font-weight: 700;
   font-size: 13px;
   color: var(--slate);
@@ -236,7 +236,7 @@ main h2 {
   gap: 8px;
   min-height: 300px;
   padding: 10px;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: #e9eff5;
   border: 2px solid transparent;
 }
@@ -271,7 +271,7 @@ main h2 {
   display: grid;
   gap: 7px;
   padding: 11px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 40, 80, 0.14);
   cursor: grab;
@@ -304,7 +304,7 @@ main h2 {
 }
 .end {
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: #fff;
   border: 2px dashed var(--line);
 }
@@ -370,7 +370,7 @@ main h2 {
   gap: 12px;
   margin-top: 16px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--sky);
 }
 .next-box small,
@@ -404,7 +404,7 @@ main h2 {
 .steps button {
   flex: 1 0 auto;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   background: var(--soft);
   color: var(--slate);
   font-weight: 700;
@@ -470,7 +470,7 @@ main h2 {
 .drawer blockquote {
   margin: 0 0 16px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--soft);
   font-size: 15px;
   white-space: pre-line;
@@ -484,13 +484,13 @@ main h2 {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   resize: vertical;
 }
 .timeline p {
   margin: 4px 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-card);
   background: var(--soft);
   white-space: pre-line;
 }
@@ -500,7 +500,7 @@ main h2 {
 
 /* fenêtres */
 .dialog {
-  border-radius: 14px;
+  border-radius: var(--r-dialog);
 }
 .dlg-foot {
   flex-wrap: wrap;
@@ -525,7 +525,7 @@ main h2 {
   gap: 6px;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-field);
   font-size: 13.5px;
   font-weight: 700;
 }
@@ -547,7 +547,7 @@ main h2 {
 .notice {
   margin: 0 0 14px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--r-card);
   background: #fff3df;
   color: #7a3d00;
   font-weight: 600;

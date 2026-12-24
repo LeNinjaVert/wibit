@@ -1,3 +1,4 @@
+@import '../ui/shape.css';
 /* Pages publiques : galerie. Mêmes couleurs que l'outil. */
 :root {
   --navy: #003865;
@@ -58,7 +59,7 @@ button {
   gap: 8px;
   min-height: 42px;
   padding: 8px 18px;
-  border-radius: 7px;
+  border-radius: var(--r-btn);
   background: var(--navy);
   color: #fff;
   font-weight: 700;
@@ -118,7 +119,7 @@ button {
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 7px;
+  border-radius: 12px;
   background: var(--lime);
   color: var(--navy);
 }
@@ -157,7 +158,7 @@ button {
   z-index: 50;
   max-width: calc(100vw - 32px);
   padding: 11px 18px;
-  border-radius: 8px;
+  border-radius: var(--r-panel);
   background: var(--navy);
   color: #fff;
   font-weight: 600;
@@ -192,7 +193,7 @@ h1 {
 }
 .g-ch {
   padding: 20px 22px 22px;
-  border-radius: 12px;
+  border-radius: var(--r-panel);
   background: var(--navy);
   color: #fff;
 }
@@ -246,7 +247,7 @@ h1 {
 .g-bar select {
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-field);
   background: #fff;
   font-weight: 600;
 }
@@ -263,7 +264,7 @@ h1 {
 .g-pic {
   position: relative;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   overflow: hidden;
   background: #2f7fa8;
   aspect-ratio: 16 / 9;
@@ -322,7 +323,7 @@ h1 {
   gap: 6px;
   min-height: 38px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--r-pill);
   color: var(--muted);
 }
 .g-like:hover {
@@ -350,7 +351,7 @@ h1 {
   max-height: 94vh;
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-dialog);
   overflow: auto;
 }
 .pg-dialog::backdrop,
@@ -366,7 +367,7 @@ h1 {
   height: 40px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-pill);
   background: var(--navy);
   color: #fff;
 }
@@ -489,7 +490,7 @@ td:last-child {
   width: min(480px, 95vw);
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-dialog);
 }
 .auth-side {
   padding: 24px 28px 20px;
@@ -545,7 +546,7 @@ td:last-child {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-field);
   font-weight: 500;
 }
 .form-error {
@@ -561,7 +562,7 @@ td:last-child {
   min-height: 42px;
   padding: 8px 16px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-btn);
   background: #fff;
   color: var(--navy);
   font-weight: 700;

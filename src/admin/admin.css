@@ -1,3 +1,4 @@
+@import '../ui/shape.css';
 /* Administration — mêmes couleurs que l'outil (marine #003865, citron #C8D400). */
 :root {
   --navy: #003865;
@@ -92,7 +93,7 @@ a {
   place-items: center;
   background: var(--lime);
   color: var(--navy);
-  border-radius: 4px;
+  border-radius: 11px;
 }
 .top .mark span.logo svg {
   width: 24px;
@@ -139,7 +140,7 @@ a {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--r-in);
   font-weight: 700;
   color: var(--slate);
   text-align: left;
@@ -163,7 +164,7 @@ a {
   min-width: 20px;
   height: 18px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: var(--r-pill);
   text-align: center;
 }
 main {
@@ -194,7 +195,7 @@ h2 {
 .card {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   padding: 18px;
 }
 .grid {
@@ -210,7 +211,7 @@ h2 {
 .kpi {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   padding: 14px 16px;
 }
 .kpi span {
@@ -228,7 +229,8 @@ h2 {
   color: var(--muted);
 }
 .kpi.accent {
-  border-left: 4px solid var(--lime);
+  border-color: var(--lime);
+  background: #fbfde8;
 }
 .two {
   display: grid;
@@ -250,7 +252,7 @@ h2 {
   color: #fff;
   font-size: 12px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--r-in);
   white-space: nowrap;
   transform: translate(-50%, -110%);
 }
@@ -265,12 +267,12 @@ h2 {
 .hbar .track {
   height: 14px;
   background: var(--line-soft);
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
 }
 .hbar .fill {
   height: 100%;
   background: var(--navy);
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
   min-width: 2px;
 }
 .hbar .val {
@@ -295,7 +297,7 @@ h2 {
 .toolbar input[type='search'] {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 8px 10px;
   width: 280px;
 }
@@ -315,10 +317,11 @@ h2 {
 }
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 th {
@@ -362,7 +365,7 @@ th.r {
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--r-pill);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -423,7 +426,7 @@ th.r {
   color: var(--muted);
   background: #fff;
   border: 1px dashed var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-card);
 }
 
 /* ------------------------------------------------ boutons & formulaires */
@@ -433,7 +436,7 @@ th.r {
   gap: 6px;
   height: 34px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--r-btn);
   background: #fff;
   border: 1px solid var(--line);
   font-weight: 700;
@@ -485,7 +488,7 @@ td input,
 td select {
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-field);
   padding: 7px 9px;
   font-weight: 500;
   color: var(--ink);
@@ -587,10 +590,9 @@ td select:focus {
 }
 .login form {
   background: #fff;
-  border-radius: 8px;
+  border-radius: var(--r-dialog);
   padding: 28px;
   width: min(380px, 92vw);
-  border-top: 4px solid var(--lime);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -610,15 +612,14 @@ td select:focus {
   transform: translateX(-50%);
   background: var(--navy);
   color: #fff;
-  border-left: 4px solid var(--lime);
-  padding: 10px 16px;
-  border-radius: 4px;
+  padding: 11px 20px;
+  border-radius: var(--r-panel);
   font-weight: 600;
   z-index: 40;
 }
 .dialog {
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-dialog);
   padding: 0;
   width: min(620px, 94vw);
   box-shadow: 0 30px 80px rgba(0, 20, 40, 0.35);
@@ -724,7 +725,7 @@ tfoot th{border-top:2px solid #cbd5e1;background:#f8fafc}
   flex: none;
   width: 104px;
   aspect-ratio: 16 / 9;
-  border-radius: 6px;
+  border-radius: var(--r-card);
   overflow: hidden;
   background: #2f7fa8;
 }
