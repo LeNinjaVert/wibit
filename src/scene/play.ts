@@ -16,11 +16,13 @@ import { Director, type Subject } from './film/director';
 import { Film, filmSupported } from './film/film';
 import { buildHorizon } from './film/horizon';
 import { Spray } from './film/spray';
+import { VisitSound } from './film/sound';
 import { Mode, Nav, type Step } from './nav';
 import { reboard, swimRoute, type Reboard } from '../core/reboard';
 import { along, makeRoute, type Route, type Spot } from './route';
 import { buildField, buildSolid, distance } from './solid';
 import type { Viewport } from './viewport';
+import { icon } from '../ui/icons';
 
 /*
  * Mode Play : le parc un jour d'été, filmé.
@@ -126,6 +128,10 @@ interface Agent {
   aim: number;
   turnV: number;
   kin: number;
+  /** Sons : distance depuis le dernier pas, temps avant le prochain bruit d'effort, dernier appui en l'air. */
+  tread: number;
+  effort: number;
+  aloft: boolean;
 }
 
 /** Point de remontée : dans l'eau (x, z), puis sur le module (ex, ey, ez). */
@@ -253,6 +259,7 @@ export class PlayMode {
   film: Film | null = null;
   director: Director | null = null;
   private spray = new Spray();
+  sound: VisitSound | null = null;
   private leave: (() => void) | null = null;
   private event = { x: 0, y: 0, z: 0, t: 99, big: false };
   private hideUI = 0;
@@ -280,6 +287,9 @@ export class PlayMode {
     this.active = true;
     this.viewport.endIntro();
     this.savedCam = { pos: this.viewport.camera.position.clone(), target: this.viewport.controls.target.clone() };
+    // pendant le clic : sans geste de l'utilisateur, le navigateur garde le silence
+    this.sound = VisitSound.open(this.store.project.site.kind === 'pool');
+    void this.sound?.load();
     this.mountUI();
     document.body.classList.add('playing');
     void this.open();
@@ -369,6 +379,8 @@ export class PlayMode {
     this.active = false;
     const { viewport } = this;
     viewport.onFrame = undefined;
+    this.sound?.close();
+    this.sound = null;
     this.leave?.();
     this.leave = null;
     this.film?.dispose();
@@ -735,6 +747,9 @@ export class PlayMode {
       aim: 0,
       turnV: 0,
       kin: -1,
+      tread: 0,
+      effort: Math.random(),
+      aloft: false,
       speed: (child ? 1.05 : who.startsWith('ado') ? 1.15 : 0.95) + r() * 0.4,
       timer: 0,
       outPort: null,
@@ -1165,6 +1180,11 @@ export class PlayMode {
   private splash(a: Agent, force: number) {
     this.spray.splash(a.pos.x, a.pos.z, force * (0.55 + 0.45 * a.scale), a.to.x - a.from.x, a.to.z - a.from.z);
     this.event = { x: a.pos.x, y: 0.6, z: a.pos.z, t: 0, big: force > 1 };
+    const { x, z } = a.pos;
+    if (force > 0.6) this.sound?.play('plouf', x, 0, z, { gain: Math.min(1.25, 0.55 + force * 0.45), rate: (a.child ? 1.14 : 1) * (1.12 - Math.min(0.22, force * 0.11)) });
+    else this.sound?.play('eclat', x, 0, z, { gain: 0.55 });
+    // les copains rient, juste après
+    if (force > 0.6 && Math.random() < 0.3) this.sound?.play('rire', x, 1, z, { gain: 0.55, delay: 0.7 + Math.random() * 0.5, rate: a.child ? 1.05 : 0.94 });
   }
 
   private waterAt(x: number, z: number): number {
@@ -1396,6 +1416,7 @@ export class PlayMode {
       // vitesse vue : c'est elle qui rythme les pas
       const v = dt > 0 ? Math.hypot(a.show.x - x, a.show.z - z) / dt : 0;
       a.v += (Math.min(v, 8) - a.v) * Math.min(1, dt * 12);
+      this.foley(a, dt);
     }
     for (const g of this.guards) {
       g.moodT -= dt;
@@ -1403,6 +1424,8 @@ export class PlayMode {
         // balayage du regard, de temps en temps un signe à un baigneur
         g.mood = this.rng.next() < 0.2 ? 'signal' : 'stand';
         g.moodT = g.mood === 'signal' ? 5 : 4 + this.rng.next() * 7;
+        // le bras se lève, le sifflet suit
+        if (g.mood === 'signal' && this.time > 6) this.sound?.play('sifflet', g.pos.x, g.pos.y + 1.6, g.pos.z, { gain: 0.5, delay: 0.5 });
         const t = this.agents.length ? this.rng.pick(this.agents) : null;
         if (t) g.gaze.copy(t.pos).setY(0.4);
       }
@@ -1438,8 +1461,43 @@ export class PlayMode {
       this.viewport.shadowHalf = Math.round(clamp(w * 1.5 + 5, 14, 130) / 4) * 4;
     }
     this.render(dt);
+    this.sound?.update(this.viewport.camera, this.center, this.radius, this.agents.length);
     this.hideUI += dt;
     document.body.classList.toggle('play-idle', this.cinematic && this.hideUI > 3.2);
+  }
+
+  /** Petits bruits du corps : pas mouillés, réception d'un bond, mains sur la bâche, brasses. On ne les entend que de près. */
+  private foley(a: Agent, dt: number) {
+    const { sound } = this;
+    if (!sound || a.delay > 0) return;
+    const { x, y, z } = a.show;
+    a.effort -= dt;
+    if (a.state === 'swim') {
+      if (a.effort > 0) return;
+      a.effort = 0.95 + Math.random() * 0.5;
+      sound.play('brasse', x, 0, z, { gain: a.mood === 'back' ? 0.4 : 0.3 });
+      return;
+    }
+    if (a.state !== 'walk') return;
+    if (a.mode === Mode.Leap) {
+      a.aloft = true;
+      return;
+    }
+    if (a.aloft) {
+      a.aloft = false;
+      a.tread = 0;
+      sound.play('rebond', x, y, z, { gain: 0.42, rate: 1.05 });
+      return;
+    }
+    if (a.mode === Mode.Walk || a.mode === Mode.Duck) {
+      a.tread += a.v * dt;
+      if (a.tread < 0.58 * a.scale) return;
+      a.tread = 0;
+      sound.play('pas', x, y, z, { gain: 0.2 + Math.min(0.25, a.v * 0.12) });
+    } else if (a.effort <= 0 && a.pace > 0.1) {
+      a.effort = 0.8 + Math.random() * 0.5;
+      sound.play('prise', x, y + 0.8, z, { gain: 0.35 });
+    }
   }
 
   /** Chacun garde son espace : léger écart de côté tant que le sol reste le même. */
@@ -1635,6 +1693,7 @@ export class PlayMode {
             a.state = 'slide';
             a.slideS = 0;
             a.slideV = 0.15;
+            if (Math.random() < 0.45) this.sound?.play('joie', a.pos.x, a.pos.y + 1, a.pos.z, { gain: 0.5, delay: 0.5, dur: 2.2 });
             return;
           }
           if (a.plan === 'jump') {
@@ -1808,6 +1867,7 @@ export class PlayMode {
         } else if (a.t >= air + mat) {
           a.t -= air + mat;
           a.style++;
+          this.sound?.play('rebond', a.pos.x, base, a.pos.z, { gain: 0.3 + 0.55 * Math.min(1, a.top), rate: a.child ? 1.12 : 0.96 });
           a.drop = a.top;
           a.top = 0;
         }
@@ -1818,6 +1878,7 @@ export class PlayMode {
         const pts = a.slidePts;
         a.slideV = Math.min(6, a.slideV + dt * (1.2 + 7 * Math.max(0, Math.sin(a.pitch))));
         a.slideS += a.slideV * dt;
+        this.sound?.follow(a, 'glisse', a.pos.x, a.pos.y, a.pos.z, 0.12 + 0.5 * Math.min(1, a.slideV / 5), 0.8 + 0.09 * a.slideV);
         let s = a.slideS,
           i = 0;
         while (i < pts.length - 1 && s > pts[i].distanceTo(pts[i + 1])) {
@@ -1852,8 +1913,14 @@ export class PlayMode {
       case 'jump':
       case 'fall':
       case 'climbout': {
+        const before = a.t;
         a.t += dt / a.dur;
         if (a.t < 0) return; // élan
+        if (a.state === 'jump' && before <= 0 && a.style !== 3) {
+          // l'appel : la bâche rend l'impulsion, et parfois un cri de joie part avec
+          this.sound?.play('rebond', a.pos.x, a.pos.y, a.pos.z, { gain: 0.32, rate: 1.1 });
+          if (Math.random() < 0.4) this.sound?.play('joie', a.pos.x, a.pos.y + 1.4, a.pos.z, { gain: 0.5, dur: 1 + a.dur + Math.random() * 0.8 });
+        }
         const t = Math.min(1, a.t);
         if (a.state === 'climbout') {
           // on se hisse en basculant sur le bord
@@ -1926,6 +1993,8 @@ export class PlayMode {
           a.to.set(tg.ex, tg.ey, tg.ez);
           a.t = 0;
           a.dur = 2.1;
+          this.sound?.play('sortie', a.pos.x, 0.2, a.pos.z, { gain: 0.6 });
+          this.sound?.play('prise', a.pos.x, 0.4, a.pos.z, { gain: 0.45, delay: 0.35 });
           return;
         }
         const close = this.around(a.pos.x, a.pos.z, 2.5);
@@ -2153,7 +2222,23 @@ export class PlayMode {
       <button class="btn" data-a="exit">Quitter</button>
       <div class="play-occ"><span>Fréquentation <b>${pct} %</b> · ${n} baigneurs sur ${this.capacity}</span>
         <input type="range" min="0.1" max="1" step="0.05" value="${this.ratio}"></div>
-      <div class="seg"><button data-cam="1" class="${this.cinematic ? 'on' : ''}">Cinématique</button><button data-cam="0" class="${this.cinematic ? '' : 'on'}">Caméra libre</button></div>`;
+      <div class="seg"><button data-cam="1" class="${this.cinematic ? 'on' : ''}">Cinématique</button><button data-cam="0" class="${this.cinematic ? '' : 'on'}">Caméra libre</button></div>
+      ${this.sound ? '<button class="btn play-sound" data-a="sound"></button>' : ''}`;
+    const s = this.ui.querySelector<HTMLElement>('[data-a=sound]');
+    const label = () => {
+      const on = this.sound!.on;
+      s!.innerHTML = `${icon(on ? 'sound' : 'mute', 17)}<span>${on ? 'Son' : 'Muet'}</span>`;
+      s!.title = on ? 'Couper le son' : 'Remettre le son';
+      s!.setAttribute('aria-label', s!.title);
+      s!.setAttribute('aria-pressed', String(on));
+    };
+    if (s) {
+      label();
+      s.onclick = () => {
+        this.sound?.toggle();
+        label();
+      };
+    }
     this.ui.querySelector<HTMLElement>('[data-a=exit]')!.onclick = () => this.stop();
     const r = this.ui.querySelector<HTMLInputElement>('input')!;
     r.oninput = () => {

@@ -1055,7 +1055,7 @@ for (const [a, ic, name, key] of [
   ['redo', 'redo', 'Rétablir', 'Ctrl+Y'],
 ])
   $('#history').appendChild(h(`<button class="icon-btn" data-action="${a}" ${tipAttrs(name, '', key)}>${icon(ic, 19)}</button>`));
-const fileBtn = h(`<button class="top-btn" data-action="export-menu" aria-haspopup="menu" ${tipAttrs('Fichier', 'Nouveau parc, enregistrer, partager, exporter.')}>${icon('folder', 17)}<span>Fichier</span>${icon('chevron', 13)}</button>`);
+const fileBtn = h(`<button class="top-btn" data-action="export-menu" aria-haspopup="menu" ${tipAttrs('Fichier', 'Nouveau parc, enregistrer, importer, exporter, partager.')}>${icon('folder', 17)}<span>Fichier</span>${icon('chevron', 13)}</button>`);
 const userBtn = h(`<button class="top-btn user-btn" data-action="account"></button>`);
 top.append(fileBtn, userBtn);
 function refreshUserBtn() {
@@ -1169,12 +1169,12 @@ top.append(playBtn);
  * Invite à créer un compte (gratuit) : pour sauvegarder le projet, ou avant un export. Une fois le compte
  * créé ou la connexion faite, le projet affiché est enregistré dans le compte, puis l'action demandée reprend.
  */
-function askAccount(why: 'save' | 'export' | 'nudge' | 'publish', then?: () => void) {
+function askAccount(why: 'save' | 'export' | 'import' | 'nudge' | 'publish', then?: () => void) {
   track('account_prompt', { why });
   openAuthDialog(
     async () => {
       refreshUserBtn();
-      if (store.project.modules.length && why !== 'publish') {
+      if (store.project.modules.length && why !== 'publish' && why !== 'import') {
         try {
           await account.save(store.project, false, projectStats());
           refreshGuide();
@@ -1187,10 +1187,12 @@ function askAccount(why: 'save' | 'export' | 'nudge' | 'publish', then?: () => v
     },
     {
       mode: 'register',
-      title: { export: 'Créez votre compte pour partager', publish: 'Signez votre parc', save: 'Gardez votre parc', nudge: 'Gardez votre parc' }[why],
+      title: { export: 'Créez votre compte pour exporter', import: 'Créez votre compte pour importer', publish: 'Signez votre parc', save: 'Gardez votre parc', nudge: 'Gardez votre parc' }[why],
       reason:
         why === 'export'
           ? 'Créez votre compte gratuit pour exporter et partager votre projet. Votre parc y est sauvegardé au passage.'
+          : why === 'import'
+            ? 'Créez votre compte gratuit pour importer un parc depuis un fichier : il s’ouvre ici, et vous pourrez le sauvegarder.'
           : why === 'publish'
             ? 'Un compte gratuit suffit pour publier dans la galerie et recevoir des coups de cœur.'
             : 'Votre parc vous attend dans votre espace, sur tous vos appareils. C’est gratuit, et vous pouvez en garder plusieurs.',
@@ -1224,7 +1226,7 @@ play.onExit = () => void setTimeout(() => invite('visit'), 1800);
 }
 
 /** Exports absents du menu tant qu'ils ne sont pas ouverts au compte. */
-const FULL_ACTIONS = new Set(['report', 'csv', 'json', 'open', 'anchors-gpx', 'anchors-kml', 'anchors-csv', 'anchors-print']);
+const FULL_ACTIONS = new Set(['report', 'csv', 'anchors-gpx', 'anchors-kml', 'anchors-csv', 'anchors-print']);
 const closedAction = (a: string) => !isMax() && FULL_ACTIONS.has(a);
 const exportMenu = $('#export-menu');
 function refreshExportMenu() {
@@ -1232,6 +1234,7 @@ function refreshExportMenu() {
     ['new', 'plus', 'Nouveau parc'],
     ['my-parks', 'cloud', 'Mes parcs'],
     ['save', 'save', 'Enregistrer'],
+    ['open', 'folder', 'Importer un parc'],
     ['-', '', 'Partager'],
     ['publish', 'heart', 'Publier dans la galerie'],
     ['share', 'share', 'Copier le lien de partage'],
@@ -1239,8 +1242,7 @@ function refreshExportMenu() {
     ['png', 'image', 'Image du parc'],
     ['report', 'file', 'Dossier du parc (PDF)'],
     ['csv', 'table', 'Liste Excel (.csv)'],
-    ['json', 'download', 'Fichier projet (.json)'],
-    ['open', 'folder', 'Ouvrir un fichier projet'],
+    ['json', 'download', 'Fichier du parc, à réimporter'],
     ['-', '', "Plan d'ancrage"],
     ['anchors-gpx', 'anchor', 'GPS Garmin / traceur (.gpx)'],
     ['anchors-kml', 'anchor', 'Téléphone, Google Earth (.kml)'],
@@ -1416,7 +1418,7 @@ function runCommand(cmd: Command): string[] {
       return [{ top: 'Vue de dessus.', '3d': 'Vue 3D.', play: 'La visite commence : Échap pour revenir.', stop: 'Visite terminée.', frame: 'Vue recentrée sur le parc.' }[cmd.view]];
     case 'export': {
       if (!store.project.modules.length) return ['Il n’y a pas encore de parc à exporter.'];
-      if (closedAction(cmd.format)) return ['Je peux copier le lien de partage du parc ou en télécharger une image. Pour un document chiffré, un conseiller vous l’envoie : dites « parler à un conseiller ».'];
+      if (closedAction(cmd.format)) return ['Je peux copier le lien de partage du parc, en télécharger une image ou le fichier à réimporter. Pour un document chiffré, un conseiller vous l’envoie : dites « parler à un conseiller ».'];
       const go = () => actions[cmd.format](document.body);
       if (!account.loggedIn) {
         askAccount('export', go);
@@ -1644,7 +1646,7 @@ fileInput.onchange = async () => {
     store.setProject(parseProject(await f.text()));
     account.currentParkId = null;
     viewport.frameAll();
-    toast(`Projet « ${store.project.name} » ouvert`);
+    toast(`« ${store.project.name} » importé`);
   } catch (e) {
     toast(`Impossible d'ouvrir ce fichier : ${(e as Error).message}`);
   }
@@ -1730,6 +1732,7 @@ document.addEventListener('click', (e) => {
     const a = btn.dataset.action!;
     if (a !== 'export-menu') exportMenu.hidden = true;
     if (closedAction(a)) return;
+    if (a === 'open' && !account.loggedIn) return askAccount('import', () => actions.open(btn));
     if (EXPORT_ACTIONS.has(a) && !account.loggedIn) {
       askAccount('export', () => actions[a](btn));
       return;

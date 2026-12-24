@@ -217,7 +217,7 @@ export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions
     box.innerHTML = authCard({
       title: opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'),
       text: opts.reason ?? 'Concevez votre parc aquatique en 3D, et retrouvez-le sur tous vos appareils.',
-      points: ['Vos parcs gardés en ligne', 'Un conseiller pour en parler, si vous voulez', 'Une place dans la galerie des parcs'],
+      points: ['Sauvegarder votre parc', 'Importer et exporter votre parc', 'Demander un devis'],
       form: `
         <div class="auth-tabs">
           <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}" aria-pressed="${mode === 'login'}">Se connecter</button>

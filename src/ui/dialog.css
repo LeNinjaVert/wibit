@@ -251,9 +251,13 @@ dialog[open]::backdrop {
   .auth-side {
     padding: 18px 20px 14px;
   }
-  .auth-side > .logo-mark,
-  .auth-side ul {
+  .auth-side > .logo-mark {
     display: none;
+  }
+  .auth-side ul {
+    gap: 4px;
+    margin-top: 10px;
+    font-size: 14px;
   }
   .auth-side h2 {
     margin-top: 0;

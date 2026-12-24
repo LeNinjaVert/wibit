@@ -1131,8 +1131,43 @@ body.play-idle .play-bar {
   padding-inline: 14px;
   white-space: nowrap;
 }
+.play-sound {
+  min-width: 92px;
+  justify-content: center;
+}
 .play-occ b {
   color: var(--navy);
+}
+/* téléphone : sur deux lignes, tout reste à portée de pouce */
+@media (max-width: 800px) {
+  .play-bar {
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    transform: none;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 8px;
+  }
+  body.play-idle .play-bar {
+    transform: translateY(14px);
+  }
+  .play-occ {
+    order: -1;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .play-bar .btn,
+  .play-bar .seg button {
+    padding-inline: 11px;
+    font-size: 13px;
+  }
+  .play-sound {
+    min-width: 0;
+  }
+  .play-sound span {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {

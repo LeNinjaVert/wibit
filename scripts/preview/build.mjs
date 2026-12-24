@@ -14,10 +14,10 @@ await build({ configFile: false, base: './', logLevel: 'warn', build: { outDir: 
 
 for (const f of readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js'))) {
   const p = join(out, 'assets', f);
-  writeFileSync(p, readFileSync(p, 'utf8').replace(/(["'`(]|src=")\/(people|start|publics|modules)\//g, '$1./$2/'));
+  writeFileSync(p, readFileSync(p, 'utf8').replace(/(["'`(]|src=")\/(people|sounds|start|publics|modules)\//g, '$1./$2/'));
 }
-for (const dir of ['people'])
-  for (const f of readdirSync(join(out, dir)).filter((f) => /\.bin$/.test(f))) {
+for (const dir of ['people', 'sounds'])
+  for (const f of readdirSync(join(out, dir)).filter((f) => /\.(bin|mp3)$/.test(f))) {
     const p = join(out, dir, f);
     writeFileSync(`${p}.json`, JSON.stringify({ data: readFileSync(p).toString('base64') }));
     unlinkSync(p);
@@ -34,7 +34,7 @@ writeFileSync(
 if (seul) {
   const read = (f, enc = 'utf8') => readFileSync(join(out, f), enc);
   const files = {};
-  for (const dir of ['people']) for (const f of readdirSync(join(out, dir))) files[`${dir}/${f}`] = JSON.parse(read(`${dir}/${f}`));
+  for (const dir of ['people', 'sounds']) for (const f of readdirSync(join(out, dir))) files[`${dir}/${f}`] = JSON.parse(read(`${dir}/${f}`));
   // adresse fictive : apercu.js y répond avec les fichiers embarqués ci-dessous
   const js = (t) => t.replace(/<\/(script)/gi, '<\\/$1');
   let html = read('index.html');
@@ -42,7 +42,7 @@ if (seul) {
   html = html.replace('<script src="./apercu.js"></script>', () => `<script>window.__fichiers=${js(JSON.stringify(files))};${js(read('apercu.js'))}</script>`);
   html = html.replace(/<script type="module" src="\.\/(assets\/[^"]+)"><\/script>/, (_, f) => {
     const code = read(f)
-      .replace(/(["'`])\.\/(people)\//g, '$1https://apercu.invalid/$2/')
+      .replace(/(["'`])\.\/(people|sounds)\//g, '$1https://apercu.invalid/$2/')
       .replace(/\.\/((?:start|publics|modules)\/\w+\.(jpg|webp))/g, (_, i, e) => `data:image/${e === 'jpg' ? 'jpeg' : e};base64,${read(i, 'base64')}`);
     return `<script type="module">${js(code)}</script>`;
   });

@@ -27,6 +27,8 @@ const P: Record<string, string> = {
   type: '<path d="M4 19L10 5l6 14M6.200 14h7.600"/><path d="M19 9v10M16.500 9h5"/>',
   shuffle: '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c2 0 3.2-1.6 4.2-3.6M14 8.6c1-1 2-1.6 3.5-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   settings: `<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1" ${S}/><rect x="7" y="10" width="4" height="4" rx="1" ${S}/><rect x="15" y="16" width="4" height="4" rx="1" ${S}/>`,
+  sound: `<path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" ${F}/><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4.200 4.200 0 010 6M18.300 6.500a8 8 0 010 11"/>`,
+  mute: `<path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" ${F}/><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM16 9.500l5 5M21 9.500l-5 5"/>`,
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   rotl: '<path d="M4 4v6h6"/><path d="M4.6 14a8 8 0 102-8.3L4 10"/>',
   rotr: '<path d="M20 4v6h-6"/><path d="M19.4 14a8 8 0 11-2-8.3L20 10"/>',
