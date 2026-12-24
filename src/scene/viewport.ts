@@ -522,7 +522,7 @@ export class Viewport {
     pole.position.y = 3.4;
     const cloth = new THREE.Mesh(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 6.7, 0), new THREE.Vector3(3.4, 5.85, 0), new THREE.Vector3(0, 5, 0)]),
-      new THREE.MeshStandardMaterial({ color: 0xc8d400, side: THREE.DoubleSide, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0xffd21f, side: THREE.DoubleSide, roughness: 0.6 }),
     );
     cloth.geometry.computeVertexNormals();
     const base = offshore

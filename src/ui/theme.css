@@ -8,12 +8,10 @@
   --navy-2: #0a4677;
   --navy-3: #002a4d;
   --on-navy: #c5d6e6;
-  /* citron : l'action principale */
-  --lime: #c8d400;
-  --lime-2: #d6e21a;
-  --lime-bg: #f8fadf;
-  /* citron lisible sur fond clair (jauges, repères) */
-  --olive: #7f8800;
+  /* jaune : l'action principale */
+  --sun: #ffd21f;
+  --sun-2: #ffdd55;
+  --sun-bg: #fff8d9;
   /* bleu : liens, focus, parc surprise ; ciel : survols et fonds */
   --blue: #005ee9;
   --sky: #e7f6ff;
@@ -63,7 +61,7 @@
   width: 40px;
   height: 40px;
   border-radius: var(--r-card);
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
 }
 .logo-mark svg {
@@ -129,7 +127,7 @@
   color: #fff;
 }
 .app-top :focus-visible {
-  outline-color: var(--lime);
+  outline-color: var(--sun);
 }
 
 @media (max-width: 760px) {
@@ -174,13 +172,13 @@
   background: var(--sky);
 }
 .btn.primary {
-  border-color: var(--lime);
-  background: var(--lime);
+  border-color: var(--sun);
+  background: var(--sun);
   font-weight: 800;
 }
 .btn.primary:hover {
-  border-color: var(--lime-2);
-  background: var(--lime-2);
+  border-color: var(--sun-2);
+  background: var(--sun-2);
 }
 .btn.danger {
   color: var(--red);

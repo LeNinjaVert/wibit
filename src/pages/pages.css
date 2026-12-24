@@ -81,7 +81,7 @@ h1 {
   color: #fff;
 }
 .g-ch span {
-  color: var(--lime);
+  color: var(--sun);
   font-weight: 700;
 }
 .g-ch b {
@@ -155,7 +155,7 @@ h1 {
   top: 10px;
   padding: 3px 11px;
   border-radius: 999px;
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
   font-size: 13.5px;
   font-weight: 800;

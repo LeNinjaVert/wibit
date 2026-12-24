@@ -9,7 +9,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: conic-gradient(var(--olive) calc(var(--p) * 1%), var(--line-soft) 0);
+  background: conic-gradient(var(--blue) calc(var(--p) * 1%), var(--line-soft) 0);
 }
 .score-ring b {
   width: 23px;
@@ -201,7 +201,7 @@
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
 }
 .pub-ok h2 {

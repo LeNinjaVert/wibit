@@ -66,7 +66,7 @@
   font: 700 12px Inter, sans-serif;
 }
 .ava.pro {
-  background: var(--lime);
+  background: var(--sun);
 }
 .ava.admin {
   background: var(--navy);
@@ -378,7 +378,7 @@
   font-weight: 700;
 }
 .next-box.today {
-  background: var(--lime-bg);
+  background: var(--sun-bg);
 }
 .steps {
   display: flex;
@@ -437,7 +437,7 @@
 }
 .tabs button[aria-selected='true'] {
   color: var(--navy);
-  border-color: var(--lime);
+  border-color: var(--sun);
 }
 .facts {
   display: grid;

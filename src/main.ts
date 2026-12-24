@@ -31,7 +31,7 @@ import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { BLOCKS, esc, h, initCatalog, moduleArt, showArt, renderHotbar, glideSamples, quietSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
+import { BLOCKS, esc, h, initCatalog, moduleArt, showArt, renderHotbar, writeSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
 import { helpFlyout, initTips, offerTour, renderHint, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
 import { hintFor } from './core/hints';
 import { rangeShort } from './core/edition';
@@ -396,13 +396,6 @@ function rewind(way: 'undo' | 'redo') {
   if (after.length && before.size && !after.some((m) => before.has(m.uid))) viewport.frameAll();
 }
 
-/** Le panneau a déjà été ouvert sur cet appareil : le bouton n'a plus besoin d'attirer l'œil. */
-const WRITE_SEEN = 'parkcraft:write-seen';
-try {
-  if (localStorage.getItem(WRITE_SEEN)) quietSamples();
-} catch {
-  /* stockage indisponible */
-}
 /** Le parc est centré dans ce que la colonne d'outils et le panneau « Écrivez votre parc » laissent visible. */
 const recentre = () => viewport.setAside((innerWidth > 760 ? 88 : 0) + (write.isOpen() && innerWidth > 960 ? 396 : 0));
 /** Panneau « Écrivez votre parc » : une demande, ou un mot en modules, lisible vu du ciel. */
@@ -411,12 +404,6 @@ const write = initWrite({
   toggled: () => {
     recentre();
     if (write.isOpen()) {
-      quietSamples();
-      try {
-        localStorage.setItem(WRITE_SEEN, '1');
-      } catch {
-        /* stockage indisponible */
-      }
       closeFlyout();
       catalog.close();
     }
@@ -688,7 +675,7 @@ function refreshHotbar() {
   });
 }
 renderThumbnails(MODULES, onThumb);
-glideSamples();
+writeSamples();
 
 // ------------------------------------------------ outils & panneaux latéraux
 

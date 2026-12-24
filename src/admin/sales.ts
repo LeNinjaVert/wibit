@@ -184,7 +184,7 @@ function printQuote(project: Project, owner: { name?: string; company?: string; 
   const ref = `D-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Devis ${esc(project.name)}</title>
   <style>body{font:12.5px/1.5 Karla,Inter,system-ui,sans-serif;color:#0f172a;margin:32px}h1{margin:0;color:#003865;font-size:24px}
-  .head{display:flex;justify-content:space-between;border-bottom:4px solid #c8d400;padding-bottom:12px;margin-bottom:18px}
+  .head{display:flex;justify-content:space-between;border-bottom:4px solid #ffd21f;padding-bottom:12px;margin-bottom:18px}
   table{width:100%;border-collapse:collapse;margin-top:14px}th,td{padding:7px 8px;border-bottom:1px solid #e6ecf2;text-align:left}th{background:#f4f7fa;font-size:11px;text-transform:uppercase;color:#5f6f85}
   .r{text-align:right}.tot td{font-weight:700}.big td{font-size:16px;color:#003865;border-top:2px solid #003865}.muted{color:#5f6f85}@media print{body{margin:12mm}}</style></head><body>
   <div class="head"><div><h1>Devis</h1><div class="muted">${ref} · ${new Date().toLocaleDateString('fr-FR')} · valable ${q.validity ?? 30} jours</div></div>

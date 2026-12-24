@@ -100,9 +100,9 @@ export function openSiteMap(host: SiteMapHost) {
     }
     for (const r of all) if (r !== result.ring) L.polygon(r, { color: '#7fb3d5', weight: 1, fillOpacity: 0.05 }).addTo(layer);
     L.polygon(result.ring, { color: '#4ea8ff', weight: 2, fillColor: '#005ee9', fillOpacity: 0.18 }).addTo(layer);
-    L.polygon(result.zone, { color: '#c8d400', weight: 2, dashArray: '6 6', fill: false }).addTo(layer);
+    L.polygon(result.zone, { color: '#ffd21f', weight: 2, dashArray: '6 6', fill: false }).addTo(layer);
     // côté plage de la zone (bas de la scène 3D)
-    L.polyline([result.zone[2], result.zone[3]], { color: '#c8d400', weight: 5 }).addTo(layer);
+    L.polyline([result.zone[2], result.zone[3]], { color: '#ffd21f', weight: 5 }).addTo(layer);
     $<HTMLButtonElement>('[data-a=apply]').disabled = false;
     const size = `${Math.round(result.extent)} m`;
     status(
@@ -157,8 +157,8 @@ export function openSiteMap(host: SiteMapHost) {
     if (drawing) {
       drawn.push(ll);
       drawLayer.clearLayers();
-      L.polyline(drawn, { color: '#c8d400', weight: 2 }).addTo(drawLayer);
-      for (const p of drawn) L.circleMarker(p, { radius: 4, color: '#003865', fillColor: '#c8d400', fillOpacity: 1 }).addTo(drawLayer);
+      L.polyline(drawn, { color: '#ffd21f', weight: 2 }).addTo(drawLayer);
+      for (const p of drawn) L.circleMarker(p, { radius: 4, color: '#003865', fillColor: '#ffd21f', fillOpacity: 1 }).addTo(drawLayer);
       return;
     }
     setPoint(ll);
@@ -182,7 +182,7 @@ export function openSiteMap(host: SiteMapHost) {
       status('Il faut au moins 3 points pour un contour.');
       return;
     }
-    L.polygon(drawn, { color: '#c8d400', weight: 2, fillOpacity: 0.1 }).addTo(drawLayer);
+    L.polygon(drawn, { color: '#ffd21f', weight: 2, fillOpacity: 0.1 }).addTo(drawLayer);
     if (!point) {
       const c = drawn.reduce((a, p) => [a[0] + p[0] / drawn.length, a[1] + p[1] / drawn.length], [0, 0]) as LatLon;
       setPoint(c);

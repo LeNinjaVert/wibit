@@ -1,6 +1,6 @@
 @import './ui/theme.css';
 /*
- * Interface aux couleurs Wibit : bleu marine var(--navy), vert citron var(--lime), bleu var(--blue),
+ * Interface aux couleurs Wibit : bleu marine var(--navy), jaune var(--sun), bleu var(--blue),
  * bleu ciel var(--sky). Panneaux pleins, formes rondes (src/ui/theme.css), typographie Karla.
  */
 :root {
@@ -129,13 +129,13 @@ body.playing .viewport {
   height: 36px;
   padding: 0 16px;
   border-radius: var(--r-btn);
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
   font-weight: 800;
   letter-spacing: 0.01em;
 }
 .btn-generate:hover {
-  background: var(--lime-2);
+  background: var(--sun-2);
 }
 .btn-generate:active {
   transform: translateY(1px);
@@ -161,7 +161,7 @@ body.playing .viewport {
   border-radius: var(--r-pill);
   display: grid;
   place-items: center;
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
   font-weight: 800;
   font-size: 13px;
@@ -274,7 +274,7 @@ body.playing .viewport {
 }
 .switch.on::after {
   transform: translateX(16px);
-  background: var(--lime);
+  background: var(--sun);
 }
 .tpl-list {
   display: flex;
@@ -292,7 +292,7 @@ body.playing .viewport {
 .tpl:hover {
   background: var(--sky);
   border-color: var(--navy);
-  border-left-color: var(--lime);
+  border-left-color: var(--sun);
 }
 .tpl b {
   display: block;
@@ -988,8 +988,8 @@ body.playing .viewport {
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: var(--r-card);
-  background: var(--lime-bg);
-  border: 1px solid var(--lime);
+  background: var(--sun-bg);
+  border: 1px solid var(--sun);
   border-left: 1px solid var(--line);
   font-size: 13px;
 }
@@ -1017,8 +1017,8 @@ body.playing .viewport {
 }
 .park-row.current {
   border-color: var(--navy);
-  border-color: var(--lime);
-  background: var(--lime-bg);
+  border-color: var(--sun);
+  background: var(--sun-bg);
 }
 .park-row:hover {
   background: var(--sky);
@@ -1217,7 +1217,7 @@ body.play-idle .play-bar {
   height: 22px;
   border-radius: var(--r-key);
   background: var(--navy);
-  color: var(--lime);
+  color: var(--sun);
   display: grid;
   place-items: center;
   font: 700 12px Inter, sans-serif;
@@ -1276,7 +1276,7 @@ body.play-idle .play-bar {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--lime);
+  background: var(--sun);
   border: 3px solid var(--navy);
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.8);
 }
@@ -1898,7 +1898,7 @@ body.flag-mode .viewport canvas {
 
 /* invitation à sauvegarder le projet (après 5 min sans compte) */
 .save-nudge{position:fixed;left:calc(var(--rail) + 12px);bottom:96px;z-index:60;display:flex;align-items:center;gap:14px;max-width:520px;padding:14px 16px;border-radius:var(--r-panel);box-shadow:0 12px 32px rgba(0,40,80,.22);animation:nudge-in .35s ease-out}
-.save-nudge .sn-ico{flex:none;width:40px;height:40px;border-radius:var(--r-field);display:grid;place-items:center;background:var(--navy);color:var(--lime)}
+.save-nudge .sn-ico{flex:none;width:40px;height:40px;border-radius:var(--r-field);display:grid;place-items:center;background:var(--navy);color:var(--sun)}
 .save-nudge .sn-text{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.4}
 .save-nudge .sn-text b{font-size:14.5px;color:var(--navy)}
 .save-nudge .sn-actions{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
@@ -1907,10 +1907,10 @@ body.flag-mode .viewport canvas {
 /* logo cliquable : retour au choix du terrain */
 .brand{cursor:pointer;transition:opacity .15s}
 .brand:hover{opacity:.85}
-.brand:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.brand:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
 
 /* cadre de sélection et outil Main */
-.marquee{position:fixed;z-index:40;pointer-events:none;border:1.5px solid var(--lime);background:rgba(200,212,0,.14);border-radius:3px}
+.marquee{position:fixed;z-index:40;pointer-events:none;border:1.5px solid var(--sun);background:rgba(255,210,31,.16);border-radius:3px}
 body.hand-mode #viewport canvas{cursor:grab}
 body.hand-mode #viewport canvas:active{cursor:grabbing}
 
@@ -1978,7 +1978,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
   gap: 6px;
 }
 .recent.current {
-  outline: 2px solid var(--lime);
+  outline: 2px solid var(--sun);
 }
 .tpl-saved .open-page {
   display: inline-block;
@@ -2148,7 +2148,7 @@ body.hand-mode #viewport canvas:active{cursor:grabbing}
 .splash svg {
   width: 74px;
   height: 74px;
-  color: var(--lime);
+  color: var(--sun);
   animation: bob 1.8s ease-in-out infinite;
 }
 .splash b {

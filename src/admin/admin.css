@@ -1,5 +1,5 @@
 @import '../ui/theme.css';
-/* Administration — mêmes couleurs que l'outil (marine var(--navy), citron var(--lime)). */
+/* Administration — mêmes couleurs que l'outil (marine var(--navy), jaune var(--sun)). */
 * {
   box-sizing: border-box;
 }
@@ -73,7 +73,7 @@ a {
   color: #fff;
 }
 .side button.on .ico {
-  color: var(--lime);
+  color: var(--sun);
 }
 .side .badge {
   margin-left: auto;
@@ -146,8 +146,8 @@ h2 {
   color: var(--muted);
 }
 .kpi.accent {
-  border-color: var(--lime);
-  background: var(--lime-bg);
+  border-color: var(--sun);
+  background: var(--sun-bg);
 }
 .two {
   display: grid;
@@ -398,7 +398,7 @@ td select:focus {
   border: 2px solid var(--navy);
 }
 .timeline li.fu::before {
-  background: var(--lime);
+  background: var(--sun);
   border-color: var(--navy);
 }
 .timeline time {
@@ -486,7 +486,7 @@ tfoot th{border-top:2px solid var(--line);background:var(--soft)}
   background: var(--sky);
 }
 .pill.ed.max {
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
 }
 .pill.ed.ask {

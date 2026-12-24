@@ -13,7 +13,7 @@
   outline-offset: 2px;
 }
 .topbar :where(button, input):focus-visible {
-  outline-color: var(--lime);
+  outline-color: var(--sun);
 }
 
 /* ------------------------------------------------ barre du haut */
@@ -45,7 +45,7 @@
 }
 .project-name:focus {
   outline: none;
-  border-color: var(--lime);
+  border-color: var(--sun);
   background: var(--navy-3);
 }
 .save-state {
@@ -64,7 +64,7 @@
   text-decoration: underline;
 }
 .save-state.todo {
-  color: var(--lime);
+  color: var(--sun);
 }
 .save-state:empty {
   display: none;
@@ -206,7 +206,7 @@
   background: var(--navy-2);
 }
 .slot-catalog .ico {
-  color: var(--lime);
+  color: var(--sun);
 }
 .slot-catalog.on {
   background: var(--soft);
@@ -251,7 +251,7 @@
   transform: none;
 }
 .btn-generate:focus-visible {
-  outline: 3px solid var(--lime);
+  outline: 3px solid var(--sun);
   outline-offset: 2px;
 }
 .gen-txt {
@@ -318,7 +318,7 @@
   --r: -10deg;
   --gx: 6.5px;
   --gy: 6.5px;
-  background: var(--lime);
+  background: #8cc63f;
   animation-delay: -2.1s;
 }
 .blocks u {
@@ -363,7 +363,7 @@
   margin: 0 4px;
   padding: 0 18px 0 11px;
   border-radius: var(--r-btn);
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
   transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
 }
@@ -409,35 +409,44 @@
   border-bottom: 0;
 }
 .bubble i {
+  --y: 1px;
+  --r: -8deg;
   width: 7px;
   height: 7px;
   border-radius: 2.2px;
   background: var(--blue);
-  animation: write-dot 3.2s ease-in-out infinite;
+  transform: translateY(var(--y)) rotate(var(--r));
+  transition: transform 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
+  animation: gen-bob 2.8s ease-in-out infinite;
 }
 .bubble i:nth-child(2) {
+  --y: 2px;
+  --r: 10deg;
   background: #ff7a3d;
-  animation-delay: -2.7s;
+  animation-delay: -0.9s;
 }
 .bubble i:nth-child(3) {
-  background: var(--olive);
-  animation-delay: -2.2s;
+  --y: 0.5px;
+  --r: -6deg;
+  background: #7fa800;
+  animation-delay: -1.8s;
 }
-/* panneau déjà ouvert une fois : plus rien ne bouge */
-.btn-write.quiet .bubble i {
-  animation: none;
+.btn-write:hover .bubble i,
+.btn-write:focus-visible .bubble i {
+  transform: none;
 }
-@keyframes write-dot {
-  0%,
-  100% {
-    transform: translateY(1.4px) rotate(-4deg);
-  }
-  50% {
-    transform: translateY(-1.8px) rotate(5deg);
+/* l'exemple sous le titre s'écrit lettre à lettre, en fondu */
+[data-sample] span {
+  animation: ink 0.45s ease-out both;
+}
+@keyframes ink {
+  from {
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bubble i {
+  .bubble i,
+  [data-sample] span {
     animation: none;
   }
 }
@@ -572,7 +581,7 @@
   color: #fff;
 }
 .hint-chip.mode > .ico {
-  color: var(--lime);
+  color: var(--sun);
 }
 .hint-act {
   flex: none;
@@ -584,7 +593,7 @@
   font-weight: 700;
 }
 .hint-chip.mode .hint-act {
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
 }
 .hint-x {
@@ -788,7 +797,7 @@
 .tour-hole {
   position: fixed;
   border-radius: var(--r-panel);
-  box-shadow: 0 0 0 3px var(--lime), 0 0 0 200vmax rgba(0, 30, 55, 0.55);
+  box-shadow: 0 0 0 3px var(--sun), 0 0 0 200vmax rgba(0, 30, 55, 0.55);
   pointer-events: none;
   transition: all 0.28s ease-out;
 }
@@ -986,7 +995,7 @@ body.playing :is(.viewbar, .hint-chip, .tour-offer, .found, .keep-card) {
   background: var(--navy-2);
 }
 .btn.keep .ico {
-  color: var(--lime);
+  color: var(--sun);
   transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 .btn.keep:hover .ico {
@@ -1090,11 +1099,11 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
 .topbar .btn-play {
   border-color: transparent;
   border-radius: var(--r-pill);
-  background: var(--lime);
+  background: var(--sun);
   color: var(--navy);
 }
 .topbar .btn-play:hover {
-  background: var(--lime-2);
+  background: var(--sun-2);
 }
 
 /* ------------------------------------------------ écrans plus étroits */
@@ -1254,7 +1263,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     color: #fff;
   }
   .tool.write {
-    background: var(--lime);
+    background: var(--sun);
     color: var(--navy);
   }
   .tool.write.on {

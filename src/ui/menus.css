@@ -92,7 +92,7 @@ a.btn {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--navy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c8d400' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4 8-9'/%3E%3C/svg%3E") center / 18px no-repeat;
+  background: var(--navy) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd21f' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4 8-9'/%3E%3C/svg%3E") center / 18px no-repeat;
   animation: tick-in 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 @keyframes tick-in {
@@ -192,7 +192,7 @@ a.btn {
   -webkit-appearance: none;
   width: 30px;
   height: 30px;
-  border: 7px solid var(--lime);
+  border: 7px solid var(--sun);
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 0 2px #fff, 0 3px 9px rgba(0, 40, 80, 0.4);
@@ -201,7 +201,7 @@ a.btn {
 .water-range::-moz-range-thumb {
   width: 16px;
   height: 16px;
-  border: 7px solid var(--lime);
+  border: 7px solid var(--sun);
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 0 2px #fff, 0 3px 9px rgba(0, 40, 80, 0.4);
@@ -382,7 +382,7 @@ a.btn {
 .menu button:hover .ico,
 .account-menu a:hover .ico {
   background: var(--navy);
-  color: var(--lime);
+  color: var(--sun);
   transform: scale(1.06);
 }
 
