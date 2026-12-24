@@ -38,6 +38,10 @@ deviennent administrateurs à leur prochaine connexion ; l'interface est sur `/a
 `ADMIN_EMAIL` + `ADMIN_PASSWORD` garantissent un compte administrateur : créé au démarrage s'il
 n'existe pas, et remis sur ce mot de passe à chaque démarrage. `SEED_DEMO=1` charge les données de
 démonstration au démarrage s'il n'y en a pas encore.
+`GOOGLE_CLIENT_ID` (identifiant client OAuth « Application Web », public) active « Continuer avec Google » dans
+les fenêtres de connexion ; sans lui, le bouton n'apparaît pas. Dans la console Google Cloud, déclarer l'adresse
+du site dans « Origines JavaScript autorisées ». Un compte déjà ouvert avec la même adresse n'est relié à Google
+qu'après saisie de son mot de passe.
 Données de démonstration (comptes fictifs `@demo.parkcraft.fr`, société suffixée « (démo) ») :
 
 ```bash

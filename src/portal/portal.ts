@@ -25,6 +25,7 @@ import { eur, num } from '../io/export';
 import { renderThumbnails } from '../scene/thumbnails';
 import { LITTLE_LIMITS } from '../core/edition';
 import { PRIVACY, account, optinField } from '../ui/account';
+import { googleBox } from '../ui/google';
 import { isMax, priceText } from '../ui/access';
 import { LOGO, icon } from '../ui/icons';
 import { parseInventory } from '../ui/season';
@@ -928,14 +929,14 @@ function renderProfile(main: HTMLElement) {
         ${optinField(u!.optin, isMax())}
       </div><div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div></div>
       <div class="card"><h2>Mot de passe</h2><div class="fields">
-        <label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>
+        ${u!.has_password === false ? '<p class="muted full">Vous vous connectez avec Google. Un mot de passe vous permettrait aussi d’entrer avec votre e-mail.</p>' : '<label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>'}
         <label class="field full">Nouveau mot de passe<input data-k="newPassword" type="password" autocomplete="new-password" placeholder="8 caractères minimum"></label>
-      </div><div class="btn-row"><button class="btn" data-a="pw">Changer le mot de passe</button></div>
+      </div><div class="btn-row"><button class="btn" data-a="pw">${u!.has_password === false ? 'Créer un mot de passe' : 'Changer le mot de passe'}</button></div>
       <h2 style="margin-top:24px">Compte</h2>
       <p>Inscrit le ${date(u!.created_at ?? null)} · ${parks.length} projet${parks.length > 1 ? 's' : ''} · ${units.length} module${units.length > 1 ? 's' : ''}</p>
       <div class="btn-row"><button class="btn" data-a="export">${icon('download', 15)} Télécharger mes données (.json)</button><button class="btn" data-a="logout">${icon('logout', 15)} Se déconnecter</button></div></div>
     </div>`;
-  const v = (k: string) => main.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
+  const v = (k: string) => main.querySelector<HTMLInputElement>(`[data-k=${k}]`)?.value ?? '';
   main.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
     try {
       await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim(), optin: main.querySelector<HTMLInputElement>('[name=optin]')!.checked });
@@ -949,8 +950,8 @@ function renderProfile(main: HTMLElement) {
   main.querySelector<HTMLElement>('[data-a=pw]')!.onclick = async () => {
     try {
       await account.updateProfile({ password: v('password'), newPassword: v('newPassword') });
-      main.querySelectorAll<HTMLInputElement>('input[type=password]').forEach((i) => (i.value = ''));
-      toast('Mot de passe changé');
+      renderProfile(main);
+      toast('Mot de passe enregistré');
     } catch (e) {
       toast((e as Error).message);
     }
@@ -970,7 +971,8 @@ function loginScreen(err = '') {
     app.innerHTML = `<div class="login"><form>
       <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:13px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Mon espace</span></div></div>
       <h1>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h1>
-      ${mode === 'register' ? '<label class="field">Nom<input name="name" required autocomplete="name"></label><label class="field">Société / site<input name="company" autocomplete="organization"></label><label class="field">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>' : ''}
+      <div data-google></div>
+      ${mode === 'register' ? '<label class="field">Nom<input name="name" required autocomplete="name"></label><label class="field">Société / site<input name="company" autocomplete="organization"></label>' : ''}
       <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>
       <label class="field">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
       ${mode === 'register' ? `<p class="muted small">${PRIVACY}</p>` : ''}
@@ -980,6 +982,7 @@ function loginScreen(err = '') {
       <a class="link" href="/">Revenir à l'outil de conception</a>
     </form></div>`;
     const form = app.querySelector('form')!;
+    googleBox(form.querySelector('[data-google]')!, { done: () => void start() });
     app.querySelector<HTMLElement>('[data-a=switch]')!.onclick = () => {
       mode = mode === 'login' ? 'register' : 'login';
       draw('');
@@ -989,7 +992,7 @@ function loginScreen(err = '') {
       const fd = new FormData(form);
       const g = (k: string) => String(fd.get(k) ?? '');
       try {
-        await account.auth(mode, g('email'), g('password'), { name: g('name'), company: g('company'), phone: g('phone') });
+        await account.auth(mode, g('email'), g('password'), { name: g('name'), company: g('company') });
         void start();
       } catch (er) {
         draw((er as Error).message);

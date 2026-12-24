@@ -23,6 +23,7 @@ import { funOf, initMessage, messagePlan } from './ui/message';
 import { initWrite } from './ui/write';
 import { cleanMessage, writeMessage, type Message } from './generator/letters';
 import { PRIVACY, account, openAuthDialog, optinField, parksFlyout, type ProjectStats } from './ui/account';
+import { googleBox } from './ui/google';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
 import { DECOR, defaultPoolDecor } from './scene/decor';
@@ -1138,12 +1139,12 @@ function profileFlyout(): HTMLElement {
     <div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div>
     <h3 style="margin-top:22px">Mot de passe</h3>
     <div class="fields">
-      <label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>
+      ${u.has_password === false ? '<p class="muted full">Vous vous connectez avec Google. Un mot de passe vous permettrait aussi d’entrer avec votre e-mail.</p>' : '<label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>'}
       <label class="field full">Nouveau mot de passe<input data-k="newPassword" type="password" minlength="8" autocomplete="new-password" placeholder="8 caractères minimum"></label>
     </div>
-    <div class="btn-row"><button class="btn" data-a="pw">Changer le mot de passe</button></div>
+    <div class="btn-row"><button class="btn" data-a="pw">${u.has_password === false ? 'Créer un mot de passe' : 'Changer le mot de passe'}</button></div>
   </div>`);
-  const v = (k: string) => el.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
+  const v = (k: string) => el.querySelector<HTMLInputElement>(`[data-k=${k}]`)?.value ?? '';
   el.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
     try {
       await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim(), optin: el.querySelector<HTMLInputElement>('[name=optin]')!.checked });
@@ -1156,8 +1157,8 @@ function profileFlyout(): HTMLElement {
   el.querySelector<HTMLElement>('[data-a=pw]')!.onclick = async () => {
     try {
       await account.updateProfile({ password: v('password'), newPassword: v('newPassword') });
-      el.querySelectorAll<HTMLInputElement>('input[type=password]').forEach((i) => (i.value = ''));
-      toast('Mot de passe changé');
+      el.replaceWith(profileFlyout());
+      toast('Mot de passe enregistré');
     } catch (e) {
       toast((e as Error).message);
     }
@@ -1305,7 +1306,7 @@ function requestQuote() {
       ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : on les règle avec vous.</div>` : ''}
       ${
         guest
-          ? `<div class="fields quote-fields">
+          ? `<div data-google></div><div class="fields quote-fields">
           ${
             mode === 'register'
               ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
@@ -1329,6 +1330,15 @@ function requestQuote() {
     const form = dlg.querySelector('form')!;
     const emailIn = form.elements.namedItem('email') as HTMLInputElement | null;
     if (emailIn) emailIn.value = email;
+    const google = form.querySelector<HTMLElement>('[data-google]');
+    if (google)
+      googleBox(google, {
+        done: () => {
+          msg = (form.elements.namedItem('msg') as HTMLTextAreaElement).value;
+          refreshUserBtn();
+          draw();
+        },
+      });
     dlg.querySelector<HTMLElement>('[data-a=cancel]')!.onclick = () => dlg.close();
     dlg.querySelector<HTMLElement>('[data-a=switch]')?.addEventListener('click', () => {
       msg = (form.elements.namedItem('msg') as HTMLTextAreaElement).value;

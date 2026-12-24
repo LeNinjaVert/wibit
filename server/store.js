@@ -3,12 +3,12 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-const USER_FIELDS = ['name', 'company', 'phone', 'role', 'notes', 'followup', 'disabled', 'last_seen', 'pass', 'access', 'optin_at'];
+const USER_FIELDS = ['name', 'company', 'phone', 'role', 'notes', 'followup', 'disabled', 'last_seen', 'pass', 'access', 'optin_at', 'google_sub'];
 const GALLERY_FIELDS = ['title', 'author', 'data', 'stats', 'thumb', 'hidden', 'challenge', 'remix_of'];
 const PARK_FIELDS = ['name', 'data', 'stats', 'status', 'quote'];
 const pick = (o, keys) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => keys.includes(k) && v !== undefined));
 const now = () => new Date().toISOString();
-const publicUser = ({ pass, ...u }) => u;
+const publicUser = ({ pass, google_sub, ...u }) => u;
 const parkSummary = ({ data, ...p }) => ({ ...p, modules: data?.modules?.length ?? 0 });
 
 export function fileStore(root) {
@@ -41,6 +41,7 @@ export function fileStore(root) {
       return row;
     },
     userByEmail: async (email) => db.users.find((u) => u.email === email) ?? null,
+    userByGoogle: async (sub) => db.users.find((u) => u.google_sub === sub) ?? null,
     userById: async (uid) => db.users.find((u) => u.id === uid) ?? null,
     listUsers: async () => db.users.map(publicUser),
     async updateUser(uid, patch) {
@@ -149,9 +150,11 @@ export async function pgStore(url) {
         'disabled boolean not null default false',
         'last_seen timestamptz default now()',
         "access jsonb not null default '{}'",
+        'google_sub text', // identifiant Google, quand le compte y est relié
         'optin_at timestamptz', // accord pour être recontacté : date de l'accord, vide sinon
       ])
         await q(`alter table users add column if not exists ${col}`);
+      await q('create unique index if not exists users_google on users(google_sub) where google_sub is not null');
       await q(`create table if not exists parks (
         id serial primary key, user_id integer not null references users(id) on delete cascade,
         name text not null, data jsonb not null, updated_at timestamptz not null default now())`);
@@ -173,7 +176,7 @@ export async function pgStore(url) {
     },
     createUser: async (u) =>
       iso(
-        await q('insert into users(email,name,pass,company,phone,role,created_at,optin_at) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),$8) returning *', [
+        await q('insert into users(email,name,pass,company,phone,role,created_at,optin_at,google_sub) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz, now()),$8,$9) returning *', [
           u.email,
           u.name,
           u.pass,
@@ -182,9 +185,11 @@ export async function pgStore(url) {
           u.role ?? 'user',
           u.created_at ?? null,
           u.optin_at ?? null,
+          u.google_sub ?? null,
         ]),
       )[0],
     userByEmail: async (email) => iso(await q('select * from users where email=$1', [email]))[0] ?? null,
+    userByGoogle: async (sub) => iso(await q('select * from users where google_sub=$1', [sub]))[0] ?? null,
     userById: async (uid) => iso(await q('select * from users where id=$1', [uid]))[0] ?? null,
     listUsers: async () => iso(await q('select id,email,name,company,phone,role,notes,followup,access,disabled,optin_at,created_at,last_seen from users order by created_at desc')),
     async updateUser(uid, patch) {

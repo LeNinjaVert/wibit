@@ -11,6 +11,7 @@ import { STAGES, kindOf, overview, userInsights } from './insights.js';
 import { LIMITS, editionOf, publicAccess } from './editions.js';
 import { searchPlaces, waterAround } from './geo.js';
 import { askAssistant, assistantEnabled } from './assistant.js';
+import { googleVerifier } from './google.js';
 
 const scrypt = promisify(scryptCb);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +25,9 @@ const ADMIN_EMAILS = new Set(
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
 );
+/** Identifiant client OAuth « Application Web » (public). Sans lui, la connexion Google n'est pas proposée. */
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
+const verifyGoogle = googleVerifier(GOOGLE_CLIENT_ID);
 const TOKEN_DAYS = 30;
 const MAX_BODY = 5 * 1024 * 1024;
 const EVENT_TYPES = new Set([
@@ -69,6 +73,7 @@ async function hashPassword(pw) {
   return `${salt.toString('hex')}:${key.toString('hex')}`;
 }
 async function checkPassword(pw, stored) {
+  if (!stored) return false; // compte ouvert avec Google : pas de mot de passe
   const [salt, hex] = stored.split(':');
   const key = await scrypt(pw, Buffer.from(salt, 'hex'), 64);
   const ref = Buffer.from(hex, 'hex');
@@ -122,7 +127,7 @@ function readBody(req) {
     });
   });
 }
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', optin: !!u.optin_at, created_at: u.created_at ?? null, access: publicAccess(u) });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, company: u.company ?? '', phone: u.phone ?? '', role: u.role ?? 'user', optin: !!u.optin_at, has_password: !!u.pass, created_at: u.created_at ?? null, access: publicAccess(u) });
 const validProject = (p) => p && p.version === 1 && Array.isArray(p.modules) && p.site && typeof p.name === 'string';
 const cleanStats = (s) => {
   if (!s || typeof s !== 'object') return {};
@@ -217,6 +222,7 @@ const galleryCard = (g, uid) => ({
 
 async function api(store, req, res, path) {
   if (path === '/api/health') return send(res, 200, { ok: true, storage: store.kind });
+  if (req.method === 'GET' && path === '/api/config') return send(res, 200, { google: GOOGLE_CLIENT_ID || null });
   if (req.method === 'GET' && path === '/api/catalog') return send(res, 200, { overrides: (await store.getSetting('catalog')) ?? {} });
 
   // ---------------------------------------------------------- assistant de conception
@@ -290,9 +296,9 @@ async function api(store, req, res, path) {
         last_seen: new Date().toISOString(),
       });
       await store.addEvents([{ user_id: known.id, type: 'session' }]);
-      return send(res, 201, { token: makeToken(known.id), user: publicUser(mine) });
+      return send(res, 201, { token: makeToken(known.id), user: publicUser({ ...mine, pass: 'défini' }) });
     }
-    if (known) return send(res, 409, { error: 'Un compte existe déjà avec cette adresse.' });
+    if (known) return send(res, 409, { error: known.pass ? 'Un compte existe déjà avec cette adresse.' : 'Un compte existe déjà avec cette adresse : utilisez « Continuer avec Google ».' });
     const u = await store.createUser({
       email: e,
       name: str(name, 80) || e.split('@')[0],
@@ -314,6 +320,36 @@ async function api(store, req, res, path) {
     await store.updateUser(u.id, { last_seen: new Date().toISOString() });
     await store.addEvents([{ user_id: u.id, type: 'session' }]);
     return send(res, 200, { token: makeToken(u.id), user: publicUser(u) });
+  }
+
+  // compte Google : connexion, ou création du compte à la première visite
+  if (req.method === 'POST' && path === '/api/auth/google') {
+    if (!verifyGoogle) return send(res, 404, { error: 'La connexion Google n’est pas disponible.' });
+    const { credential, password, optin } = await readBody(req);
+    const g = await verifyGoogle(credential);
+    const open = async (u, status = 200) => {
+      await store.addEvents([{ user_id: u.id, type: 'session' }]);
+      return send(res, status, { token: makeToken(u.id), user: publicUser(u) });
+    };
+    const seen = { last_seen: new Date().toISOString() };
+    const agreed = optin === true ? new Date().toISOString() : null;
+    const role = ADMIN_EMAILS.has(g.email) ? { role: 'admin' } : {};
+    const linked = await store.userByGoogle(g.sub);
+    const known = linked ?? (await store.userByEmail(g.email));
+    if (known?.disabled) return send(res, 403, { error: 'Ce compte est désactivé. Contactez-nous.' });
+    if (linked) return open({ ...linked, ...(await store.updateUser(linked.id, seen)) });
+    if (!known) return open(await store.createUser({ email: g.email, name: str(g.name, 80) || g.email.split('@')[0], company: '', phone: '', optin_at: agreed, pass: '', google_sub: g.sub, ...role }), 201);
+    if (known.google_sub) return send(res, 409, { error: 'Cette adresse est déjà reliée à un autre compte Google.' });
+    // fiche ouverte par l'équipe : la personne en prend possession, comme à l'inscription
+    if (known.followup?.manual && known.role !== 'admin') {
+      const patch = { ...seen, name: known.name || str(g.name, 80), optin_at: known.optin_at ?? agreed, pass: '', google_sub: g.sub, followup: { ...known.followup, manual: false } };
+      return open({ ...known, ...(await store.updateUser(known.id, patch)), pass: '' }, 201);
+    }
+    // Compte existant : les adresses ne sont pas vérifiées à l'inscription, quelqu'un d'autre a pu l'ouvrir.
+    // Le mot de passe est donc demandé une fois avant de relier les deux.
+    if (!password) return send(res, 409, { code: 'link', error: `Un compte existe déjà avec ${g.email}.` });
+    if (!(await checkPassword(String(password), known.pass))) return send(res, 401, { code: 'link', error: 'Mot de passe incorrect.' });
+    return open({ ...known, ...(await store.updateUser(known.id, { ...seen, ...role, google_sub: g.sub })) });
   }
 
   const uid = readToken(req);
@@ -339,10 +375,10 @@ async function api(store, req, res, path) {
     if ('optin' in body && !!body.optin !== !!user.optin_at) patch.optin_at = body.optin === true ? new Date().toISOString() : null;
     if (body.newPassword) {
       if (String(body.newPassword).length < 8) return send(res, 400, { error: 'Le nouveau mot de passe doit faire au moins 8 caractères.' });
-      if (!(await checkPassword(String(body.password ?? ''), user.pass))) return send(res, 400, { error: 'Mot de passe actuel incorrect.' });
+      if (user.pass && !(await checkPassword(String(body.password ?? ''), user.pass))) return send(res, 400, { error: 'Mot de passe actuel incorrect.' });
       patch.pass = await hashPassword(String(body.newPassword));
     }
-    return send(res, 200, { user: publicUser(await store.updateUser(uid, patch)) });
+    return send(res, 200, { user: publicUser({ ...user, ...(await store.updateUser(uid, patch)), pass: patch.pass ?? user.pass }) });
   }
   if (req.method === 'POST' && path === '/api/events') {
     const { events } = await readBody(req);
@@ -530,9 +566,9 @@ async function api(store, req, res, path) {
     if (m[2]) return send(res, 405, { error: 'Méthode non permise.' });
     if (req.method === 'GET') {
       const [parks, events] = await Promise.all([store.listParks(tid), store.listEvents({ userId: tid })]);
-      const ins = userInsights([{ ...target, pass: undefined }], parks, events)[0];
-      const { pass, ...safe } = target;
-      void pass;
+      const { pass, google_sub, ...safe } = target;
+      void pass, google_sub;
+      const ins = userInsights([safe], parks, events)[0];
       return send(res, 200, { user: { ...safe, ...ins }, parks, events: events.slice(-300).reverse(), fleet: (await store.getSetting(`fleet:${tid}`)) ?? [] });
     }
     if (req.method === 'PATCH') {

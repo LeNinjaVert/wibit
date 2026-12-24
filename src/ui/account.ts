@@ -2,6 +2,7 @@ import type { Project } from '../core/types';
 import { parseProject } from '../io/export';
 import { esc, h, headArt } from './panels';
 import { LOGO, icon } from './icons';
+import { googleBox } from './google';
 
 /*
  * Compte utilisateur : connexion / inscription et « Mes parcs » enregistrés sur le serveur.
@@ -20,6 +21,8 @@ export interface User {
   role?: 'user' | 'admin';
   /** Accepte d'être contacté par un conseiller. */
   optin?: boolean;
+  /** Faux pour un compte ouvert avec Google qui n'a pas encore de mot de passe. */
+  has_password?: boolean;
   access?: Access;
 }
 
@@ -134,6 +137,14 @@ export const account = {
     this.setUser(r.user);
   },
 
+  /** Jeton remis par Google ; `password` relie un compte déjà ouvert avec la même adresse. */
+  async google(credential: string, extra: { optin?: boolean; password?: string } = {}) {
+    const r = await this.call<{ token: string; user: User }>('POST', '/auth/google', { credential, ...extra });
+    this.token = r.token;
+    write(TOKEN_KEY, r.token);
+    this.setUser(r.user);
+  },
+
   async updateProfile(patch: { name?: string; company?: string; phone?: string; optin?: boolean; password?: string; newPassword?: string }) {
     const r = await this.call<{ user: User }>('PUT', '/me', patch);
     this.setUser(r.user);
@@ -202,6 +213,7 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
             <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}">Se connecter</button>
             <button type="button" data-m="register" class="${mode === 'register' ? 'on' : ''}">Créer un compte</button>
           </div>
+          <div data-google></div>
           <div class="fields" style="grid-template-columns:1fr 1fr">
             ${
               mode === 'register'
@@ -210,7 +222,6 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
                 : ''
             }
             <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
-            ${mode === 'register' ? '<label class="field full"><span>Téléphone <small class="muted">(facultatif)</small></span><input name="phone" type="tel" autocomplete="tel"></label>' : ''}
             <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
           </div>
           ${mode === 'register' ? `${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
@@ -234,12 +245,19 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
       opts.onSkip?.();
     });
     const form = dlg.querySelector('form')!;
+    googleBox(form.querySelector('[data-google]')!, {
+      optin: () => form.querySelector<HTMLInputElement>('[name=optin]')?.checked ?? false,
+      done: () => {
+        dlg.close();
+        onDone();
+      },
+    });
     form.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
       const v = (k: string) => String(fd.get(k) ?? '');
       try {
-        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), phone: v('phone'), optin: fd.has('optin') });
+        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), optin: fd.has('optin') });
         dlg.close();
         onDone();
       } catch (er) {
