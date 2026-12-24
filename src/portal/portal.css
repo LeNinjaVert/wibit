@@ -331,7 +331,7 @@ blockquote {
   gap: 4px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: var(--r-btn);
+  border-radius: var(--r-card);
   text-decoration: none;
   color: var(--ink);
 }

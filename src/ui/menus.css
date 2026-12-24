@@ -31,12 +31,12 @@ a.btn {
   gap: 3px;
   padding: 3px;
   border: 0;
-  border-radius: var(--r-field);
+  border-radius: var(--r-btn);
   background: #e8eff6;
 }
 .seg button {
   border: 0;
-  border-radius: var(--r-in);
+  border-radius: var(--r-btn);
   transition: background 0.15s, color 0.15s;
 }
 .seg button:not(.on):hover {
@@ -530,7 +530,7 @@ a.btn {
   border-radius: var(--r-panel);
 }
 .hotbar {
-  border-radius: 32px;
+  border-radius: 24px;
 }
 .viewbar {
   border-radius: var(--r-pill);

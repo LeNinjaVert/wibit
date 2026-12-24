@@ -943,7 +943,7 @@ body.playing .viewport {
 .seg {
   display: flex;
   border: 1px solid var(--line);
-  border-radius: var(--r-field);
+  border-radius: var(--r-btn);
   overflow: hidden;
 }
 .seg button {
@@ -1091,7 +1091,7 @@ body.playing .viewport {
 .qty {
   width: 24px;
   height: 24px;
-  border-radius: var(--r-in);
+  border-radius: var(--r-btn);
   border: 1px solid var(--line);
   color: var(--navy);
   font-weight: 800;
@@ -1292,6 +1292,7 @@ body.play-idle .play-bar {
   color: var(--slate);
 }
 .play-bar .seg button {
+  padding-inline: 14px;
   white-space: nowrap;
 }
 .play-occ b {
@@ -1843,12 +1844,12 @@ body.play-idle .play-bar {
   padding: 3px;
   margin-bottom: 14px;
   background: #eef3f7;
-  border-radius: var(--r-field);
+  border-radius: var(--r-btn);
 }
 .flyout-tabs button {
   flex: 1;
   padding: 8px 6px;
-  border-radius: var(--r-in);
+  border-radius: var(--r-btn);
   font-weight: 700;
   font-size: 13px;
   color: var(--slate);
@@ -1904,7 +1905,7 @@ body.flag-mode .viewport canvas {
   margin-left: auto;
   padding: 7px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-field);
+  border-radius: var(--r-btn);
   color: var(--navy);
   font-weight: 700;
   font-size: 13px;
@@ -2036,7 +2037,7 @@ body.flag-mode .viewport canvas {
 .fleet-add {
   margin-top: 10px;
   border: 1px solid var(--line);
-  border-radius: var(--r-field);
+  border-radius: var(--r-btn);
   padding: 8px 10px;
   background: #fff;
 }
