@@ -8,7 +8,7 @@ dialog.module-sheet {
   box-shadow: 0 30px 80px rgba(0, 30, 60, 0.35);
   overflow: hidden;
   font-family: inherit;
-  color: #0f2a44;
+  color: var(--navy);
 }
 dialog.module-sheet::backdrop {
   background: rgba(5, 25, 45, 0.55);
@@ -22,9 +22,6 @@ dialog.module-sheet[open] {
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
-  background: #003462;
-  color: #fff;
-  border-bottom: 3px solid #c8d400;
 }
 .module-sheet header small {
   opacity: 0.75;
@@ -44,11 +41,14 @@ dialog.module-sheet[open] {
   width: 36px;
   height: 36px;
   border-radius: var(--r-btn);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: transparent;
-  color: #fff;
+  border: 1px solid transparent;
+  background: #fff;
+  color: var(--navy);
   font-size: 20px;
   cursor: pointer;
+}
+.module-sheet .icon:hover:not(:disabled) {
+  border-color: var(--navy);
 }
 .module-sheet .icon:disabled {
   opacity: 0.3;
@@ -63,7 +63,7 @@ dialog.module-sheet[open] {
 .module-sheet .ms-3d {
   position: relative;
   min-height: 0;
-  background: radial-gradient(circle at 50% 35%, #ffffff, #dcecf8);
+  background: var(--art);
   cursor: grab;
 }
 .module-sheet .ms-3d:active {
@@ -79,7 +79,7 @@ dialog.module-sheet[open] {
   left: 14px;
   top: 12px;
   font-size: 12px;
-  color: #4b6580;
+  color: var(--muted);
   pointer-events: none;
 }
 .module-sheet .ms-tools {
@@ -102,24 +102,24 @@ dialog.module-sheet[open] {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: #003462;
+  color: var(--navy);
   cursor: pointer;
 }
 .module-sheet .ms-tools button.on {
-  background: #003462;
+  background: var(--navy);
   color: #fff;
 }
 .module-sheet aside {
   padding: 18px 20px;
   overflow: auto;
-  border-left: 1px solid #e3ebf2;
+  border-left: 1px solid var(--line-soft);
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 .module-sheet .ms-desc {
   margin: 0;
-  color: #34506b;
+  color: var(--slate);
   line-height: 1.45;
 }
 .module-sheet dl {
@@ -132,11 +132,11 @@ dialog.module-sheet[open] {
   justify-content: space-between;
   gap: 10px;
   padding: 7px 0;
-  border-bottom: 1px solid #eef3f7;
+  border-bottom: 1px solid var(--soft);
   font-size: 14px;
 }
 .module-sheet dt {
-  color: #5d768e;
+  color: var(--muted);
 }
 .module-sheet dd {
   margin: 0;
@@ -144,12 +144,12 @@ dialog.module-sheet[open] {
   text-align: right;
 }
 .module-sheet .ms-level {
-  color: #e08a00;
+  color: var(--navy);
   letter-spacing: 2px;
 }
 .module-sheet figure {
   margin: 0;
-  border: 1px solid #e3ebf2;
+  border: 1px solid var(--line-soft);
   border-radius: var(--r-card);
   overflow: hidden;
   flex: none;
@@ -157,14 +157,16 @@ dialog.module-sheet[open] {
 .module-sheet figure img {
   width: 100%;
   display: block;
-  background: #f4f8fb;
+  background: var(--soft);
 }
 .module-sheet figcaption {
   font-size: 12px;
-  color: #5d768e;
+  color: var(--muted);
   padding: 7px 16px 10px;
 }
 .module-sheet .ms-add {
+  flex: none;
+  height: 42px;
   margin-top: auto;
   width: 100%;
   justify-content: center;
@@ -176,6 +178,6 @@ dialog.module-sheet[open] {
   }
   .module-sheet aside {
     border-left: 0;
-    border-top: 1px solid #e3ebf2;
+    border-top: 1px solid var(--line-soft);
   }
 }

@@ -5,7 +5,8 @@ import type { Stats } from '../rules/validate';
 import { track } from '../io/track';
 import { account, type ProjectStats, type User } from './account';
 import { icon } from './icons';
-import { esc, h, headArt } from './panels';
+import { esc, h } from './panels';
+import { headArt } from './shell';
 
 /*
  * Publication dans la galerie : titre, signature, aperçu. Le serveur retire la position GPS du site.
@@ -30,7 +31,7 @@ export function openPublish(p: PublishInput) {
   const u = account.user;
   const generic = /^(Nouveau parc|Parc sans nom|Parc [a-zéèûô]+-\d+)$/.test(p.project.name);
   const dlg = h(`<dialog class="dialog publish"><form method="dialog">
-    <div class="dlg-head"><h2>Publier dans la galerie</h2><p>Les autres créateurs pourront l’admirer, l’aimer et s’en inspirer.</p>${headArt('slide')}</div>
+    <div class="dlg-head"><h2>Publier dans la galerie</h2><p>Les autres créateurs pourront l’admirer, l’aimer et s’en inspirer.</p>${headArt('slide', 'tower', 'roundabout')}</div>
     <div class="dlg-body">
       ${p.thumb ? `<img class="pub-img" src="${p.thumb}" alt="Aperçu de votre parc">` : ''}
       <div class="fields" style="grid-template-columns:1fr">

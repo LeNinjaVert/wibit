@@ -23,16 +23,6 @@
   outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
-main h2 {
-  font-size: 15px;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.drawer h2 {
-  font-size: 15px;
-  letter-spacing: 0;
-  text-transform: none;
-}
 .page-head {
   display: flex;
   align-items: flex-start;
@@ -47,10 +37,6 @@ main h2 {
 }
 .scroll-x {
   overflow-x: auto;
-}
-
-.top .mark > div {
-  line-height: 1.15;
 }
 
 /* personne */
@@ -75,7 +61,7 @@ main h2 {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #dcefff;
+  background: var(--sky-2);
   color: var(--navy);
   font: 700 12px Inter, sans-serif;
 }
@@ -95,10 +81,10 @@ main h2 {
   color: var(--navy);
 }
 .next.late {
-  color: #b91c1c;
+  color: var(--red);
 }
 .next.today {
-  color: #9a4b00;
+  color: var(--warn);
 }
 .next.plan,
 .next.off {
@@ -169,7 +155,7 @@ main h2 {
   font-size: 12.5px;
 }
 .task.late .task-what b {
-  color: #b91c1c;
+  color: var(--red);
 }
 .mini button {
   width: 100%;
@@ -206,7 +192,7 @@ main h2 {
   display: inline-flex;
   padding: 3px;
   border-radius: var(--r-btn);
-  background: #e3eaf1;
+  background: var(--line-soft);
 }
 .seg button {
   display: inline-flex;
@@ -237,7 +223,7 @@ main h2 {
   min-height: 300px;
   padding: 10px;
   border-radius: var(--r-card);
-  background: #e9eff5;
+  background: var(--line-soft);
   border: 2px solid transparent;
 }
 .col header {
@@ -265,7 +251,7 @@ main h2 {
 }
 .over {
   border-color: var(--blue) !important;
-  background: #dcecff;
+  background: var(--sky-2);
 }
 .lead {
   display: grid;
@@ -385,14 +371,14 @@ main h2 {
   color: var(--navy);
 }
 .next-box.late {
-  background: #fdecec;
+  background: var(--red-bg);
 }
 .next-box.late small {
-  color: #b91c1c;
+  color: var(--red);
   font-weight: 700;
 }
 .next-box.today {
-  background: #f6f8d2;
+  background: var(--lime-bg);
 }
 .steps {
   display: flex;
@@ -419,10 +405,10 @@ main h2 {
   color: #fff;
 }
 .steps button.on.s-gagne {
-  background: #15803d;
+  background: var(--green);
 }
 .steps button.on.s-perdu {
-  background: #b91c1c;
+  background: var(--red);
 }
 .hint {
   margin: 8px 0 0;
@@ -548,8 +534,8 @@ main h2 {
   margin: 0 0 14px;
   padding: 10px 12px;
   border-radius: var(--r-card);
-  background: #fff3df;
-  color: #7a3d00;
+  background: var(--warn-bg);
+  color: var(--warn);
   font-weight: 600;
 }
 
@@ -568,34 +554,6 @@ main h2 {
   }
 }
 @media (max-width: 760px) {
-  .side {
-    display: flex;
-    flex-direction: row;
-    top: 54px;
-    bottom: auto;
-    right: 0;
-    width: auto;
-    height: 50px;
-    padding: 6px 10px;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    z-index: 9;
-  }
-  .side-title {
-    display: none;
-  }
-  .side button {
-    flex: none;
-    padding: 8px 10px;
-  }
-  main {
-    margin-top: 104px;
-  }
-  .top .who,
-  .top .btn span {
-    display: none;
-  }
   .page-head,
   .today-side {
     display: grid;

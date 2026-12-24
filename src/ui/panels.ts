@@ -25,8 +25,6 @@ export const sizeOf = (s: ModuleSpec) => s.displaySize ?? `${num(s.L)} × ${num(
 /** Image d'un module en fond d'élément ; posée tout de suite si elle est prête, sinon dès qu'elle l'est (`showArt`). */
 export const moduleArt = (id: string) => `<i data-art="${id}"${thumbs.get(id) ? ` style="background-image:url(${thumbs.get(id)})"` : ''}></i>`;
 export const showArt = (id: string) => document.querySelectorAll<HTMLElement>(`[data-art="${id}"]`).forEach((e) => (e.style.backgroundImage = `url(${thumbs.get(id)})`));
-/** Modules qui flottent sur la vague d'un en-tête. */
-export const headArt = (...ids: string[]) => `<span class="dlg-art" aria-hidden="true">${ids.map(moduleArt).join('')}</span>`;
 const thumbImg = (id: string) => (thumbs.get(id) ? `<img alt="" src="${thumbs.get(id)}">` : '');
 
 const SHORT_CAT: Record<Category, string> = {
@@ -73,7 +71,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
     for (const c of cats) {
       const n = c === 'all' ? list.length : list.filter((s) => s.category === c).length;
       if (!n && cat !== c) continue; // famille sans module à proposer
-      const b = h(`<button class="cat-tab ${cat === c ? 'on' : ''}">${c === 'all' ? 'Tous' : SHORT_CAT[c]}<small>${n}</small></button>`);
+      const b = h(`<button class="chip cat-tab ${cat === c ? 'on' : ''}">${c === 'all' ? 'Tous' : SHORT_CAT[c]}<small>${n}</small></button>`);
       b.onclick = () => {
         cat = c;
         draw();

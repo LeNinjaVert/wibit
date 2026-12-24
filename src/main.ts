@@ -15,7 +15,7 @@ import { AUDIENCE_LIMITS, computeStats, validate } from './rules/validate';
 import { renderThumbnails } from './scene/thumbnails';
 import { Viewport } from './scene/viewport';
 import { PlayMode } from './scene/play';
-import { LOGO, icon } from './ui/icons';
+import { icon } from './ui/icons';
 import { exportAnchors, printAnchorPlan } from './io/anchorplan';
 import { eur, num } from './io/export';
 import { fleetFlyout, resetFleet } from './ui/fleet';
@@ -24,13 +24,14 @@ import { initWrite } from './ui/write';
 import { cleanMessage, writeMessage, type Message } from './generator/letters';
 import { PRIVACY, account, openAuthDialog, optinField, parksFlyout, type ProjectStats } from './ui/account';
 import { googleBox } from './ui/google';
+import { headArt, logoMark } from './ui/shell';
 import { initTracking, track } from './io/track';
 import { initAssistant } from './assistant/chat';
 import { DECOR, defaultPoolDecor } from './scene/decor';
 import { isOffshore, moveParkToStart, snapToShore } from './editor/flag';
 import { loadRecent, modeOf, pushRecent as pushRecentPark, thumbnail } from './io/recent';
 import { applyOverrides } from './catalog/modules';
-import { BLOCKS, esc, h, headArt, initCatalog, moduleArt, showArt, renderHotbar, glideSamples, quietSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
+import { BLOCKS, esc, h, initCatalog, moduleArt, showArt, renderHotbar, glideSamples, quietSamples, renderHud, renderInspector, siteFlyout, thumbs, foldHud, hudOpen, openCheck } from './ui/panels';
 import { helpFlyout, initTips, offerTour, renderHint, runTour, tipAttrs, tourOffered, type HelpTopic, type HintDo, type Stop } from './ui/guide';
 import { hintFor } from './core/hints';
 import { rangeShort } from './core/edition';
@@ -83,12 +84,12 @@ function projectStats(): ProjectStats {
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 document.title = APP_NAME;
 const refreshBrand = () => {
-  $('#brand-name').innerHTML = PRODUCT_NAME;
+  $('#brand-name').innerHTML = `${PRODUCT_NAME}<small>${CLIENT_NAME}</small>`;
   $('#brand-name').title = `${APP_NAME}, distribué par ${CLIENT_NAME}`;
   document.body.classList.toggle('ranged', !isMax());
 };
 refreshBrand();
-$('.brand-mark').innerHTML = LOGO;
+$('.brand-mark').innerHTML = logoMark;
 // le logo ramène au choix du terrain (bac à sable, piscine, vrai terrain) ; le parc affiché reste en place tant qu'on ne choisit rien
 {
   const brand = $('.brand');
@@ -475,7 +476,7 @@ function openGeneratorDialog() {
   };
   const audiences = Object.keys(AUDIENCE_LIMITS) as GenParams['audience'][];
   dlg.innerHTML = `
-    <div class="dlg-head"><h2>Un parc sur mesure</h2><p>Dites-nous pour qui et pour combien de monde&nbsp;: le parc se construit tout seul.</p>${headArt('slope', 'guardtower')}</div>
+    <div class="dlg-head"><h2>Un parc sur mesure</h2><p>Dites-nous pour qui et pour combien de monde&nbsp;: le parc se construit tout seul.</p>${headArt('slope', 'guard', 'trampoline')}</div>
     <div class="dlg-body">
       <section><h3>Pour qui ?</h3><div class="pick" data-seg="audience">${audiences.map((a) => `<button type="button" data-v="${a}" class="${a === p.audience ? 'on' : ''}" aria-pressed="${a === p.audience}"><span class="pool"><img src="${who[a][0]}" alt="" width="480" height="330"></span><b>${AUDIENCE_LIMITS[a].label.split(' (')[0]}</b><small>${who[a][1]}</small></button>`).join('')}</div></section>
       ${max ? `<label class="field full">Forme du parc${seg('shape', [['', 'Libre'], ...(Object.entries(SHAPE_LABELS) as [string, string][])], p.shape ?? '')}</label>` : ''}
@@ -559,7 +560,7 @@ function openStartDialog() {
   let pool = 0;
   dlg.innerHTML = `
     ${store.project.modules.length ? `<button class="icon-btn dlg-x" data-a="close" aria-label="Fermer et garder mon parc">${icon('x', 18)}</button>` : ''}
-    <div class="dlg-head">${isMax() ? `<h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p>` : `<h2>Dessinez votre parc aquatique</h2><p>Choisissez un plan d’eau&nbsp;: votre premier parc apparaît tout de suite. À vous de le transformer, de le voir vivre et de le partager.</p>`}${headArt('actiontower-xl', 'slope')}</div>
+    <div class="dlg-head">${isMax() ? `<h2>Créer un projet</h2><p>Choisissez votre terrain : un parc est proposé tout de suite, vous l'ajustez ensuite librement.</p>` : `<h2>Dessinez votre parc aquatique</h2><p>Choisissez un plan d’eau&nbsp;: votre premier parc apparaît tout de suite. À vous de le transformer, de le voir vivre et de le partager.</p>`}${headArt('tower', 'dome', 'slope')}</div>
     <div class="dlg-body start">
       <div class="mode-cards">
         <div class="mode-card">
@@ -1300,7 +1301,7 @@ function requestQuote() {
     const guest = !account.loggedIn;
     dlg.innerHTML = `
     <form method="dialog" class="quote-form">
-    <div class="dlg-head"><h2>Parler de ce parc</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('dome', 'guardtower')}</div>
+    <div class="dlg-head"><h2>Parler de ce parc</h2><p>Un conseiller CDLD regarde « ${esc(store.project.name)} » avec vous&nbsp;: implantation, options, et un chiffrage précis si vous le souhaitez. C’est gratuit et sans engagement.</p>${headArt('bridge', 'tower', 'dome')}</div>
     <div class="dlg-body">
       <div class="quote-sum"><div><b>${st.modules}</b><span>modules</span></div><div><b>${st.capacity}</b><span>personnes</span></div><div><b>${rangeShort(st.total)}</b><span>fourchette HT</span></div></div>
       ${errors ? `<div class="form-error">${errors} point${errors > 1 ? 's' : ''} de règles à corriger : on les règle avec vous.</div>` : ''}

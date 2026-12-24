@@ -105,7 +105,7 @@
   color: var(--muted);
 }
 .msg-note.bad {
-  color: #b3261e;
+  color: var(--red);
   font-weight: 600;
 }
 .msg-options {

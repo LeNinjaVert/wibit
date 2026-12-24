@@ -11,19 +11,19 @@
   gap: 12px;
   margin: 12px 0 14px;
   font-size: 13px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .google-or::before,
 .google-or::after {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--line, #dbe3ec);
+  background: var(--line);
 }
 .google-link {
   padding: 14px 16px 16px;
   border-radius: var(--r-card);
-  background: #eaf6fe;
+  background: var(--sky);
 }
 .google-link p {
   margin: 0 0 10px;
@@ -37,7 +37,7 @@
   margin: 8px 0 0;
   font-size: 13px;
   font-weight: 600;
-  color: #b42318;
+  color: var(--red);
 }
 .quote-form .google-box {
   margin-top: 16px;

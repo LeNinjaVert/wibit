@@ -1,17 +1,9 @@
 @import "../admin/admin.css";
 @import "../ui/dialog.css";
 /* Espace client (/compte) : complète la feuille de l'administration (cadre, cartes, tableaux, tiroir). */
-
-.top a.mark {
-  color: #fff;
-  text-decoration: none;
-}
-a.btn {
-  text-decoration: none;
-}
 .side .badge.warn {
-  background: #fde7c8;
-  color: #9a4b00;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .side-foot {
   margin-top: auto;
@@ -62,7 +54,7 @@ a.btn {
   }
 }
 .warn {
-  color: #b45309;
+  color: var(--warn);
   font-weight: 600;
 }
 .late {
@@ -92,9 +84,9 @@ a.btn {
   margin-left: 2px;
 }
 .chip.alert:not(.on) {
-  border-color: #f3c98b;
-  background: #fff7ec;
-  color: #9a4b00;
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 label.inline {
   display: flex;
@@ -137,7 +129,7 @@ tr.clickable {
   cursor: pointer;
 }
 tr.clickable:hover td {
-  background: #f6fafd;
+  background: var(--soft);
 }
 tr.retired td {
   opacity: 0.55;
@@ -173,7 +165,7 @@ tr.group td b {
   display: inline-block;
   flex: none;
   border-radius: var(--r-in);
-  background: linear-gradient(180deg, #eaf6ff, #f7fbff);
+  background: var(--art);
   border: 1px solid var(--line-soft);
   overflow: hidden;
   vertical-align: middle;
@@ -189,7 +181,7 @@ tr.group td b {
   width: 64px;
   height: 6px;
   border-radius: 3px;
-  background: #e2e8f0;
+  background: var(--line-soft);
   overflow: hidden;
   vertical-align: middle;
   margin-right: 6px;
@@ -203,13 +195,13 @@ tr.group td b {
 .wear i {
   display: block;
   height: 100%;
-  background: #22a06b;
+  background: var(--green);
 }
 .wear i.mid {
-  background: #e3a008;
+  background: var(--orange);
 }
 .wear i.hi {
-  background: #d64545;
+  background: var(--red);
 }
 
 /* tiroir de détail */
@@ -278,16 +270,16 @@ tr.group td b {
   color: var(--slate);
 }
 .kind.k-repair {
-  background: #fde8e8;
-  color: #b42318;
+  background: var(--red-bg);
+  color: var(--red);
 }
 .kind.k-inspection {
-  background: #e6f6ec;
-  color: #157f3c;
+  background: var(--green-bg);
+  color: var(--green);
 }
 .kind.k-season {
-  background: #e7f0ff;
-  color: #1d4ed8;
+  background: var(--sky);
+  color: var(--blue);
 }
 blockquote {
   margin: 8px 0 0;
@@ -374,8 +366,8 @@ blockquote {
   border-radius: var(--r-card);
 }
 .season.now {
-  border-color: #f3c98b;
-  background: #fff7ec;
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
 }
 .season > span {
   display: block;
@@ -408,7 +400,7 @@ blockquote {
   opacity: 0.55;
 }
 .todo li.ok .ico {
-  color: #2c8a3d;
+  color: var(--green);
 }
 
 /* avancement d'un projet, choisi par le professionnel lui-même */
@@ -447,4 +439,19 @@ blockquote {
 .register-wrap > table {
   border: 0;
   border-radius: 0;
+}
+@media (max-width: 760px) {
+  .kpis.six {
+    grid-template-columns: 1fr 1fr;
+  }
+  .side-foot {
+    flex: none;
+    flex-direction: row;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .side-foot a {
+    white-space: nowrap;
+  }
 }

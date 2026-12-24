@@ -1,7 +1,8 @@
 import type { Project } from '../core/types';
 import { parseProject } from '../io/export';
-import { esc, h, headArt } from './panels';
-import { LOGO, icon } from './icons';
+import { esc, h } from './panels';
+import { authCard } from './shell';
+import { icon } from './icons';
 import { googleBox } from './google';
 
 /*
@@ -185,72 +186,70 @@ export const optinField = (on = false, pro = false) => `<label class="optin full
 /** Mention sous les formulaires qui recueillent des coordonnées. */
 export const PRIVACY = 'Vos coordonnées sont enregistrées par CDLD pour gérer votre compte et répondre à vos demandes. Vous pouvez demander leur suppression à tout moment.';
 
+interface AuthOptions {
+  welcome?: boolean;
+  onSkip?: () => void;
+  onCancel?: () => void;
+  reason?: string;
+  title?: string;
+  mode?: 'login' | 'register';
+  error?: string;
+}
+
 /**
  * Fenêtre de connexion / création de compte. En mode « accueil » (à l'ouverture de l'outil),
  * elle propose aussi de continuer sans compte.
  */
-export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; onSkip?: () => void; onCancel?: () => void; reason?: string; title?: string; mode?: 'login' | 'register' } = {}) {
+export function openAuthDialog(onDone: () => void, opts: AuthOptions = {}) {
   // aperçu hors ligne (scripts/preview) : le compte de démonstration s'ouvre sans rien demander
   if (import.meta.env.VITE_APERCU) return void account.auth('login', '', '').then(onDone);
   const dlg = document.getElementById('auth-dialog') as HTMLDialogElement;
+  const closing = (f?: () => void) => () => (dlg.close(), f?.());
+  // ouverte d'abord : le curseur se place ensuite dans le champ e-mail
+  if (!dlg.open) dlg.showModal();
+  authForm(dlg, closing(onDone), { ...opts, onSkip: closing(opts.onSkip), onCancel: closing(opts.onCancel) });
+}
+
+/** Connexion ou création de compte, dans une fenêtre (éditeur, galerie) ou en page entière (espace client). */
+export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions) {
   let mode: 'login' | 'register' = opts.mode ?? 'login';
   const draw = (err = '') => {
-    dlg.innerHTML = `
-      <div class="auth">
-        <aside class="auth-side">
-          <div class="auth-logo">${LOGO}</div>
-          <h2>${esc(opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'))}</h2>
-          <p>${esc(opts.reason ?? 'Concevez votre parc aquatique en 3D, et retrouvez-le sur tous vos appareils.')}</p>
-          <ul>
-            <li>${icon('check', 16)} Vos parcs gardés en ligne</li>
-            <li>${icon('check', 16)} Un conseiller pour en parler, si vous voulez</li>
-            <li>${icon('check', 16)} Une place dans la galerie, avec ses coups de cœur</li>
-          </ul>
-          ${headArt('slope', 'dome')}
-        </aside>
-        <form class="auth-form" method="dialog">
-          <div class="auth-tabs">
-            <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}">Se connecter</button>
-            <button type="button" data-m="register" class="${mode === 'register' ? 'on' : ''}">Créer un compte</button>
-          </div>
-          <div data-google></div>
-          <div class="fields" style="grid-template-columns:1fr 1fr">
-            ${
-              mode === 'register'
-                ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
-                   <label class="field"><span>Société / site <small class="muted">(facultatif)</small></span><input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>`
-                : ''
-            }
-            <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
-            <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
-          </div>
-          ${mode === 'register' ? `${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
-          ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
-          <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
-          ${opts.welcome ? '<button type="button" class="link-btn auth-skip" data-a="skip">Continuer sans compte</button>' : '<button type="button" class="link-btn auth-skip" data-a="cancel">Annuler</button>'}
-        </form>
-      </div>`;
-    dlg.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => {
+    box.innerHTML = authCard({
+      title: opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'),
+      text: opts.reason ?? 'Concevez votre parc aquatique en 3D, et retrouvez-le sur tous vos appareils.',
+      points: ['Vos parcs gardés en ligne', 'Un conseiller pour en parler, si vous voulez', 'Une place dans la galerie des parcs'],
+      form: `
+        <div class="auth-tabs">
+          <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}" aria-pressed="${mode === 'login'}">Se connecter</button>
+          <button type="button" data-m="register" class="${mode === 'register' ? 'on' : ''}" aria-pressed="${mode === 'register'}">Créer un compte</button>
+        </div>
+        <div data-google></div>
+        <div class="fields">
+          ${
+            mode === 'register'
+              ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
+                 <label class="field"><span>Société / site <small class="muted">(facultatif)</small></span><input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>`
+              : ''
+          }
+          <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
+          <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
+        </div>
+        ${mode === 'register' ? `${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
+        ${err ? `<div class="form-error" role="alert">${esc(err)}</div>` : ''}
+        <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
+        <button type="button" class="link-btn auth-skip" data-a="${opts.welcome ? 'skip' : 'cancel'}">${opts.welcome ? 'Continuer sans compte' : 'Annuler'}</button>`,
+    });
+    box.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => {
       b.onclick = () => {
         mode = b.dataset.m as 'login' | 'register';
         draw();
       };
     });
-    dlg.querySelector<HTMLElement>('[data-a=cancel]')?.addEventListener('click', () => {
-      dlg.close();
-      opts.onCancel?.();
-    });
-    dlg.querySelector<HTMLElement>('[data-a=skip]')?.addEventListener('click', () => {
-      dlg.close();
-      opts.onSkip?.();
-    });
-    const form = dlg.querySelector('form')!;
+    box.querySelector<HTMLElement>('.auth-skip')!.onclick = () => (opts.welcome ? opts.onSkip?.() : opts.onCancel?.());
+    const form = box.querySelector('form')!;
     googleBox(form.querySelector('[data-google]')!, {
       optin: () => form.querySelector<HTMLInputElement>('[name=optin]')?.checked ?? false,
-      done: () => {
-        dlg.close();
-        onDone();
-      },
+      done: onDone,
     });
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -258,16 +257,14 @@ export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; on
       const v = (k: string) => String(fd.get(k) ?? '');
       try {
         await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), optin: fd.has('optin') });
-        dlg.close();
         onDone();
       } catch (er) {
         draw((er as Error).message);
       }
     };
-    dlg.querySelector<HTMLInputElement>('input')?.focus();
+    box.querySelector<HTMLInputElement>('input')?.focus();
   };
-  draw();
-  if (!dlg.open) dlg.showModal();
+  draw(opts.error);
 }
 
 export interface ParksHost {

@@ -134,7 +134,7 @@ export async function renderInstalled(main: HTMLElement) {
   else {
     const max = Math.max(1, ...top.map(([, g]) => g.won + g.installed));
     tp.innerHTML = `<table class="compact"><thead><tr><th>Module</th><th class="r">Vendus</th><th class="r">En devis</th><th class="r">Installés</th><th class="r">CA vendu</th></tr></thead><tbody>${top
-      .map(([id, g]) => `<tr><td><b>${esc(modName(id))}</b><span class="wear-bar" style="max-width:160px"><i style="width:${Math.round(((g.won + g.installed) / max) * 100)}%;background:#1f6feb"></i></span></td><td class="r num">${g.won || '—'}</td><td class="r num">${g.quoted || '—'}</td><td class="r num">${g.installed || '—'}</td><td class="r num">${g.revenue ? eur(g.revenue) : '—'}</td></tr>`)
+      .map(([id, g]) => `<tr><td><b>${esc(modName(id))}</b><span class="wear-bar" style="max-width:160px"><i style="width:${Math.round(((g.won + g.installed) / max) * 100)}%;background:var(--blue)"></i></span></td><td class="r num">${g.won || '—'}</td><td class="r num">${g.quoted || '—'}</td><td class="r num">${g.installed || '—'}</td><td class="r num">${g.revenue ? eur(g.revenue) : '—'}</td></tr>`)
       .join('')}</tbody></table>`;
   }
   main.querySelector<HTMLElement>('[data-a=csv-top]')!.onclick = () =>

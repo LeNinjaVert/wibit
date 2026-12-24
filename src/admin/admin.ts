@@ -3,7 +3,8 @@ import { APP_NAME } from '../brand';
 import { MODULES, applyOverrides } from '../catalog/modules';
 import { eur } from '../io/export';
 import { account } from '../ui/account';
-import { LOGO, icon } from '../ui/icons';
+import { icon } from '../ui/icons';
+import { authCard, topBar } from '../ui/shell';
 import { renderCatalog } from './catalog';
 import { loadUsers, people, renderPros, renderProspects, renderToday, renderUsers } from './crm';
 import { renderGallery } from './gallery';
@@ -37,13 +38,12 @@ let view: View = 'today';
 
 function shell() {
   app.innerHTML = `
-    <header class="top">
-      <div class="mark"><span class="logo">${LOGO}</span><div>${APP_NAME}<br><small>Administration</small></div></div>
-      <div class="spacer"></div>
-      <span class="who">${esc(account.user?.email)}</span>
-      <a class="btn" href="/">${icon('external', 16)} <span>Ouvrir l’outil</span></a>
+    ${topBar(
+      'Administration',
+      `<span class="who">${esc(account.user?.email)}</span>
       <button class="btn" data-a="logout">${icon('logout', 16)} <span>Déconnexion</span></button>
-    </header>
+      <a class="btn primary" href="/">${icon('cube', 16)} <span>Ouvrir l’outil</span></a>`,
+    )}
     <nav class="side" aria-label="Administration"></nav>
     <main id="main"></main>`;
   app.querySelector<HTMLElement>('[data-a=logout]')!.onclick = () => {
@@ -136,15 +136,17 @@ async function renderDashboard(main: HTMLElement) {
 // ------------------------------------------------------------ connexion
 
 function loginScreen(err = '') {
-  app.innerHTML = `<div class="login"><form>
-    <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:13px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Administration</span></div></div>
-    <h1>Connexion</h1>
-    <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>
-    <label class="field">Mot de passe<input name="password" type="password" required autocomplete="current-password"></label>
-    ${err ? `<div class="err">${esc(err)}</div>` : ''}
-    <button class="btn primary" type="submit" style="height:40px;justify-content:center">Se connecter</button>
-    <a href="/" style="text-align:center;font-weight:700">Retour à l'outil</a>
-  </form></div>`;
+  app.innerHTML = `<div class="auth-page">${authCard({
+    title: 'Administration',
+    text: 'Le suivi des prospects, des clients et des parcs créés avec My Park.',
+    form: `<div class="fields">
+        <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
+        <label class="field full">Mot de passe<input name="password" type="password" required autocomplete="current-password"></label>
+      </div>
+      ${err ? `<div class="form-error" role="alert">${esc(err)}</div>` : ''}
+      <button class="btn primary auth-submit" type="submit">Se connecter</button>
+      <a class="link-btn auth-skip" href="/">Retour à l’outil</a>`,
+  })}</div>`;
   const form = app.querySelector('form')!;
   form.onsubmit = async (e) => {
     e.preventDefault();

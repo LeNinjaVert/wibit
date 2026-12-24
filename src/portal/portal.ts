@@ -24,10 +24,11 @@ import {
 import { eur, num } from '../io/export';
 import { renderThumbnails } from '../scene/thumbnails';
 import { LITTLE_LIMITS } from '../core/edition';
-import { PRIVACY, account, optinField } from '../ui/account';
-import { googleBox } from '../ui/google';
+import { account, optinField } from '../ui/account';
+import { authForm } from '../ui/account';
+import { headArt, topBar } from '../ui/shell';
 import { isMax, priceText } from '../ui/access';
-import { LOGO, icon } from '../ui/icons';
+import { icon } from '../ui/icons';
 import { parseInventory } from '../ui/season';
 
 /*
@@ -143,14 +144,13 @@ async function loadData() {
 function shell() {
   const u = account.user!;
   app.innerHTML = `
-    <header class="top">
-      <a class="mark" href="/" title="Ouvrir l'outil de conception"><span class="logo">${LOGO}</span><div>My Park<br><small>Mon espace</small></div></a>
-      <div class="spacer"></div>
-      <span class="who">${esc(u.name || u.email)}${u.company ? ` · ${esc(u.company)}` : ''}</span>
-      ${account.isAdmin ? `<a class="btn" href="/admin">${icon('chart', 16)} Administration</a>` : ''}
-      <a class="btn" href="/">${icon('cube', 16)} Concevoir un parc</a>
-      <button class="btn" data-a="logout">${icon('logout', 16)} Déconnexion</button>
-    </header>
+    ${topBar(
+      'Mon espace',
+      `<span class="who">${esc(u.name || u.email)}${u.company ? ` · ${esc(u.company)}` : ''}</span>
+      ${account.isAdmin ? `<a class="btn" href="/admin">${icon('chart', 16)} <span>Administration</span></a>` : ''}
+      <button class="btn" data-a="logout">${icon('logout', 16)} <span>Déconnexion</span></button>
+      <a class="btn primary" href="/">${icon('cube', 16)} <span>Créer un parc</span></a>`,
+    )}
     <nav class="side"></nav>
     <main id="main"></main>`;
   app.querySelector<HTMLElement>('[data-a=logout]')!.onclick = () => {
@@ -431,7 +431,7 @@ function openPark(p: Park) {
 
 function requestQuote(p: Park, after?: () => void) {
   const dlg = document.getElementById('dlg') as HTMLDialogElement;
-  dlg.innerHTML = `<div class="dlg-head"><h2>Parler de ce parc</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${priceText(p.stats.total)} HT estimés` : ''}</p></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>Parler de ce parc</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${priceText(p.stats.total)} HT estimés` : ''}</p>${headArt('bridge', 'tower', 'dome')}</div>
     <div class="dlg-body"><label class="field">Votre message (facultatif)<textarea rows="4" placeholder="Date d'ouverture souhaitée, accès au site, contraintes…"></textarea></label>
     <p class="muted" style="margin:10px 0 0">Un conseiller regarde l'implantation avec vous, et la chiffre si vous le souhaitez. C'est gratuit et sans engagement.</p></div>
     <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="send">Envoyer</button></div>`;
@@ -713,7 +713,7 @@ function printDoc(title: string, body: string) {
   const w = window.open('', '_blank');
   if (!w) return toast('Autorisez les fenêtres pop-up pour imprimer.');
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>
-    <style>body{font:12.5px/1.45 Inter,Arial,sans-serif;color:#0f172a;margin:28px}h1{color:#003865;margin:0 0 2px;font-size:22px}h2{color:#003865;font-size:14px;margin:22px 0 6px}p.s{color:#64748b;margin:0 0 14px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1dae5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f1f5f9}.r{text-align:right}img{float:right;width:170px}</style></head><body>${body}<script>window.onload=()=>window.print()</script></body></html>`);
+    <style>body{font:12.5px/1.45 Inter,Arial,sans-serif;color:#0f172a;margin:28px}h1{color:#003865;margin:0 0 2px;font-size:22px}h2{color:#003865;font-size:14px;margin:22px 0 6px}p.s{color:#5f6f85;margin:0 0 14px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1dae5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f1f5f9}.r{text-align:right}img{float:right;width:170px}</style></head><body>${body}<script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();
 }
 
@@ -965,41 +965,14 @@ function renderProfile(main: HTMLElement) {
 
 // ------------------------------------------------------------ connexion
 
-function loginScreen(err = '') {
-  let mode: 'login' | 'register' = 'login';
-  const draw = (e = err) => {
-    app.innerHTML = `<div class="login"><form>
-      <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:13px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Mon espace</span></div></div>
-      <h1>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h1>
-      <div data-google></div>
-      ${mode === 'register' ? '<label class="field">Nom<input name="name" required autocomplete="name"></label><label class="field">Société / site<input name="company" autocomplete="organization"></label>' : ''}
-      <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>
-      <label class="field">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
-      ${mode === 'register' ? `<p class="muted small">${PRIVACY}</p>` : ''}
-      ${e ? `<div class="err">${esc(e)}</div>` : ''}
-      <button class="btn primary" type="submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
-      <button class="link" type="button" data-a="switch">${mode === 'login' ? 'Pas encore de compte ? Créer un compte' : "J'ai déjà un compte"}</button>
-      <a class="link" href="/">Revenir à l'outil de conception</a>
-    </form></div>`;
-    const form = app.querySelector('form')!;
-    googleBox(form.querySelector('[data-google]')!, { done: () => void start() });
-    app.querySelector<HTMLElement>('[data-a=switch]')!.onclick = () => {
-      mode = mode === 'login' ? 'register' : 'login';
-      draw('');
-    };
-    form.onsubmit = async (ev) => {
-      ev.preventDefault();
-      const fd = new FormData(form);
-      const g = (k: string) => String(fd.get(k) ?? '');
-      try {
-        await account.auth(mode, g('email'), g('password'), { name: g('name'), company: g('company') });
-        void start();
-      } catch (er) {
-        draw((er as Error).message);
-      }
-    };
-  };
-  draw();
+function loginScreen(error?: string) {
+  app.innerHTML = '<div class="auth-page"></div>';
+  authForm(app.querySelector<HTMLElement>('.auth-page')!, () => void start(), {
+    title: 'Mon espace',
+    reason: 'Vos parcs, vos modules et vos échanges avec votre conseiller, au même endroit.',
+    onCancel: () => (location.href = '/'),
+    error,
+  });
 }
 
 // ------------------------------------------------------------ démarrage

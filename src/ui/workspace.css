@@ -3,7 +3,6 @@
  * barre de composition, commandes de vue, conseils, visite guidée.
  */
 :root {
-  --top: 60px;
   /* colonne flottante de 76 px, à 12 px du bord */
   --rail: 88px;
   --radius: var(--r-panel);
@@ -21,10 +20,6 @@
 .topbar {
   gap: 8px;
   padding-right: 14px;
-  border-bottom-width: 2px;
-}
-.brand {
-  padding-right: 8px;
 }
 .project {
   display: flex;
@@ -59,7 +54,7 @@
   gap: 5px;
   align-self: flex-start;
   padding: 0 7px;
-  color: #a9c0d5;
+  color: var(--on-navy);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -90,7 +85,7 @@
   height: 38px;
   padding: 0 10px;
   border-radius: var(--r-btn);
-  color: #d5e2ee;
+  color: var(--on-navy);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -121,12 +116,6 @@
     width: 76px;
     border: 1px solid var(--line);
     border-radius: var(--r-panel);
-  }
-  .brand-mark {
-    width: 76px;
-    height: 42px;
-    margin-left: 12px;
-    border-radius: 21px;
   }
 }
 .toolrail {
@@ -374,7 +363,7 @@
   margin: 0 4px;
   padding: 0 18px 0 11px;
   border-radius: var(--r-btn);
-  background: #ffd21f;
+  background: var(--lime);
   color: var(--navy);
   transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
 }
@@ -431,7 +420,7 @@
   animation-delay: -2.7s;
 }
 .bubble i:nth-child(3) {
-  background: #7fa800;
+  background: var(--olive);
   animation-delay: -2.2s;
 }
 /* panneau déjà ouvert une fois : plus rien ne bouge */
@@ -656,7 +645,7 @@
   color: var(--red);
 }
 .insp-actions .danger:hover {
-  background: #fdecec;
+  background: var(--red-bg);
 }
 
 /* ------------------------------------------------ bulles d'aide et messages */
@@ -679,18 +668,13 @@
 }
 .tip-card span {
   grid-column: 1 / -1;
-  color: #c5d6e6;
+  color: var(--on-navy);
 }
 .tip-card kbd {
   padding: 1px 6px;
   border-radius: var(--r-key);
   background: rgba(255, 255, 255, 0.15);
   font: 700 11px Inter, sans-serif;
-}
-.toast {
-  border-left: 0;
-  border-radius: var(--r-panel);
-  padding: 11px 16px;
 }
 .toast-undo {
   margin-left: 14px;
@@ -719,11 +703,10 @@
   position: absolute;
   right: 14px;
   top: 14px;
-  color: #c5d6e6;
+  color: var(--navy);
 }
 .dlg-x:hover {
-  background: var(--navy-2);
-  color: #fff;
+  background: #fff;
 }
 .mode-card {
   border-top-width: 1px;
@@ -1055,26 +1038,6 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   top: 8px;
   background: rgba(255, 255, 255, 0.9);
 }
-.optin {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin-top: 12px;
-  color: var(--slate);
-  font-size: 13px;
-  line-height: 1.4;
-  cursor: pointer;
-}
-.optin.full {
-  grid-column: 1 / -1;
-}
-.optin input {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin: 1px 0 0;
-  accent-color: var(--navy);
-}
 
 /* ------------------------------------------------ modèles : le plan du parc, puis son nom */
 .tpl-list {
@@ -1099,7 +1062,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   min-height: 84px;
   display: grid;
   place-items: center;
-  background: #bfe4f4;
+  background: var(--sky-2);
 }
 .tpl .tpl-plan svg {
   display: block;
@@ -1131,7 +1094,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   color: var(--navy);
 }
 .topbar .btn-play:hover {
-  background: #d8e41c;
+  background: var(--lime-2);
 }
 
 /* ------------------------------------------------ écrans plus étroits */
@@ -1246,12 +1209,6 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .brand {
     height: 52px;
   }
-  .brand-mark {
-    width: 46px;
-    height: 36px;
-    margin-left: 8px;
-    border-radius: 18px;
-  }
   /* un panneau ouvert occupe tout l'écran : le bilan ne doit pas recouvrir son en-tête */
   body:has(:is(.flyout, .write-panel, .catalog):not([hidden])) .hud {
     display: none;
@@ -1297,7 +1254,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
     color: #fff;
   }
   .tool.write {
-    background: #ffd21f;
+    background: var(--lime);
     color: var(--navy);
   }
   .tool.write.on {

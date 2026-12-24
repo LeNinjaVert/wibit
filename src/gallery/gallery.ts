@@ -42,10 +42,10 @@ const facts = (i: Item) => [`${i.stats.capacity ?? 0} places`, `${i.stats.module
 
 function shell() {
   app.innerHTML = `
-    ${pageHead('galerie')}
+    ${pageHead()}
     <section class="g-top"><div class="wrap">
       <div><h1>La galerie des parcs</h1><p>Ouvrez un parc qui vous plaît, transformez-le à votre idée, puis publiez le vôtre.</p></div>
-      <aside class="g-ch"><span>Défi de ${new Date(`${ch.id}-15`).toLocaleDateString('fr-FR', { month: 'long' })}</span><b>${esc(ch.title)}</b><p>${esc(ch.text)}</p><a class="pg-btn lime" href="/">Relever le défi</a></aside>
+      <aside class="g-ch"><span>Défi de ${new Date(`${ch.id}-15`).toLocaleDateString('fr-FR', { month: 'long' })}</span><b>${esc(ch.title)}</b><p>${esc(ch.text)}</p><a class="btn primary" href="/">Relever le défi</a></aside>
     </div></section>
     <main class="wrap">
       <div class="g-bar"><div class="g-filters" role="group" aria-label="Filtrer"></div>
@@ -63,7 +63,7 @@ function draw() {
   const bar = app.querySelector<HTMLElement>('.g-filters')!;
   bar.innerHTML = (Object.keys(names) as (keyof typeof names)[])
     .filter((k) => k === 'all' || count[k])
-    .map((k) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${names[k]} <small>${count[k]}</small></button>`)
+    .map((k) => `<button class="chip ${filter === k ? 'on' : ''}" data-f="${k}">${names[k]} <small>${count[k]}</small></button>`)
     .join('');
   bar.querySelectorAll<HTMLElement>('[data-f]').forEach((b) => (b.onclick = () => ((filter = b.dataset.f as typeof filter), draw())));
   const rows = items
@@ -71,7 +71,7 @@ function draw() {
     .sort((a, b) => (sort === 'likes' ? b.likes - a.likes : 0) || b.created_at.localeCompare(a.created_at));
   const grid = app.querySelector<HTMLElement>('.g-grid')!;
   if (!rows.length) {
-    grid.innerHTML = `<div class="g-empty"><b>La galerie attend son premier parc.</b><p>Créez le vôtre, puis choisissez « Publier » dans le tableau de bord.</p><a class="pg-btn" href="/">Créer un parc</a></div>`;
+    grid.innerHTML = `<div class="g-empty"><b>La galerie attend son premier parc.</b><p>Créez le vôtre, puis choisissez « Publier » dans le tableau de bord.</p><a class="btn" href="/">Créer un parc</a></div>`;
     return;
   }
   grid.innerHTML = rows
@@ -126,7 +126,7 @@ function open(id: number) {
     <div class="g-sheet">
       <div><h2>${esc(i.title)}</h2><p>${esc(i.author)}, le ${new Date(i.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}${from ? `. Inspiré de « ${esc(from.title)} »` : ''}</p>
         <dl><div><dt>Places</dt><dd>${i.stats.capacity ?? 0}</dd></div><div><dt>Modules</dt><dd>${i.stats.modules ?? 0}</dd></div><div><dt>Boucles</dt><dd>${i.stats.loops ?? 0}</dd></div><div><dt>${esc(levelOf(score))}</dt><dd>${score}<small>/100</small></dd></div></dl></div>
-      <div class="g-act"><a class="pg-btn lime" href="/?gallery=${i.id}">Partir de ce parc</a>${likeBtn(i)}<button class="pg-btn ghost" data-a="copy">Copier le lien</button>${i.mine || account.isAdmin ? '<button class="pg-link danger" data-a="del">Retirer de la galerie</button>' : ''}</div>
+      <div class="g-act"><a class="btn primary" href="/?gallery=${i.id}">Partir de ce parc</a>${likeBtn(i)}<button class="btn" data-a="copy">Copier le lien</button>${i.mine || account.isAdmin ? '<button class="pg-link danger" data-a="del">Retirer de la galerie</button>' : ''}</div>
     </div>`;
   dlg.querySelector<HTMLElement>('.pg-close')!.onclick = () => dlg.close();
   dlg.querySelector<HTMLElement>('[data-a=copy]')!.onclick = async () => {
@@ -163,7 +163,7 @@ async function load() {
 
 document.title = `Galerie des parcs · ${APP_NAME}`;
 shell();
-account.onChange(() => (document.querySelector('.pg-head')!.outerHTML = pageHead('galerie')));
+account.onChange(() => (document.querySelector('.app-top')!.outerHTML = pageHead()));
 addEventListener('pagehide', () => void flush());
 void (async () => {
   await account.refresh();

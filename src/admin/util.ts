@@ -194,7 +194,7 @@ export function barChart(data: { label: string; value: number; tip: string }[], 
   const bw = (W - pad.l - pad.r) / data.length;
   const y = (v: number) => pad.t + (H - pad.t - pad.b) * (1 - v / nice);
   const grid = [0, nice / 2, nice]
-    .map((v) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e6ecf2"/><text x="${pad.l - 6}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#64748b">${v}</text>`)
+    .map((v) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e6ecf2"/><text x="${pad.l - 6}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#5f6f85">${v}</text>`)
     .join('');
   const bars = data
     .map((d, i) => {
@@ -208,7 +208,7 @@ export function barChart(data: { label: string; value: number; tip: string }[], 
     })
     .join('');
   const ticks = data
-    .map((d, i) => (i % 5 === 0 || i === data.length - 1 ? `<text x="${pad.l + i * bw + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#64748b">${esc(d.label)}</text>` : ''))
+    .map((d, i) => (i % 5 === 0 || i === data.length - 1 ? `<text x="${pad.l + i * bw + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#5f6f85">${esc(d.label)}</text>` : ''))
     .join('');
   wrap.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}${bars}${ticks}<line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="#94a3b8"/></svg>`);
   const tip = wrap.querySelector<HTMLElement>('.tip')!;

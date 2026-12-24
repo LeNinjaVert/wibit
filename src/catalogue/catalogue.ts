@@ -1,3 +1,5 @@
+import { icon } from '../ui/icons';
+import { topBar } from '../ui/shell';
 import * as THREE from 'three';
 import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS, MODULES, applyOverrides } from '../catalog/modules';
@@ -34,14 +36,10 @@ let query = '';
 const shots = new Map<string, string>();
 
 app.innerHTML = `
-  <header class="top">
-    <a class="brand" href="/"><span class="mark"></span>My Park <small>CDLD</small></a>
-    <div class="title"><h1>Catalogue des modules</h1><p>Rendu produit officiel à gauche, version 3D de l'outil à droite</p></div>
-    <div class="actions"><button class="btn" data-a="print">Imprimer / PDF</button><a class="btn primary" href="/">Ouvrir l'outil</a></div>
-  </header>
+  ${topBar('Catalogue des modules', `<button class="btn" data-a="print">${icon('download', 16)} <span>Imprimer / PDF</span></button><a class="btn primary" href="/">${icon('cube', 16)} <span>Ouvrir l’outil</span></a>`)}
   <nav class="filters">
     <input type="search" placeholder="Rechercher un module" data-k="q" />
-    <div class="tabs">${[['all', 'Tous'], ...Object.entries(CATEGORY_LABELS)].map(([k, l]) => `<button data-c="${k}" class="${k === 'all' ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'Tous'], ...Object.entries(CATEGORY_LABELS)].map(([k, l]) => `<button data-c="${k}" class="chip ${k === 'all' ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
     <span class="count"></span>
   </nav>
   <main class="list"></main>

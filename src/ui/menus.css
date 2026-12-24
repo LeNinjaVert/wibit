@@ -2,9 +2,6 @@
 /* Menus de l'éditeur : panneaux, listes, choix illustrés, catalogue, départ. S'appuie sur dialog.css. */
 
 /* ------------------------------------------------ boutons et choix */
-.dialog {
-  border-radius: var(--r-dialog);
-}
 .dialog .btn,
 .flyout .btn {
   border-radius: var(--r-btn);
@@ -32,7 +29,7 @@ a.btn {
   padding: 3px;
   border: 0;
   border-radius: var(--r-btn);
-  background: #e8eff6;
+  background: var(--line-soft);
 }
 .seg button {
   border: 0;
@@ -114,7 +111,7 @@ a.btn {
   padding: 0;
   overflow: hidden;
   border-radius: var(--r-card) var(--r-card) 0 0;
-  background: linear-gradient(#e2f4fd, #bfe4f5);
+  background: var(--art);
 }
 .pick button.on .pool {
   margin: 2.5px -3.5px 9px;
@@ -164,7 +161,7 @@ a.btn {
 }
 .crowd i {
   flex: 1;
-  background: #d5dfe9;
+  background: var(--line);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 26'%3E%3Ccircle cx='8' cy='5' r='4'/%3E%3Cpath d='M2 14.500a4 4 0 014-4h4a4 4 0 014 4V26H2z'/%3E%3C/svg%3E") center bottom / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 26'%3E%3Ccircle cx='8' cy='5' r='4'/%3E%3Cpath d='M2 14.500a4 4 0 014-4h4a4 4 0 014 4V26H2z'/%3E%3C/svg%3E") center bottom / contain no-repeat;
   transform: translateY(4px);
@@ -178,7 +175,7 @@ a.btn {
   background: #ff7a3d;
 }
 .crowd i.in:nth-child(3n) {
-  background: #7a9f12;
+  background: #7fa800;
 }
 .water-range {
   -webkit-appearance: none;
@@ -188,7 +185,7 @@ a.btn {
   height: 14px;
   margin: 8px 0 0;
   border-radius: var(--r-pill);
-  background: linear-gradient(#1c93d6, #0b6fb5) 0 / var(--v, 30%) 100% no-repeat, #dfe8f0;
+  background: linear-gradient(var(--blue), var(--blue)) 0 / var(--v, 30%) 100% no-repeat, var(--line-soft);
   cursor: pointer;
 }
 .water-range::-webkit-slider-thumb {
@@ -294,7 +291,7 @@ a.btn {
   align-items: center;
   gap: 11px;
   margin: 0 -16px 10px;
-  padding: 13px 10px 32px 16px;
+  padding: 13px 10px 13px 16px;
 }
 .fly-head > .badge {
   flex: none;
@@ -303,8 +300,16 @@ a.btn {
   width: 38px;
   height: 38px;
   border-radius: var(--r-field);
-  background: var(--lime);
+  background: #fff;
   color: var(--navy);
+}
+.fly-head .icon-btn {
+  align-self: flex-start;
+  color: var(--navy);
+}
+.fly-head .icon-btn:hover,
+.catalog-head .icon-btn:hover {
+  background: #fff;
 }
 .fly-head > div {
   flex: 1;
@@ -317,15 +322,7 @@ a.btn {
 }
 .fly-head span {
   font-size: 13px;
-  color: #d3e6f5;
-}
-.fly-head .icon-btn {
-  align-self: flex-start;
-  color: #d3e6f5;
-}
-.fly-head .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
+  color: var(--slate);
 }
 .flyout > .real-btn {
   height: 44px;
@@ -397,48 +394,10 @@ a.btn {
 .catalog-head {
   padding: 13px 12px 13px 18px;
 }
-.catalog-head h2 {
-  color: #fff;
-}
-.catalog-head .search-wrap {
-  border-color: transparent;
-  background: #fff;
-}
-.catalog-head .toggle-fit,
-.catalog-head .cat-sheet,
-.catalog-head .icon-btn {
-  color: #fff;
-}
-.catalog-head .cat-sheet {
-  border-color: rgba(255, 255, 255, 0.45);
-  background: none;
-}
-.catalog-head .cat-sheet:hover,
-.catalog-head .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-}
 .cat-tabs {
   gap: 6px;
   padding: 11px 14px;
   border-bottom-color: var(--line-soft);
-}
-.cat-tab {
-  padding: 6px 13px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: #eef3f8;
-  color: var(--slate);
-}
-.cat-tab:hover {
-  background: var(--sky-2);
-}
-.cat-tab.on {
-  background: var(--navy);
-  color: #fff;
-}
-.cat-tab.on small {
-  color: var(--lime);
 }
 .catalog-grid {
   padding-top: 4px;
@@ -453,7 +412,7 @@ a.btn {
 }
 .card .thumb {
   border-radius: calc(var(--r-card) - 1px) calc(var(--r-card) - 1px) 0 0;
-  background: linear-gradient(#e6f6fe, #bfe4f5);
+  background: var(--art);
 }
 .card .thumb img {
   transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
@@ -496,32 +455,6 @@ a.btn {
 }
 
 /* ------------------------------------------------ connexion, demandes, fiche */
-.auth-side {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding-bottom: 118px;
-  border-right: 0;
-  background: linear-gradient(165deg, #003865 30%, #005a9c 75%, #0b7fc4);
-}
-.auth-side .dlg-art {
-  right: 8px;
-  bottom: 14px;
-}
-.auth-side::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  left: 0;
-  right: -120px;
-  bottom: -1px;
-  height: 26px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='26'%3E%3Cpath d='M0 9q30-14 60 0t60 0v17H0z' fill='%23c8d400'/%3E%3C/svg%3E") repeat-x;
-  animation: dlg-wave 9s linear infinite;
-}
-.auth-logo {
-  border-radius: var(--r-field);
-}
 .assistant-log {
   padding-top: 6px;
 }
@@ -537,12 +470,6 @@ a.btn {
 }
 
 @media (max-width: 760px) {
-  .auth-side {
-    padding-bottom: 28px;
-  }
-  .auth-side .dlg-art {
-    display: none;
-  }
   .flyout {
     animation-name: found-in;
   }
@@ -562,7 +489,6 @@ a.btn {
 @media (prefers-reduced-motion: reduce) {
   .flyout,
   .menu,
-  .auth-side::after,
   .pick button.on::after,
   .option.on::after {
     animation: none;
