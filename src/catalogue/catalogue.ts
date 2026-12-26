@@ -1,15 +1,17 @@
+import { icon } from '../ui/icons';
+import { topBar } from '../ui/shell';
 import * as THREE from 'three';
 import REFS from '../catalog/references.json';
 import { CATEGORY_LABELS, MODULES, applyOverrides } from '../catalog/modules';
 import type { Category, ModuleSpec } from '../core/types';
 import { buildModel } from '../models/builders';
-import { hasRealModel, loadRealModels, realModel } from '../models/glb';
-import { isHandmade } from '../models/handmade';
+import { account } from '../ui/account';
+import { isMax } from '../ui/access';
 import { openModuleSheet } from '../ui/moduleSheet';
 
 /*
  * Catalogue 2D / 3D : pour chaque module, le rendu produit officiel (wibitsports.com) à côté de
- * sa version 3D dans l'outil (reconstruction GLB si elle existe, sinon modèle procédural),
+ * sa version 3D dans l'outil (modélisée à la main, ou reconstruction GLB),
  * avec les dimensions officielles et celles du catalogue. Un clic ouvre la fiche du module, 3D manipulable.
  */
 
@@ -34,14 +36,10 @@ let query = '';
 const shots = new Map<string, string>();
 
 app.innerHTML = `
-  <header class="top">
-    <a class="brand" href="/"><span class="mark"></span>My Park <small>CDLD</small></a>
-    <div class="title"><h1>Catalogue des modules</h1><p>Rendu produit officiel à gauche, version 3D de l'outil à droite</p></div>
-    <div class="actions"><button class="btn" data-a="print">Imprimer / PDF</button><a class="btn primary" href="/">Ouvrir l'outil</a></div>
-  </header>
+  ${topBar('Catalogue des modules', `<button class="btn" data-a="print">${icon('download', 16)} <span>Imprimer / PDF</span></button><a class="btn primary" href="/">${icon('cube', 16)} <span>Ouvrir l’outil</span></a>`)}
   <nav class="filters">
     <input type="search" placeholder="Rechercher un module" data-k="q" />
-    <div class="tabs">${[['all', 'Tous'], ...Object.entries(CATEGORY_LABELS)].map(([k, l]) => `<button data-c="${k}" class="${k === 'all' ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'Tous'], ...Object.entries(CATEGORY_LABELS)].map(([k, l]) => `<button data-c="${k}" class="chip ${k === 'all' ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
     <span class="count"></span>
   </nav>
   <main class="list"></main>
@@ -50,17 +48,16 @@ const list = app.querySelector<HTMLElement>('.list')!;
 
 function card(s: ModuleSpec): string {
   const r = refs[s.id];
-  const kind = isHandmade(s.id) ? '<span class="tag hand">3D modélisée</span>' : hasRealModel(s.id) ? '<span class="tag real">3D réaliste</span>' : '<span class="tag">3D procédurale</span>';
   const img = r?.render ? `<img src="${esc(webp(r.render))}" data-orig="${esc(r.render)}" alt="${esc(r.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg">Pas de rendu officiel</div>`;
   const shot = shots.get(s.id);
   return `<article class="card" data-id="${s.id}">
     <div class="head">
       <div><h2>${esc(s.name)}</h2><span class="sub">${esc(CATEGORY_LABELS[s.category])}${r?.article ? ` · réf. ${esc(r.article)}` : ''}</span></div>
-      <span class="price">${eur(s.price)} HT</span>
+      ${isMax() ? `<span class="price">${eur(s.price)} HT</span>` : ''}
     </div>
     <div class="pair">
       <figure class="side"><figcaption>Officiel (2D)</figcaption>${img}</figure>
-      <figure class="side three"><figcaption>Outil (3D) ${kind}</figcaption>
+      <figure class="side three"><figcaption>Outil (3D) </figcaption>
         ${shot ? `<img src="${shot}" alt="">` : '<div class="pending">Rendu 3D…</div>'}
         <button class="rotate" data-a="view">Tourner en 3D</button></figure>
     </div>
@@ -84,7 +81,7 @@ function draw() {
 // ---------------------------------------------------------------- rendus 3D (un seul contexte WebGL)
 
 function model(s: ModuleSpec) {
-  return realModel(s) ?? buildModel(s);
+  return buildModel(s);
 }
 
 function renderShots(onDone: () => void) {
@@ -130,6 +127,15 @@ function renderShots(onDone: () => void) {
 
 // ---------------------------------------------------------------- interactions
 
+// prix unitaires réservés à My Park Max
+let priced = isMax();
+account.onChange(() => {
+  if (priced === isMax()) return;
+  priced = isMax();
+  draw();
+});
+if (account.loggedIn) void account.refresh();
+
 app.querySelector<HTMLInputElement>('[data-k=q]')!.oninput = (e) => {
   query = (e.target as HTMLInputElement).value;
   draw();
@@ -148,7 +154,7 @@ list.onclick = (e) => {
   const s = id ? MODULES.find((m) => m.id === id) : null;
   const q = query.trim().toLowerCase();
   const shown = MODULES.filter((m) => (category === 'all' || m.category === category) && (!q || `${m.name} ${refs[m.id]?.article ?? ''}`.toLowerCase().includes(q)));
-  if (s) openModuleSheet(s, { list: shown });
+  if (s) openModuleSheet(s, { list: shown, hidePrice: !isMax() });
 };
 
 // rendu officiel absent au format WebP : image d'origine
@@ -161,13 +167,11 @@ list.addEventListener(
   true,
 );
 
-// modèles faits main, modèles réalistes (GLB) s'il y en a, puis rendus procéduraux
-// réglages de l'administration (orientation des modèles 3D, modules masqués…) avant le premier rendu
+// réglages de l'administration (prix, modules masqués…) avant le premier rendu
 void fetch('/api/catalog')
   .then((r) => (r.ok ? r.json() : null))
   .then((r) => r?.overrides && applyOverrides(r.overrides))
   .catch(() => undefined)
-  .then(() => loadRealModels((id) => MODULES.find((m) => m.id === id) ?? null, () => undefined))
   .finally(() => {
   draw();
   renderShots(() => document.body.classList.add('ready'));

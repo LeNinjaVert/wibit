@@ -18,6 +18,10 @@ export interface ChatHost {
   project: () => Project;
   params: () => GenParams;
   total: () => number;
+  /** Montant tel qu'il peut être montré au client (exact ou fourchette). */
+  money: (n: number) => string;
+  /** Toutes les fonctions sont ouvertes ? */
+  isMax: () => boolean;
   apply: (plan: PlanResult) => void;
   openRealSite: () => void;
   requestQuote: () => void;
@@ -56,7 +60,8 @@ const EXAMPLES = [
   'Un parc familial pour 80 personnes avec un grand toboggan',
   'Un petit parc pour enfants, budget 150 000 €',
 ];
-const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Recevoir mon devis'];
+const FULL_FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Pour 20 000 € de plus ?', 'Autre disposition, mêmes modules', 'Ajoute un toboggan', 'Dossier du parc'];
+const FOLLOW_UPS = ['Une autre version', 'Combien ça coûte ?', 'Ajoute un toboggan', 'Pour 20 000 € de plus ?', 'Lance la vidéo', 'Parler à un conseiller'];
 const AUD: Record<Brief['audience'], string> = { kids: 'Enfants', family: 'Familles', sport: 'Sportif (ados / adultes)', mixed: 'Tout public' };
 
 /** Question suivante quand une information clé manque. */
@@ -84,21 +89,16 @@ function briefLines(b: Brief, known: Set<string>): [string, string][] {
   return rows;
 }
 
-export function initAssistant(host: ChatHost) {
-  const fab = document.createElement('button');
-  fab.className = 'assistant-fab';
-  fab.title = 'Assistant : décrivez votre projet';
-  fab.innerHTML = `${icon('chat', 18)}<span>Assistant</span>`;
-  const panel = document.createElement('section');
-  panel.className = 'assistant-panel glass';
-  panel.hidden = true;
+/** `shell` : l'onglet « Une demande » du panneau « Écrire » (src/ui/write.ts). */
+export function initAssistant(host: ChatHost, shell: { body: HTMLElement; open: () => void }) {
+  const followUps = () => (host.isMax() ? FULL_FOLLOW_UPS : FOLLOW_UPS);
+  const panel = shell.body;
+  panel.classList.add('assistant', 'fresh');
   panel.innerHTML = `
-    <header><div><b>Assistant</b><span>Décrivez votre projet, je conçois le parc.</span></div><button class="icon-btn" data-a="close" title="Fermer">${icon('x', 17)}</button></header>
     <div class="assistant-log" aria-live="polite"></div>
     <div class="assistant-chips"></div>
     <button type="button" class="btn primary assistant-propose" data-a="propose">${icon('shuffle', 16)}<span>Proposer un parc d’après notre échange</span></button>
-    <form class="assistant-form"><textarea rows="2" placeholder="Ex. : budget 500 000 €, 200 personnes, parcours chronométré…" maxlength="600"></textarea><button class="btn primary" type="submit" title="Envoyer">${icon('chevron', 17)}</button></form>`;
-  document.body.append(fab, panel);
+    <form class="assistant-form"><textarea rows="2" aria-label="Votre demande" placeholder="Ex. : 200 personnes, budget 500 000 €… ou « ajoute un toboggan »" maxlength="600"></textarea><button class="btn primary" type="submit" title="Envoyer">${icon('chevron', 17)}</button></form>`;
 
   const log = panel.querySelector<HTMLElement>('.assistant-log')!;
   const chips = panel.querySelector<HTMLElement>('.assistant-chips')!;
@@ -116,7 +116,11 @@ export function initAssistant(host: ChatHost) {
   const proposeBtn = panel.querySelector<HTMLButtonElement>('[data-a=propose]')!;
   const currentBrief = () => brief ?? { ...briefFrom(host.params()), audience: host.project().audience };
 
-  const scroll = () => (log.scrollTop = log.scrollHeight);
+  /** Montre le dernier message depuis son début : une longue réponse se lit de haut en bas. */
+  const scroll = () => {
+    const last = log.lastElementChild as HTMLElement | null;
+    if (last) log.scrollTop = last.offsetTop - 4;
+  };
   const say = (role: Msg['role'], lines: string[] | string, record = true) => {
     const list = Array.isArray(lines) ? lines : [lines];
     const el = document.createElement('div');
@@ -137,13 +141,14 @@ export function initAssistant(host: ChatHost) {
       b.onclick = () => void act();
       chips.appendChild(b);
     }
+    scroll();
   };
   /** Demande qui porte sur « mon parc » (budget en plus, autre disposition) : il faut un parc affiché. */
   async function onMyPark(cmd: Command) {
     if (host.project().modules.length) {
       say('assistant', host.run(cmd));
       host.track('assistant', { action: cmd.kind });
-      setChips(FOLLOW_UPS);
+      setChips(followUps());
       return;
     }
     const what = cmd.kind === 'extend' ? `ce que vous pouvez faire avec ${eurFmt(cmd.budget)} de plus` : 'une autre disposition avec les mêmes modules';
@@ -151,7 +156,7 @@ export function initAssistant(host: ChatHost) {
       say('assistant', [`Pour vous montrer ${what}, il me faut votre parc.`, 'Connectez-vous pour retrouver vos parcs enregistrés, ou générez-en un et je pars de celui-là.']);
       setActions([
         ['Se connecter', () => host.login(() => void onMyPark(cmd))],
-        ['Générer un parc', () => {
+        ['Parc surprise', () => {
           host.newPark();
           void onMyPark(cmd);
         }],
@@ -166,7 +171,7 @@ export function initAssistant(host: ChatHost) {
     }
     if (!parks.length) {
       say('assistant', [`Aucun parc n’est affiché et votre compte n’en contient pas encore. Générez-en un, je vous montrerai ensuite ${what}.`]);
-      setActions([['Générer un parc', () => {
+      setActions([['Parc surprise', () => {
         host.newPark();
         void onMyPark(cmd);
       }]]);
@@ -198,23 +203,18 @@ export function initAssistant(host: ChatHost) {
       b.onclick = () => void send(c);
       chips.appendChild(b);
     }
+    scroll();
   };
 
-  const open = () => {
-    panel.hidden = false;
-    fab.hidden = true;
+  /** L'onglet vient de s'afficher. */
+  const shown = () => {
     if (!log.childElementCount) {
-      say('assistant', ['Bonjour ! Parlons de votre projet : budget, nombre de personnes, public, envies (toboggan, parcours chronométré…). Quand vous êtes prêt, je vous propose un parc en 3D.'], false);
-      setChips(examples());
+      say('assistant', ['Bonjour ! Parlons de votre projet : budget, nombre de personnes, public, envies (toboggan, parcours chronométré…). Quand vous êtes prêt, je vous propose un parc en 3D.', 'Je peux aussi retoucher le parc affiché et répondre à vos questions.'], false);
+      setChips(host.project().modules.length ? [...followUps().slice(1, 3), ...examples().slice(0, 2)] : examples());
     }
+    scroll();
     input.focus();
   };
-  const close = () => {
-    panel.hidden = true;
-    fab.hidden = false;
-  };
-  fab.onclick = open;
-  panel.querySelector<HTMLElement>('[data-a=close]')!.onclick = close;
 
   /** Compréhension par le serveur (Claude) ; null si indisponible. */
   async function remote(message: string, current: Brief): Promise<{ brief: Brief; action: Action | 'answer'; reply: string; keys: string[] } | null> {
@@ -224,7 +224,7 @@ export function initAssistant(host: ChatHost) {
       const r = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, brief: current, history: history.slice(-8).map((m) => ({ role: m.role, content: m.text })) }),
+        body: JSON.stringify({ message, brief: { ...current, pro: host.isMax() }, history: history.slice(-8).map((m) => ({ role: m.role, content: m.text })) }),
         signal: ctl.signal,
       });
       if (!r.ok) return null;
@@ -275,7 +275,7 @@ export function initAssistant(host: ChatHost) {
     const thinking = say('assistant', [...intro, 'Je conçois le parc d’après notre échange…'], false);
     proposeBtn.disabled = true;
     await new Promise((r) => setTimeout(r, 30)); // laisser le message s'afficher avant le calcul
-    const plan = planPark(b, host.project(), randomSeed(), host.total());
+    const plan = planPark(b, host.project(), randomSeed(), host.total(), host.money);
     thinking.remove();
     if (plan.ok) {
       brief = { ...b, budget: plan.params.budget ?? 0, lake: undefined };
@@ -283,8 +283,8 @@ export function initAssistant(host: ChatHost) {
       proposed = true;
       proposeBtn.querySelector('span')!.textContent = 'Proposer une autre version';
     }
-    say('assistant', [...intro, ...plan.summary, ...(plan.ok ? ['Le parc est affiché en 3D. Dites-moi ce qu’il faut changer, ou demandez votre devis.'] : [])]);
-    setChips(plan.ok ? FOLLOW_UPS : examples());
+    say('assistant', [...intro, ...plan.summary, ...(plan.ok ? [`Le parc est affiché en 3D. Dites-moi ce qu’il faut changer${host.isMax() ? '.' : ', ou montrez-le à un conseiller.'}`] : [])]);
+    setChips(plan.ok ? followUps() : examples());
     host.track('assistant', { action: 'propose', capacity: b.capacity, budget: b.budget });
     proposeBtn.disabled = false;
   }
@@ -300,6 +300,7 @@ export function initAssistant(host: ChatHost) {
     busy = true;
     input.value = '';
     setChips([]);
+    panel.classList.remove('fresh');
     say('user', text);
     const typing = say('assistant', '…', false);
     typing.classList.add('typing');
@@ -320,12 +321,12 @@ export function initAssistant(host: ChatHost) {
       input.focus();
       return;
     }
-    const needsPark = cmd && ['remove', 'replace', 'fix'].includes(cmd.kind);
+    const needsPark = cmd && ['remove', 'replace', 'fix', 'steps'].includes(cmd.kind);
     if (cmd && (!needsPark || host.project().modules.length)) {
       typing.remove();
       say('assistant', host.run(cmd));
       host.track('assistant', { action: cmd.kind });
-      setChips(FOLLOW_UPS);
+      setChips(followUps());
       busy = false;
       input.focus();
       return;
@@ -341,7 +342,7 @@ export function initAssistant(host: ChatHost) {
         say('assistant', r.added ? [`J’ai ajouté ${r.added} ${add.label}${r.added < add.count ? ` (sur ${add.count} demandés)` : ''}.`, r.summary, ...(r.note ? [r.note] : [])] : [r.note ?? `Impossible d’ajouter ${add.label} ici sans enfreindre les règles.`]);
         host.track('assistant', { action: 'add', what: add.what, count: add.count, added: r.added });
       }
-      setChips(FOLLOW_UPS);
+      setChips(followUps());
       busy = false;
       input.focus();
       return;
@@ -375,13 +376,13 @@ export function initAssistant(host: ChatHost) {
     host.track('assistant', { action, mode: ai ? 'claude' : 'local' });
 
     if (action === 'help') {
-      say('assistant', HELP);
+      say('assistant', HELP(host.isMax()));
       setChips(examples());
     } else if (action === 'real_site') {
       say('assistant', [...intro, 'Ouvrons la carte : cherchez votre lac et posez un point à l’endroit du parc. Ensuite, « Proposer un parc » le conçoit sur ce lac.']);
       host.openRealSite();
     } else if (action === 'quote') {
-      say('assistant', [...intro, 'Je vous ouvre la demande de devis : nos équipes reprennent ce parc et vous recontactent.']);
+      say('assistant', host.isMax() ? ['J’ouvre le dossier du parc : image, liste des modules et prix HT estimés.'] : [...intro, 'Laissez vos coordonnées : un conseiller reprend ce parc et vous recontacte, avec un chiffrage si vous le souhaitez.']);
       host.requestQuote();
     } else if (action === 'variant' || ((action === 'generate' || keys.length) && (explicit || proposed)) || (explicit && action !== 'answer')) {
       // demande explicite, autre version, ou retouche d'un parc déjà proposé : on (re)génère
@@ -395,7 +396,7 @@ export function initAssistant(host: ChatHost) {
       setChips(q ? q.chips : ['Oui, propose-moi le parc']);
     } else if (action === 'answer' && intro.length) {
       say('assistant', intro);
-      setChips(proposed ? FOLLOW_UPS : examples());
+      setChips(proposed ? followUps() : examples());
     } else {
       say('assistant', ['Je n’ai pas bien saisi. Indiquez par exemple un budget, un nombre de personnes ou le public visé — ou cliquez « Proposer un parc » pour partir de ce que nous avons déjà.', `Exemple : « ${examples()[0]} ».`]);
       setChips(examples());
@@ -409,13 +410,11 @@ export function initAssistant(host: ChatHost) {
     void send(input.value);
   };
   input.onkeydown = (e) => {
-    e.stopPropagation(); // pas de raccourcis clavier de l'éditeur pendant la saisie
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void send(input.value);
     }
-    if (e.key === 'Escape') close();
   };
 
-  return { open, close, send: (t: string) => (open(), void send(t)) };
+  return { shown, send: (t: string) => (shell.open(), void send(t)) };
 }

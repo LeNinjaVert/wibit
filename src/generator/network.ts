@@ -31,6 +31,13 @@ export function bridgePorts(b: Builder, a: OpenPort, c: OpenPort): boolean {
   const len = Math.round(t / 3) * 3;
   if (Math.abs(len - t) > 0.08) return false;
   const mark = b.mods.length;
+  // chaque liaison est un secteur ; bien droite et assez longue, c'est la place idéale d'une ligne de vitesse
+  const hasSpeed = b.zonesDone.some((z) => z.zone === 'vitesse' && z.from < b.mods.length);
+  const zone = len >= 9 && !hasSpeed && !b.p.course ? 'vitesse' : b.nextZone();
+  return b.inZone(zone, () => fillBridge(b, a, c, len, mark));
+}
+
+function fillBridge(b: Builder, a: OpenPort, c: OpenPort, len: number, mark: number): boolean {
   for (let k = 0; k < 4; k++) {
     const seq = straights(b, len);
     if (!seq) return false;
@@ -174,6 +181,138 @@ export function tryNetwork(b: Builder, op: OpenPort, capGoal: number): OpenPort 
   return null;
 }
 
+/** Relie deux connexions libres perpendiculaires par deux côtés droits et un angle (« fenêtre » entre deux pétales). */
+export function bridgeCorner(b: Builder, a: OpenPort, c: OpenPort): boolean {
+  if (Math.abs(a.dx * c.dx + a.dz * c.dz) > 0.02) return false;
+  // point de rencontre des deux axes
+  const fa = (c.x - a.x) * a.dx + (c.z - a.z) * a.dz;
+  const fc = (a.x - c.x) * c.dx + (a.z - c.z) * c.dz;
+  if (fa < 4 || fc < 4 || fa > 34 || fc > 34) return false;
+  // demi-emprise de l'angle : virage 4,5 m, grand carrefour 3 m, Junction 1,5 m
+  const kinds: [string, number][] = [...b.usable().filter((s) => s.loopCorner && s.L === 5.5 && s.W === 5.5 && s.diff <= b.targetDiff + 1 && s.H < 2.6).map((s): [string, number] => [s.id, 4.5]), ['roundabout', 3], ['trampoline-4', 3], ['junction', 1.5]];
+  const mult = (x: number) => x > -0.05 && Math.abs(x - Math.round(x / 3) * 3) < 0.08;
+  const fit = b.rng.shuffle(kinds.filter(([id, k]) => b.canUse(id) && b.allowed.some((s) => s.id === id) && mult(fa - k) && mult(fc - k)));
+  const mark = b.mods.length;
+  const back = { x: -c.dx, z: -c.dz };
+  for (const [id, k] of fit.slice(0, 3)) {
+    for (let t = 0; t < 2; t++) {
+      const go = (len: number, from: OpenPort | null, h: Vec2): OpenPort | null | undefined => {
+        let cur = from;
+        for (const type of straights(b, len) ?? ['?']) {
+          if (!cur || type === '?') return undefined;
+          const n = step(b, type, cur, h);
+          if (n === undefined) return undefined;
+          cur = n;
+        }
+        return cur;
+      };
+      const mid = b.inZone(b.nextZone(), () => go(Math.round((fa - k) / 3) * 3, a, { x: a.dx, z: a.dz }));
+      const turned = mid ? step(b, id, mid, back) : undefined;
+      if (turned !== undefined) {
+        const end = b.inZone(b.nextZone(), () => go(Math.round((fc - k) / 3) * 3, turned, back));
+        if (end !== undefined && !b.isFree(c)) return true;
+      }
+      b.truncate(mark);
+    }
+  }
+  return false;
+}
+
+/**
+ * Parc en pétales, comme les plans SportsPark S, M, L et XL : un grand carrefour, 2 ou 3 boucles autour,
+ * puis des « fenêtres » qui relient les pétales voisins. Chaque côté de pétale est un secteur.
+ */
+export function tryFlower(b: Builder, op: OpenPort, capGoal: number): OpenPort | null {
+  const corners = b.usable().filter((s) => s.loopCorner && s.L === 5.5 && s.W === 5.5 && s.diff <= b.targetDiff + 1 && s.H < 2.6).map((s) => s.id);
+  const centers = ['roundabout', 'roundabout', 'trampoline-4', 'junction'].filter((id) => b.canUse(id) && b.allowed.some((s) => s.id === id));
+  if (!corners.length || !centers.length || !b.canUse('t-connect-sus')) return null;
+  const mark = b.mods.length;
+  const zones = b.zonesDone.length;
+  for (let k = 0; k < 5; k++) {
+    b.truncate(mark);
+    b.zonesDone.length = zones;
+    // l'accès s'éloigne un peu de la berge pour laisser la place aux pétales latéraux
+    let cur: OpenPort | null | undefined = op;
+    const V: Vec2 = { x: op.dx, z: op.dz };
+    const lead = b.inZone('detente', () => straights(b, b.rng.pick([3, 6]))) ?? [];
+    for (const t of lead) cur = cur ? step(b, t, cur, V) : undefined;
+    if (!cur) continue;
+    const hub = b.attach(b.rng.pick(centers), cur);
+    if (!hub) continue;
+    const ports = b.portsOf(hub.uid);
+    // pétales : à gauche et à droite d'abord, puis vers le large
+    const lateral = b.rng.shuffle(ports.filter((q) => Math.abs(q.dx * V.x + q.dz * V.z) < 0.1));
+    const front = ports.filter((q) => q.dx * V.x + q.dz * V.z > 0.9);
+    const three = capGoal >= 140;
+    const want = three ? [...lateral, ...front] : lateral;
+    let petals = 0;
+    const owner = new Map<string, number>(); // module → pétale
+    for (const q of want) {
+      const from = b.mods.length;
+      if (!petal(b, q, three, corners)) continue;
+      petals++;
+      for (const m of b.mods.slice(from)) owner.set(m.uid, petals);
+    }
+    // les dernières tentatives acceptent deux pétales (plan d'eau étroit)
+    if (petals < (three && k < 3 ? 3 : 2)) continue;
+    const made = windows(b, owner, capGoal);
+    b.log.push(`Parc en pétales autour d'un ${spec(hub.type).name} : ${petals} boucles${made ? ` et ${made} fenêtre${made > 1 ? 's' : ''} entre elles` : ''}, comme les plans SportsPark.`);
+    const outs = b.free.filter((f) => b.mods.slice(mark).some((m) => m.uid === f.uid) && spec(b.mods.find((m) => m.uid === f.uid)!.type).role === 'connector');
+    const far = (q: OpenPort) => (q.x - op.x) * op.dx + (q.z - op.z) * op.dz;
+    outs.sort((x, y) => far(y) - far(x));
+    for (const o of outs.slice(1, 5)) b.branchQueue.push(o);
+    return outs[0] ?? null;
+  }
+  b.truncate(mark);
+  b.zonesDone.length = zones;
+  return null;
+}
+
+/** Un pétale : liaison courte depuis le carrefour, puis une boucle avec des plateformes sur ses côtés. */
+function petal(b: Builder, q: OpenPort, spaced: boolean, corners: string[]): boolean {
+  const mark = b.mods.length;
+  const zones = b.zonesDone.length;
+  const J: Tok = { hub: 'junction' };
+  const tries: { stem: number; a: number; c: number; side: number }[] = [];
+  for (const stem of spaced ? [6] : [0, 3])
+    for (const [a, c] of [[0, 0], [3, 0], [0, 3], [3, 3]])
+      for (const side of [9, 12, 6]) tries.push({ stem, a, c, side });
+  // deux pétales voisins ne tiennent que s'ils sont étroits ou écartés du carrefour
+  const order = b.rng.shuffle(tries).sort((x, y) => (spaced ? x.a + x.c - (y.a + y.c) : 0));
+  for (const t of order.slice(0, 9)) {
+    b.truncate(mark);
+    b.zonesDone.length = zones;
+    const h = { x: q.dx, z: q.dz };
+    let cur: OpenPort | null | undefined = q;
+    if (t.stem) for (const type of straights(b, t.stem) ?? ['?']) cur = cur && type !== '?' ? step(b, type, cur, h) : undefined;
+    if (!cur) continue;
+    const s1 = t.side - 3;
+    const k1 = b.rng.pick([0, 3, s1].filter((x) => x <= s1));
+    const top = t.a + t.c;
+    // plateforme sur chaque long côté (fenêtres, remontées) et au sommet (sortie vers le large)
+    const up: Tok[] = [k1, J, s1 - k1];
+    const down: Tok[] = [s1 - k1, J, k1];
+    if (ring(b, cur, [t.a], [up, [t.a, J, top - t.a], down], [t.c], b.rng.pick(corners))) return true;
+  }
+  b.truncate(mark);
+  b.zonesDone.length = zones;
+  return false;
+}
+
+/** Relie les pétales voisins par des angles, tant qu'il reste de la capacité. */
+function windows(b: Builder, owner: Map<string, number>, capGoal: number, max = 4): number {
+  let made = 0;
+  for (let guard = 0; guard < 6 && made < max && b.cap < capGoal * 0.85; guard++) {
+    const ports = b.free.filter((f) => owner.has(f.uid) && b.mods.find((m) => m.uid === f.uid)!.type === 'junction');
+    const pairs: { a: OpenPort; c: OpenPort; d: number }[] = [];
+    for (const a of ports) for (const c of ports) if (owner.get(a.uid)! < owner.get(c.uid)!) pairs.push({ a, c, d: Math.hypot(a.x - c.x, a.z - c.z) });
+    pairs.sort((x, y) => x.d - y.d);
+    if (!pairs.slice(0, 60).some((x) => x.d > 6 && bridgeCorner(b, x.a, x.c))) break;
+    made++;
+  }
+  return made;
+}
+
 /**
  * Pose la boucle : T sur l'accès, `first` vers la droite, les trois autres côtés avec un virage avant
  * chacun, puis un dernier virage et `last` qui revient sur le T. Vrai si la boucle est fermée.
@@ -210,7 +349,7 @@ function ring(b: Builder, op: OpenPort, first: Tok[], sides: Tok[][], last: Tok[
     }
     return true;
   };
-  if (!run(first)) return false;
+  if (!b.inZone(b.nextZone(), () => run(first))) return false;
   for (const side of [...sides, last]) {
     // virage de 90° vers le côté suivant
     const nh = rot90(h);
@@ -219,7 +358,7 @@ function ring(b: Builder, op: OpenPort, first: Tok[], sides: Tok[][], last: Tok[
     if (n === undefined) return false;
     cur = n;
     h = nh;
-    if (!run(side)) return false;
+    if (!b.inZone(b.nextZone(), () => run(side))) return false;
   }
   return b.portsOf(tee.uid).length === 0;
 }

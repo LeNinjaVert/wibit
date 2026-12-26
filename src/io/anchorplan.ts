@@ -1,6 +1,6 @@
 import { spec } from '../catalog/modules';
-import { computeAnchors, dms, toLatLon, type Anchor } from '../core/anchors';
-import { moduleOBB, obbCorners } from '../core/geometry';
+import { ANCHOR_OFFSET, anchorConflicts, cableLength, computeAnchors, dms, toLatLon, type Anchor } from '../core/anchors';
+import { footprint, moduleOBB, obbCorners } from '../core/geometry';
 import type { Geo, Project } from '../core/types';
 import { buoyPerimeter } from '../rules/validate';
 import { APP_NAME } from '../brand';
@@ -15,6 +15,7 @@ import { APP_NAME } from '../brand';
  */
 
 const xml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
+const num = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const id3 = (n: number) => `A${String(n).padStart(3, '0')}`;
 
 function download(name: string, content: string, type: string) {
@@ -39,8 +40,11 @@ interface GeoAnchor extends Anchor {
 }
 
 export function geoAnchors(p: Project, geo: Geo): GeoAnchor[] {
-  return computeAnchors(p.modules).map((a) => ({ ...a, ...toLatLon(geo, a.x, a.z) }));
+  return computeAnchors(p.modules, p.site).map((a) => ({ ...a, ...toLatLon(geo, a.x, a.z) }));
 }
+
+/** « GuardTower 4,3 m + Base 4,3 m » : longueur tendue de chaque câble de l'ancre. */
+const cableList = (a: Anchor, depth: number) => a.cables.map((c, i) => `${a.modules[i]} ${(Math.ceil(cableLength(a, c, depth) * 10) / 10).toFixed(1).replace('.', ',')} m`).join(' + ');
 
 export function buildGPX(p: Project, geo: Geo): string {
   const anchors = geoAnchors(p, geo);
@@ -80,9 +84,18 @@ export function buildKML(p: Project, geo: Geo): string {
       <Point><coordinates>${a.lon.toFixed(7)},${a.lat.toFixed(7)},0</coordinates></Point></Placemark>`,
     )
     .join('\n');
+  const cables = anchors
+    .flatMap((a) =>
+      a.cables.map((c, i) => {
+        const f = toLatLon(geo, c.x, c.z);
+        return `    <Placemark><name>${id3(a.n)} · ${xml(a.modules[i])}</name><styleUrl>#cable</styleUrl><LineString><coordinates>${f.lon.toFixed(7)},${f.lat.toFixed(7)},0 ${a.lon.toFixed(7)},${a.lat.toFixed(7)},0</coordinates></LineString></Placemark>`;
+      }),
+    )
+    .join('\n');
   const footprints = p.modules
-    .map((m) => {
-      const ring = obbCorners(moduleOBB(m, spec(m.type)));
+    .flatMap((m) => footprint(m, spec(m.type)).map((o) => ({ m, o })))
+    .map(({ m, o }) => {
+      const ring = obbCorners(o);
       const coords = [...ring, ring[0]].map((c) => toLatLon(geo, c.x, c.z)).map((c) => `${c.lon.toFixed(7)},${c.lat.toFixed(7)},0`).join(' ');
       return `    <Placemark><name>${xml(spec(m.type).name)}</name><styleUrl>#module</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
     })
@@ -93,9 +106,13 @@ export function buildKML(p: Project, geo: Geo): string {
   <name>${xml(p.name)} — plan d'ancrage</name>
   <Style id="ancre"><IconStyle><color>ff1a6aff</color><scale>0.8</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>
   <Style id="module"><LineStyle><color>ff0ec2ff</color><width>2</width></LineStyle><PolyStyle><color>660ec2ff</color></PolyStyle></Style>
+  <Style id="cable"><LineStyle><color>ff2626dc</color><width>2</width></LineStyle></Style>
   <Style id="route"><LineStyle><color>ffffffff</color><width>1.5</width></LineStyle></Style>
   <Folder><name>Ancres (${anchors.length})</name>
 ${marks}
+  </Folder>
+  <Folder><name>Câbles</name>
+${cables}
   </Folder>
   <Folder><name>Modules (${p.modules.length})</name>
 ${footprints}
@@ -106,9 +123,9 @@ ${footprints}
 }
 
 export function buildCSV(p: Project, geo: Geo): string {
-  const rows = [['Ancre', 'Latitude', 'Longitude', 'Latitude (DM)', 'Longitude (DM)', 'X local (m)', 'Z local (m)', 'Modules']];
+  const rows = [['Ancre', 'Latitude', 'Longitude', 'Latitude (DM)', 'Longitude (DM)', 'X local (m)', 'Z local (m)', 'Modules', 'Câbles (longueur tendue)']];
   for (const a of geoAnchors(p, geo)) {
-    rows.push([id3(a.n), a.lat.toFixed(7), a.lon.toFixed(7), dms(a.lat, 'N', 'S'), dms(a.lon, 'E', 'O'), a.x.toFixed(2), a.z.toFixed(2), a.modules.join(' + ')]);
+    rows.push([id3(a.n), a.lat.toFixed(7), a.lon.toFixed(7), dms(a.lat, 'N', 'S'), dms(a.lon, 'E', 'O'), a.x.toFixed(2), a.z.toFixed(2), a.modules.join(' + '), cableList(a, p.site.depth)]);
   }
   return '﻿' + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n');
 }
@@ -136,25 +153,30 @@ export function printAnchorPlan(p: Project, geo: Geo): boolean {
   const X = (x: number) => ((x - minX) * scale).toFixed(1);
   const Y = (z: number) => ((z - minZ) * scale).toFixed(1);
   const mods = p.modules
-    .map((m) => `<polygon points="${obbCorners(moduleOBB(m, spec(m.type))).map((c) => `${X(c.x)},${Y(c.z)}`).join(' ')}" fill="#ffd34d" stroke="#8a6a00" stroke-width="1"/>`)
+    .flatMap((m) => footprint(m, spec(m.type)))
+    .map((o) => `<polygon points="${obbCorners(o).map((c) => `${X(c.x)},${Y(c.z)}`).join(' ')}" fill="#ffd34d" stroke="#8a6a00" stroke-width="1"/>`)
     .join('');
   const route = `<polyline points="${anchors.map((a) => `${X(a.x)},${Y(a.z)}`).join(' ')}" fill="none" stroke="#1d4ed8" stroke-width="0.8" stroke-dasharray="3 3"/>`;
   const dots = anchors.map((a) => `<circle cx="${X(a.x)}" cy="${Y(a.z)}" r="4" fill="#dc2626"/><text x="${+X(a.x) + 5}" y="${+Y(a.z) - 4}" font-size="9" fill="#111">${a.n}</text>`).join('');
+  const lines = anchors.flatMap((a) => a.cables.map((c) => `<line x1="${X(c.x)}" y1="${Y(c.z)}" x2="${X(a.x)}" y2="${Y(a.z)}" stroke="#dc2626" stroke-width="1.4"/>`)).join('');
+  const bad = anchorConflicts(anchors, p.modules);
+  const total = anchors.reduce((s, a) => s + a.cables.reduce((t, c) => t + cableLength(a, c, p.site.depth), 0), 0);
   // flèche du nord : direction du nord dans le repère local
   const b = (geo.bearing * Math.PI) / 180;
   const nx = -Math.sin(b),
     nz = -Math.cos(b);
   const north = `<g transform="translate(${W - 40},40)"><line x1="${-nx * 18}" y1="${-nz * 18}" x2="${nx * 18}" y2="${nz * 18}" stroke="#111" stroke-width="2" marker-end="url(#arr)"/><text x="${nx * 30 - 4}" y="${nz * 30 + 4}" font-size="12" font-weight="700">N</text></g>`;
-  const rows = anchors.map((a) => `<tr><td>${id3(a.n)}</td><td>${dms(a.lat, 'N', 'S')}</td><td>${dms(a.lon, 'E', 'O')}</td><td>${a.lat.toFixed(6)}, ${a.lon.toFixed(6)}</td><td>${a.modules.join(' + ')}</td></tr>`).join('');
+  const rows = anchors.map((a) => `<tr><td>${id3(a.n)}</td><td>${dms(a.lat, 'N', 'S')}</td><td>${dms(a.lon, 'E', 'O')}</td><td>${a.lat.toFixed(6)}, ${a.lon.toFixed(6)}</td><td>${xml(cableList(a, p.site.depth))}</td></tr>`).join('');
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${xml(p.name)} — plan d'ancrage</title>
 <style>body{font:11px/1.4 Inter,system-ui,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}.muted{color:#555}
 svg{border:1px solid #ccc;border-radius:6px;margin:12px 0;background:#e8f4fb}table{width:100%;border-collapse:collapse}
 td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left}th{background:#f3f4f6}@media print{body{margin:10mm}}</style></head><body>
 <h1>${xml(p.name)} — plan d'ancrage</h1>
-<div class="muted">${anchors.length} ancres · centre ${geo.lat.toFixed(6)}, ${geo.lon.toFixed(6)} · azimut du large ${geo.bearing}° · ancres à ${'2,5'} m de l'emprise des modules · WGS84</div>
-<svg width="${W}" height="${H.toFixed(0)}" viewBox="0 0 ${W} ${H.toFixed(0)}"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker></defs>${mods}${route}${dots}${north}</svg>
+<div class="muted">${anchors.length} ancres · centre ${geo.lat.toFixed(6)}, ${geo.lon.toFixed(6)} · azimut du large ${geo.bearing}° · ancres à ${num(ANCHOR_OFFSET)} m du bord des modules · WGS84</div>
+<svg width="${W}" height="${H.toFixed(0)}" viewBox="0 0 ${W} ${H.toFixed(0)}"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker></defs>${mods}${route}${lines}${dots}${north}</svg>
 <p class="muted">Pose : suivre l'ordre de numérotation (tracé pointillé bleu), placer toutes les ancres avant d'amener les modules. Vérifier la profondeur et la nature du fond à chaque point.</p>
-<table><thead><tr><th>Ancre</th><th>Latitude</th><th>Longitude</th><th>Décimal</th><th>Modules</th></tr></thead><tbody>${rows}</tbody></table>
+<p class="muted">Câbles en rouge, du bord du module à l'ancre : ${anchors.reduce((s, a) => s + a.cables.length, 0)} câbles, environ ${Math.ceil(total)} m tendus pour ${num(p.site.depth)} m d'eau, hors mou et réserve. ${bad.crossings ? `Attention, ${bad.crossings} croisement${bad.crossings > 1 ? 's' : ''} à reprendre.` : 'Aucun câble ne se croise.'} ${bad.under ? `${bad.under} câble${bad.under > 1 ? 's passent' : ' passe'} sous un autre module.` : 'Aucun ne passe sous un autre module.'} Nombre d'ancres et écart à faire valider par Wibit avant la pose.</p>
+<table><thead><tr><th>Ancre</th><th>Latitude</th><th>Longitude</th><th>Décimal</th><th>Câbles (longueur tendue)</th></tr></thead><tbody>${rows}</tbody></table>
 <script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`);
   w.document.close();
   return true;

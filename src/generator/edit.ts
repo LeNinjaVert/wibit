@@ -1,3 +1,5 @@
+import { reboard, type Reboard } from '../core/reboard';
+import { placeSteps } from './reboarding';
 import { spec } from '../catalog/modules';
 import { worldPorts } from '../core/geometry';
 import { buildGraph } from '../core/graph';
@@ -114,6 +116,26 @@ export function replaceInPark(site: Site, mods: Placed[], params: GenParams, mat
   return { modules: cur, done, notes };
 }
 
+/** Place des marches là où l'on tombe à l'eau : sur place, sans déplacer le reste du parc. */
+export function addSteps(site: Site, mods: Placed[], params: GenParams): EditResult {
+  const b = new Builder(site, { ...params, budget: undefined, stock: undefined }, makeRng(hashSeed(`marches-${mods.length}`)));
+  b.seed(mods);
+  b.lockCount = 0;
+  const before = reboard(mods, site),
+    after = placeSteps(b);
+  const old = new Map(mods.map((m) => [m.uid, m]));
+  const done = b.mods.filter((m) => old.get(m.uid)?.type !== m.type || old.get(m.uid)?.rot !== m.rot).length;
+  const swim = (r: Reboard) => `${Math.round(r.worst)} m`;
+  const fixed = before.closed.length - after.closed.length;
+  const notes = !done
+    ? []
+    : fixed > 0
+      ? [`On peut maintenant remonter partout : ${swim(after)} de nage au plus (${before.closed.length > 1 ? `${before.closed.length} eaux fermées` : 'une eau fermée'} sans marche auparavant).`]
+      : [`Nage la plus longue jusqu’à une marche : ${swim(before)} avant, ${swim(after)} maintenant.`];
+  if (after.closed.length) notes.push(`${after.closed.length} eau${after.closed.length > 1 ? 'x' : ''} fermée${after.closed.length > 1 ? 's' : ''} sans marche : aucun échange possible sur place, ajoutez-y une Base SUS à la main.`);
+  return { modules: b.mods, done, notes };
+}
+
 /** Corrige les erreurs de règles : îlot sans accès → un accès ; sinon retrait (ou liaison simple) des modules en faute. */
 export function fixErrors(site: Site, mods: Placed[], params: GenParams, audience: Project['audience']): EditResult {
   let cur = [...mods];
@@ -130,7 +152,7 @@ export function fixErrors(site: Site, mods: Placed[], params: GenParams, audienc
       const b = new Builder(site, params, makeRng(hashSeed(`fix-${k}`)));
       b.seed(cur);
       const island = new Set(e.uids);
-      const ok = b.free.filter((f) => island.has(f.uid)).some((f) => ['step', 'base-sus', 'base'].some((t) => !!b.attach(t, f)));
+      const ok = b.free.filter((f) => island.has(f.uid)).some((f) => ['step', 'step6', 'base-sus', 'base'].some((t) => !!b.attach(t, f)));
       if (ok) {
         cur = b.mods;
         notes.push('Accès ajouté à un îlot qui n’en avait pas.');

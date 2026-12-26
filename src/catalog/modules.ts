@@ -1,3 +1,5 @@
+import { postOf } from './posts';
+import { stepsOf } from './steps';
 import type { Category, ModelSpec, ModuleSpec, PortSpec, Role, ZoneSpec } from '../core/types';
 
 /*
@@ -77,16 +79,19 @@ interface Def {
   cap?: number;
   price?: number;
   anchors?: number;
-  stepUp?: boolean;
   loopCorner?: boolean;
   displaySize?: string;
 }
 
 function m(d: Def): ModuleSpec {
   const area = d.L * d.W;
+  const steps = stepsOf(d);
   return {
     ...d,
     zones: d.zones ?? [],
+    steps,
+    post: postOf(d.id),
+    stepUp: steps.length > 0 && d.role !== 'watch',
     cap: d.cap ?? Math.min(d.role === 'connector' ? 6 : 14, Math.max(2, Math.round(area / 2.8))),
     price: d.price ?? round50(2500 + area * 300 + area * Math.max(d.H, 0.3) * 90),
     anchors: d.anchors ?? Math.max(d.role === 'standalone' ? 2 : 1, Math.ceil(area / 12) + (d.H >= 3 ? 2 : 0)),
@@ -112,7 +117,7 @@ export const MODULES: ModuleSpec[] = [
   m({ id: 'dipbars', name: 'DipBars', category: 'fun', role: 'obstacle', L: 3, W: 2, H: 1.3, depth: 1.6, diff: 3, ports: ends(3), model: { kind: 'bars', style: 'dip' }, desc: 'Barres de force pour les bras.' }),
   m({ id: 'dome', name: 'Dome', category: 'fun', role: 'obstacle', L: 6, W: 3, H: 1.3, depth: 1.8, diff: 2, ports: ends(6), model: { kind: 'dome' }, desc: 'Coussin rebondissant à franchir.' }),
   m({ id: 'doublecurve', name: 'DoubleCurve', category: 'fun', role: 'connector', L: 6, W: 6, H: 0.85, depth: 1.35, diff: 2, ports: turn(6, 6, 4), loopCorner: false, model: { kind: 'turn', variant: 'double' }, desc: 'Deux pistes inclinées avec changement de voie.' }),
-  m({ id: 'flip', name: 'Flip', category: 'fun', role: 'obstacle', L: 5.8, W: 2, H: 1.1, depth: 2, diff: 3, ports: ends(5.8), model: { kind: 'flip' }, desc: 'Élément d’action en équipe (bascule).' }),
+  m({ id: 'flip', name: 'Flip', category: 'fun', role: 'terminal', L: 5.8, W: 2, H: 1.1, depth: 2, diff: 3, ports: tail(5.8), zones: [exitX(5.8, 4, 3, 'jump')], model: { kind: 'flip' }, desc: 'Coussin de bascule en bout de parcours : l’équipe saute, et celui qui est assis au bout part à l’eau.' }),
   m({ id: 'highbars', name: 'HighBars', category: 'fun', role: 'obstacle', L: 3, W: 3.2, H: 2.4, depth: 2.1, diff: 4, ports: ends(3), zones: sides(3, 3.2, 3), model: { kind: 'bars', style: 'high' }, desc: 'Balancement au-dessus de l’eau entre deux barres.' }),
   m({ id: 'highroller', name: 'HighRoller', category: 'fun', role: 'obstacle', L: 9, W: 2.7, H: 1.6, depth: 1.7, diff: 3, ports: ends(9), model: { kind: 'roller' }, desc: 'Long obstacle de franchissement à rouleaux.' }),
   m({ id: 'hop', name: 'Hop', category: 'fun', role: 'obstacle', L: 3, W: 2, H: 1, depth: 1.4, diff: 2, ports: ends(3), model: { kind: 'humps', n: 3, style: 'round' }, desc: 'Sauts « saute-mouton » sur l’eau.' }),
@@ -138,10 +143,10 @@ export const MODULES: ModuleSpec[] = [
   m({ id: 'springboard', name: 'Springboard', category: 'fun', role: 'terminal', L: 6, W: 6, H: 3.2, depth: 2.5, diff: 4, ports: tail(6), zones: [exitX(6, 6, 6, 'jump')], model: { kind: 'springboard' }, desc: 'Plateforme de saut avec marche en demi-cercle.' }),
   m({ id: 'swing', name: 'Swing', category: 'fun', role: 'obstacle', L: 6, W: 2, H: 3.2, depth: 1.8, diff: 3, ports: ends(6), zones: sides(6, 2, 4), model: { kind: 'bars', style: 'swing' }, desc: 'Balançoire modulaire au-dessus de l’eau.' }),
   m({ id: 'target', name: 'Target', category: 'fun', role: 'obstacle', L: 6, W: 5.4, H: 0.3, depth: 1.2, diff: 1, ports: ends(6), model: { kind: 'target' }, desc: 'Module d’équilibre circulaire.' }),
-  m({ id: 'targetjump', name: 'TargetJump', category: 'fun', role: 'obstacle', L: 3, W: 2.2, H: 1.7, depth: 1.75, diff: 3, ports: ends(3), zones: [sideZ(3, 2.2, 4, 'jump')], model: { kind: 'targetjump' }, desc: 'Saut de précision.' }),
+  m({ id: 'targetjump', name: 'TargetJump', category: 'fun', role: 'terminal', L: 3, W: 2.2, H: 1.7, depth: 1.75, diff: 3, ports: tail(3), zones: [exitX(3, 4, 2.5, 'jump')], model: { kind: 'targetjump' }, desc: 'Fin de parcours : on plonge dans l’eau à travers la cible.' }),
   m({ id: 'trampoline-2', name: 'Trampoline 2', category: 'fun', role: 'obstacle', L: 6, W: 5, H: 0.9, depth: 2.5, diff: 2, ports: ends(6), model: { kind: 'tramp' }, desc: 'Trampoline sur l’eau, deux points de connexion.', cap: 6 }),
   m({ id: 'trampoline-4', name: 'Trampoline 4', category: 'fun', role: 'connector', L: 6, W: 6, H: 0.9, depth: 2.5, diff: 2, ports: four(6, 6), model: { kind: 'tramp' }, desc: 'Trampoline à quatre points de connexion.', cap: 6 }),
-  m({ id: 'triplejump', name: 'TripleJump', category: 'fun', role: 'obstacle', L: 3, W: 2, H: 1, depth: 1.4, diff: 2, ports: ends(3), model: { kind: 'humps', n: 3, style: 'triple' }, desc: 'Trois joueurs sautent en même temps.' }),
+  m({ id: 'triplejump', name: 'TripleJump', category: 'fun', role: 'terminal', L: 3, W: 2, H: 1, depth: 1.4, diff: 2, ports: tail(3), zones: [exitX(3, 4, 3, 'jump')], model: { kind: 'humps', n: 3, style: 'triple' }, desc: 'Fin de parcours : trois rampes côte à côte, trois joueurs sautent à l’eau en même temps.' }),
   m({ id: 'twist', name: 'Twist', category: 'fun', role: 'obstacle', L: 6, W: 2.3, H: 0.64, depth: 1.2, diff: 2, ports: ends(6), model: { kind: 'twist' }, desc: 'Deux niveaux de difficulté.' }),
   // Le catalogue public indique 18,8 × 8,6 × 5 m ; réduit de moitié pour le MVP (rendu jugé disproportionné), à confirmer avec Wibit.
   m({ id: 'wave', name: 'Wave', category: 'fun', role: 'terminal', L: 9.4, W: 4.3, H: 2.5, depth: 2.5, diff: 4, ports: tail(9.4), zones: [exitX(9.4, 5, 4.3)], model: { kind: 'wave' }, desc: 'Toboggan avec ascension le long de la surface.', cap: 10, price: 58000 }),
@@ -151,9 +156,9 @@ export const MODULES: ModuleSpec[] = [
   m({ id: 'zigzag', name: 'ZigZag', category: 'fun', role: 'obstacle', L: 6, W: 3, H: 0.8, depth: 1.3, diff: 2, ports: ends(6), model: { kind: 'humps', n: 4, style: 'zigzag' }, desc: 'Course avec montée ou raccourcis en sautant.' }),
 
   // ===== MatchTrack (pistes doubles de compétition)
-  m({ id: 'launchgate', name: 'LaunchGate', category: 'matchtrack', role: 'entry', L: 3, W: 4.9, H: 2.4, depth: 1.4, diff: 2, ports: head(3, 4), stepUp: true, model: { kind: 'launchgate' }, desc: 'Départ de course sur deux pistes.' }),
+  m({ id: 'launchgate', name: 'LaunchGate', category: 'matchtrack', role: 'entry', L: 3, W: 4.9, H: 2.4, depth: 1.4, diff: 2, ports: head(3, 4), model: { kind: 'launchgate' }, desc: 'Départ de course sur deux pistes.' }),
   m({ id: 'battlelogs', name: 'BattleLogs', category: 'matchtrack', role: 'tower', L: 6, W: 4, H: 2.9, depth: 1.4, diff: 4, ports: ends(6, 4), model: { kind: 'bars', style: 'battle' }, desc: 'Pousser l’adversaire hors de la piste.' }),
-  m({ id: 'comeback-sus', name: 'ComeBack SUS', category: 'matchtrack', role: 'connector', L: 3, W: 4.9, H: 1.2, depth: 1.2, diff: 1, ports: ends(3, 4), stepUp: true, model: { kind: 'flat', variant: 'sus' }, desc: 'Aide les concurrents à remonter sur la piste.' }),
+  m({ id: 'comeback-sus', name: 'ComeBack SUS', category: 'matchtrack', role: 'connector', L: 3, W: 4.9, H: 1.2, depth: 1.2, diff: 1, ports: ends(3, 4), model: { kind: 'flat', variant: 'sus' }, desc: 'Aide les concurrents à remonter sur la piste.' }),
   m({ id: 'gapjump', name: 'GapJump', category: 'matchtrack', role: 'obstacle', L: 6, W: 4, H: 1.6, depth: 1.7, diff: 4, ports: ends(6, 4), model: { kind: 'gapjump' }, desc: 'Sauts étroits et glissants.' }),
   m({ id: 'hangshake', name: 'HangShake', category: 'matchtrack', role: 'obstacle', L: 6, W: 4, H: 2.2, depth: 1.6, diff: 5, ports: ends(6, 4), model: { kind: 'bars', style: 'hang' }, desc: 'Suspension sur un tapis mobile.' }),
   m({ id: 'overclimb', name: 'OverClimb', category: 'matchtrack', role: 'tower', L: 6, W: 5.4, H: 3, depth: 2.1, diff: 4, ports: ends(6, 4), model: { kind: 'ramp', profile: 'twin' }, desc: 'Montée raide puis descente.' }),
@@ -168,18 +173,18 @@ export const MODULES: ModuleSpec[] = [
 
   // ===== Technique (bases, jonctions, entrées)
   m({ id: 'base', name: 'Base', category: 'technical', role: 'entry', L: 3, W: 2, H: 0.3, depth: 1.2, diff: 1, ports: ends(3), model: { kind: 'flat', variant: 'base' }, desc: 'Point de départ d’une combinaison.' }),
-  m({ id: 'base-sus', name: 'Base SUS', category: 'technical', role: 'entry', L: 2.9, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: ends(2.9), stepUp: true, model: { kind: 'flat', variant: 'sus' }, desc: 'Base avec système de remontée (step-up).', displaySize: '3 × 2,9 m' }),
+  m({ id: 'base-sus', name: 'Base SUS', category: 'technical', role: 'entry', L: 2.9, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: ends(2.9), model: { kind: 'flat', variant: 'sus' }, desc: 'Base avec système de remontée (step-up).', displaySize: '3 × 2,9 m' }),
   m({ id: 'guardtower', name: 'GuardTower', category: 'watch', role: 'watch', L: 6, W: 3, H: 4, depth: 1.9, diff: 1, ports: ends(6), model: { kind: 'tower', levels: 2, slide: 'none', top: 'guard' }, desc: 'Poste de sauveteur surélevé.', cap: 2 }),
   m({ id: 'junction', name: 'Junction', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: four(3, 3), model: { kind: 'flat', variant: 'junction' }, desc: 'Se connecte sur les quatre côtés.' }),
-  m({ id: 'l-connect-sus', name: 'L-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), stepUp: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
-  m({ id: 'r-connect-sus', name: 'R-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), stepUp: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
+  m({ id: 'l-connect-sus', name: 'L-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
+  m({ id: 'r-connect-sus', name: 'R-Connect SUS', category: 'technical', role: 'connector', L: 5.5, W: 4.4, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 4.4), model: { kind: 'turn', variant: 'flat' }, desc: 'Section courbe pour InfinityLoop, entrée step-up.' }),
   m({ id: 'sidekick', name: 'SideKick', category: 'technical', role: 'connector', L: 2.5, W: 2.5, H: 0.3, depth: 1.2, diff: 1, ports: [P('a', -1.25, 0, -1, 0), P('c', 0, -1.25, 0, -1)], model: { kind: 'flat', variant: 'sidekick' }, desc: 'Permet un virage à 90°.' }),
-  m({ id: 'startgate-sus', name: 'StartGate SUS', category: 'technical', role: 'entry', L: 3.2, W: 6, H: 3.1, depth: 1.2, diff: 1, ports: head(3.2, 4), stepUp: true, model: { kind: 'launchgate', wide: true }, desc: 'Entrée step-up jusqu’à six personnes.', displaySize: '6 × 3,2 m' }),
-  m({ id: 'step', name: 'Step', category: 'technical', role: 'entry', L: 2, W: 2, H: 0.3, depth: 1.2, diff: 1, ports: head(2), stepUp: true, model: { kind: 'flat', variant: 'step' }, desc: 'Accès facile au parc.' }),
-  m({ id: 'step6', name: 'Step 6', category: 'technical', role: 'entry', L: 3, W: 6.3, H: 0.3, depth: 1.2, diff: 1, ports: head(3, 4), stepUp: true, model: { kind: 'flat', variant: 'step' }, desc: 'Accès jusqu’à six personnes simultanément.', displaySize: '6,3 × 3 m' }),
-  m({ id: 't-connect-sus', name: 'T-Connect SUS', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: tee(3, 3), stepUp: true, model: { kind: 'flat', variant: 'tee' }, desc: 'Crée plusieurs chemins, entrée step-up.' }),
+  m({ id: 'startgate-sus', name: 'StartGate SUS', category: 'technical', role: 'entry', L: 3.2, W: 6, H: 3.1, depth: 1.2, diff: 1, ports: head(3.2, 4), model: { kind: 'launchgate', wide: true }, desc: 'Entrée step-up jusqu’à six personnes.', displaySize: '6 × 3,2 m' }),
+  m({ id: 'step', name: 'Step', category: 'technical', role: 'entry', L: 2, W: 2, H: 0.3, depth: 1.2, diff: 1, ports: head(2), model: { kind: 'flat', variant: 'step' }, desc: 'Accès facile au parc.' }),
+  m({ id: 'step6', name: 'Step 6', category: 'technical', role: 'entry', L: 3, W: 6.3, H: 0.3, depth: 1.2, diff: 1, ports: head(3, 4), model: { kind: 'flat', variant: 'step' }, desc: 'Accès jusqu’à six personnes simultanément.', displaySize: '6,3 × 3 m' }),
+  m({ id: 't-connect-sus', name: 'T-Connect SUS', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: tee(3, 3), model: { kind: 'flat', variant: 'tee' }, desc: 'Crée plusieurs chemins, entrée step-up.' }),
   m({ id: 'takeoff', name: 'TakeOff', category: 'technical', role: 'terminal', L: 2, W: 1.5, H: 0.3, depth: 1.2, diff: 1, ports: tail(2, 1.5), zones: [exitX(2, 2.5, 2.5, 'jump')], model: { kind: 'flat', variant: 'takeoff' }, desc: 'Point de remise à l’eau.', cap: 2 }),
-  m({ id: 'turn-sus', name: 'Turn SUS', category: 'technical', role: 'connector', L: 5.5, W: 5.5, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 5.5), stepUp: true, loopCorner: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Virage de boucle tourné vers l’intérieur, avec step-up.' }),
+  m({ id: 'turn-sus', name: 'Turn SUS', category: 'technical', role: 'connector', L: 5.5, W: 5.5, H: 0.3, depth: 1.2, diff: 1, ports: turn(5.5, 5.5), loopCorner: true, model: { kind: 'turn', variant: 'flat' }, desc: 'Virage de boucle tourné vers l’intérieur, avec step-up.' }),
   m({ id: 'y-connect', name: 'Y-Connect', category: 'technical', role: 'connector', L: 3, W: 3, H: 0.3, depth: 1.2, diff: 1, ports: yConn(3, 3), model: { kind: 'flat', variant: 'y' }, desc: 'Plusieurs chemins et directions dans une InfinityLoop.' }),
 
   // ===== Modules autonomes
@@ -207,8 +212,6 @@ export interface CatalogOverride {
   cap?: number;
   anchors?: number;
   disabled?: boolean;
-  /** Orientation du modèle 3D réaliste : 90, 180 ou 270 degrés. */
-  modelRot?: number;
 }
 
 /** Applique les réglages du catalogue définis dans l'administration (prix, capacité, ancrages, masquage). */
@@ -220,7 +223,6 @@ export function applyOverrides(overrides: Record<string, CatalogOverride>) {
     s.cap = o.cap ?? d.cap;
     s.anchors = o.anchors ?? d.anchors;
     s.disabled = !!o.disabled;
-    s.modelRot = o.modelRot ?? 0;
   }
 }
 

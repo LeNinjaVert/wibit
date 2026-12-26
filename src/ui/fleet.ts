@@ -253,7 +253,7 @@ export function fleetFlyout(host: FleetHost, rerender: () => void): HTMLElement 
         if (p.extend) host.apply([...host.store.project.modules, ...p.modules.map((m) => ({ ...m, uid: '' }))]);
         else host.apply(p.modules, `${host.store.project.name.replace(/ — .*$/, '')} — ${p.title}`);
         host.frame();
-        host.toast('Agencement affiché — Ctrl+Z pour revenir. Demandez votre devis pour les modules à ajouter.');
+        host.toast('Agencement affiché. Ctrl+Z pour revenir.');
       };
       box.appendChild(card);
     });
@@ -441,7 +441,7 @@ function printPassport(u: Unit) {
   const w = window.open('', '_blank');
   if (!w) return;
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Passeport ${esc(s?.name ?? u.type)}</title>
-    <style>body{font:14px/1.5 Inter,Arial,sans-serif;color:#0f172a;margin:32px}h1{color:#003865;margin:0}table{border-collapse:collapse;width:100%;margin-top:12px}td,th{border:1px solid #d1dae5;padding:6px 8px;text-align:left}th{background:#f1f5f9}.k{color:#64748b;width:200px}img{float:right;width:180px}</style></head><body>
+    <style>body{font:14px/1.5 Inter,Arial,sans-serif;color:#0f172a;margin:32px}h1{color:#003865;margin:0}table{border-collapse:collapse;width:100%;margin-top:12px}td,th{border:1px solid #d1dae5;padding:6px 8px;text-align:left}th{background:#f1f5f9}.k{color:#5f6f85;width:200px}img{float:right;width:180px}</style></head><body>
     ${thumbs.get(u.type) ? `<img src="${thumbs.get(u.type)}">` : ''}
     <h1>Passeport du module</h1><h2 style="margin:4px 0 16px">${esc(s?.name ?? u.type)}</h2>
     <table>${[

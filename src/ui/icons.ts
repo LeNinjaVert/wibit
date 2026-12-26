@@ -21,9 +21,14 @@ const P: Record<string, string> = {
   save: `<path d="M4 4h12l4 4v12H4z" ${F}/><path d="M4 4h12l4 4v12H4zM8 4v5h7V4M8 20v-6h8v6"/>`,
   download: '<path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/>',
   folder: `<path d="M3 6h7l2 2h9v11H3z" ${F}/><path d="M3 6h7l2 2h9v11H3z"/>`,
+  minus: '<path d="M5 12h14"/>',
+  bulb: `<path d="M8.5 14.5a6 6 0 117 0c-.8.6-1 1.300-1 2.500h-5c0-1.200-.2-1.900-1-2.500z" ${F}/><path d="M8.500 14.500a6 6 0 117 0c-.8.6-1 1.300-1 2.500h-5c0-1.200-.2-1.900-1-2.500zM10 20.500h4"/>`,
   plus: '<path d="M12 5v14M5 12h14"/>',
+  type: '<path d="M4 19L10 5l6 14M6.200 14h7.600"/><path d="M19 9v10M16.500 9h5"/>',
   shuffle: '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c2 0 3.2-1.6 4.2-3.6M14 8.6c1-1 2-1.6 3.5-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   settings: `<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><rect x="13" y="4" width="4" height="4" rx="1" ${S}/><rect x="7" y="10" width="4" height="4" rx="1" ${S}/><rect x="15" y="16" width="4" height="4" rx="1" ${S}/>`,
+  sound: `<path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" ${F}/><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4.200 4.200 0 010 6M18.300 6.500a8 8 0 010 11"/>`,
+  mute: `<path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" ${F}/><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM16 9.500l5 5M21 9.500l-5 5"/>`,
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   rotl: '<path d="M4 4v6h6"/><path d="M4.6 14a8 8 0 102-8.3L4 10"/>',
   rotr: '<path d="M20 4v6h-6"/><path d="M19.4 14a8 8 0 11-2-8.3L20 10"/>',
@@ -35,6 +40,8 @@ const P: Record<string, string> = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   check: '<path d="M4 12.5l5 5L20 6.5"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4.5h12.5l-2.8 4 2.8 4H5"/>',
+  lock: `<rect x="5" y="11" width="14" height="9.5" rx="1.5" ${F}/><rect x="5" y="11" width="14" height="9.5" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>`,
+  heart: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0112 6.8a4.6 4.6 0 018.5 2.5c0 6.200-8.500 11.200-8.500 11.200z"/>',
   chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><circle cx="12" cy="18" r="1" fill="currentColor" stroke="none"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
@@ -42,6 +49,8 @@ const P: Record<string, string> = {
   file: `<path d="M5 2.5h9l5 5v14H5z" ${F}/><path d="M5 2.5h9l5 5v14H5zM14 2.5v5h5M8.5 13h7M8.5 17h5"/>`,
   image: `<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 17l5-5 4 4 3-3 6 6v1H3z" ${F}/><circle cx="16" cy="8.5" r="1.6" ${S}/>`,
   package: `<path d="M3 7.5L12 3l9 4.5-9 4.5z" ${F}/><path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5zM3 7.5L12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/>`,
+  blind: `<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" ${F}/><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM4 3l16 18"/><circle cx="12" cy="12" r="2.8"/>`,
+  swim: `<circle cx="18" cy="9" r="2.3" ${F}/><circle cx="18" cy="9" r="2.3"/><path d="M13.5 4.5L8 5.5l5.5 7M10.2 9L3.5 13M2 17c2.5 0 3.5-1.6 5-1.6S9.5 17 12 17s3.5-1.6 5-1.6 2.5 1.6 5 1.6M2 21c2.5 0 3.5-1.6 5-1.6S9.5 21 12 21s3.5-1.6 5-1.6 2.5 1.6 5 1.6"/>`,
   anchor: '<circle cx="12" cy="5" r="2.4"/><path d="M12 7.5V21M8 11h8M4 13a8 8 0 0016 0"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
   user: `<circle cx="12" cy="8" r="4" ${F}/><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>`,
@@ -61,6 +70,3 @@ const P: Record<string, string> = {
 export function icon(name: keyof typeof P | string, size = 20): string {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ''}</svg>`;
 }
-
-/** Marque de l'outil : bouée et vague. */
-export const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="13" r="8.5" fill="none" stroke="currentColor" stroke-width="4"/><path d="M16 4.5v4M16 17.5v4M7.5 13h4M20.5 13h4" stroke="#fff" stroke-width="2.6"/><path d="M3 27c3 0 3.8-2.2 6.5-2.2S13 27 16 27s3.8-2.2 6.5-2.2S26 27 29 27" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;

@@ -1,7 +1,9 @@
 import type { Project } from '../core/types';
 import { parseProject } from '../io/export';
 import { esc, h } from './panels';
-import { LOGO, icon } from './icons';
+import { authCard } from './shell';
+import { icon } from './icons';
+import { googleBox } from './google';
 
 /*
  * Compte utilisateur : connexion / inscription et « Mes parcs » enregistrés sur le serveur.
@@ -18,6 +20,16 @@ export interface User {
   company?: string;
   phone?: string;
   role?: 'user' | 'admin';
+  /** Accepte d'être contacté par un conseiller. */
+  optin?: boolean;
+  /** Faux pour un compte ouvert avec Google qui n'a pas encore de mot de passe. */
+  has_password?: boolean;
+  access?: Access;
+}
+
+/** Fonctions ouvertes au compte (calculées par le serveur). */
+export interface Access {
+  full: boolean;
 }
 
 /** Résumé chiffré du projet envoyé avec chaque enregistrement (tableau de bord administrateur). */
@@ -55,7 +67,21 @@ function write(key: string, v: string | null) {
   }
 }
 
+/** Prévenus quand le compte change (connexion, déconnexion, profil, édition). */
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((fn) => fn());
+
 export const account = {
+  onChange(fn: () => void) {
+    listeners.add(fn);
+  },
+  /** Profil renvoyé par le serveur : mémorisé, et l'interface est prévenue. */
+  setUser(u: User) {
+    this.user = u;
+    write(USER_KEY, JSON.stringify(u));
+    changed();
+  },
+
   token: read(TOKEN_KEY),
   user: ((): User | null => {
     try {
@@ -66,6 +92,8 @@ export const account = {
   })(),
   /** Identifiant serveur du parc affiché (null = jamais enregistré). */
   currentParkId: null as number | null,
+  /** Dernière version enregistrée dans le compte, pour savoir s'il reste des modifications. */
+  savedProject: '',
 
   get loggedIn() {
     return !!this.token && !!this.user;
@@ -80,8 +108,7 @@ export const account = {
     if (!this.token) return;
     try {
       const r = await this.call<{ user: User }>('GET', '/me');
-      this.user = r.user;
-      write(USER_KEY, JSON.stringify(r.user));
+      this.setUser(r.user);
     } catch {
       /* jeton expiré : déjà déconnecté par call() */
     }
@@ -100,22 +127,28 @@ export const account = {
       throw new Error('Serveur indisponible.');
     }
     if (res.status === 401 && this.token && !path.startsWith('/auth')) this.logout();
-    if (!res.ok) throw new Error(data.error ?? `Erreur ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(data.error ?? `Erreur ${res.status}`), { code: data.code as string | undefined });
     return data as T;
   },
 
-  async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string } = {}) {
+  async auth(mode: 'login' | 'register', email: string, password: string, extra: { name?: string; company?: string; phone?: string; optin?: boolean } = {}) {
     const r = await this.call<{ token: string; user: User }>('POST', `/auth/${mode}`, { email, password, ...extra });
     this.token = r.token;
-    this.user = r.user;
     write(TOKEN_KEY, r.token);
-    write(USER_KEY, JSON.stringify(r.user));
+    this.setUser(r.user);
   },
 
-  async updateProfile(patch: { name?: string; company?: string; phone?: string; password?: string; newPassword?: string }) {
+  /** Jeton remis par Google ; `password` relie un compte déjà ouvert avec la même adresse. */
+  async google(credential: string, extra: { optin?: boolean; password?: string } = {}) {
+    const r = await this.call<{ token: string; user: User }>('POST', '/auth/google', { credential, ...extra });
+    this.token = r.token;
+    write(TOKEN_KEY, r.token);
+    this.setUser(r.user);
+  },
+
+  async updateProfile(patch: { name?: string; company?: string; phone?: string; optin?: boolean; password?: string; newPassword?: string }) {
     const r = await this.call<{ user: User }>('PUT', '/me', patch);
-    this.user = r.user;
-    write(USER_KEY, JSON.stringify(r.user));
+    this.setUser(r.user);
   },
 
   logout() {
@@ -124,94 +157,115 @@ export const account = {
     this.currentParkId = null;
     write(TOKEN_KEY, null);
     write(USER_KEY, null);
+    changed();
   },
 
   list: () => account.call<{ parks: ParkSummary[] }>('GET', '/parks').then((r) => r.parks),
-  load: (id: number) => account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${id}`).then((r) => r.park),
+  load: (id: number) =>
+    account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${id}`).then((r) => {
+      account.savedProject = JSON.stringify(r.park.project);
+      return r.park;
+    }),
   remove: (id: number) => account.call('DELETE', `/parks/${id}`),
 
-  async save(project: Project, asNew = false, stats?: ProjectStats): Promise<number> {
+  async save(project: Project, asNew = false, stats?: ProjectStats, forQuote = false): Promise<number> {
     const id = asNew ? null : this.currentParkId;
-    const r = id ? await this.call<{ park: { id: number } }>('PUT', `/parks/${id}`, { project, stats }) : await this.call<{ park: { id: number } }>('POST', '/parks', { project, stats });
+    const r = id ? await this.call<{ park: { id: number } }>('PUT', `/parks/${id}`, { project, stats }) : await this.call<{ park: { id: number } }>('POST', '/parks', { project, stats, for_quote: forQuote });
     this.currentParkId = r.park.id;
+    this.savedProject = JSON.stringify(project);
     return r.park.id;
   },
 
   quoteRequest: (id: number, message: string) => account.call('POST', `/parks/${id}/quote-request`, { message }),
 };
 
+/** Accord pour être contacté : jamais coché d'avance, modifiable dans le profil. */
+/** `pro` : un compte professionnel est déjà client, on ne lui propose pas de « concrétiser » un projet. */
+export const optinField = (on = false, pro = false) => `<label class="optin full"><input type="checkbox" name="optin" ${on ? 'checked' : ''}><span>${pro ? 'Je veux bien être contacté au sujet de mon matériel et des nouveautés.' : 'Je veux bien qu’un conseiller me contacte pour m’aider à concrétiser mes parcs.'}</span></label>`;
+
+
+/** Mention sous les formulaires qui recueillent des coordonnées. */
+export const PRIVACY = 'Vos coordonnées sont enregistrées par CDLD pour gérer votre compte et répondre à vos demandes. Vous pouvez demander leur suppression à tout moment.';
+
+interface AuthOptions {
+  welcome?: boolean;
+  onSkip?: () => void;
+  onCancel?: () => void;
+  reason?: string;
+  title?: string;
+  mode?: 'login' | 'register';
+  error?: string;
+}
+
 /**
  * Fenêtre de connexion / création de compte. En mode « accueil » (à l'ouverture de l'outil),
  * elle propose aussi de continuer sans compte.
  */
-export function openAuthDialog(onDone: () => void, opts: { welcome?: boolean; onSkip?: () => void; onCancel?: () => void; reason?: string; title?: string; mode?: 'login' | 'register' } = {}) {
+export function openAuthDialog(onDone: () => void, opts: AuthOptions = {}) {
+  // aperçu hors ligne (scripts/preview) : le compte de démonstration s'ouvre sans rien demander
+  if (import.meta.env.VITE_APERCU) return void account.auth('login', '', '').then(onDone);
   const dlg = document.getElementById('auth-dialog') as HTMLDialogElement;
+  const closing = (f?: () => void) => () => (dlg.close(), f?.());
+  // ouverte d'abord : le curseur se place ensuite dans le champ e-mail
+  if (!dlg.open) dlg.showModal();
+  authForm(dlg, closing(onDone), { ...opts, onSkip: closing(opts.onSkip), onCancel: closing(opts.onCancel) });
+}
+
+/** Connexion ou création de compte, dans une fenêtre (éditeur, galerie) ou en page entière (espace client). */
+export function authForm(box: HTMLElement, onDone: () => void, opts: AuthOptions) {
   let mode: 'login' | 'register' = opts.mode ?? 'login';
   const draw = (err = '') => {
-    dlg.innerHTML = `
-      <div class="auth">
-        <aside class="auth-side">
-          <div class="auth-logo">${LOGO}</div>
-          <h2>${esc(opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'))}</h2>
-          <p>${esc(opts.reason ?? 'Concevez votre parc aquatique en 3D, obtenez un devis et retrouvez vos projets sur tous vos appareils.')}</p>
-          <ul>
-            <li>${icon('check', 16)} Projets enregistrés en ligne</li>
-            <li>${icon('check', 16)} Devis personnalisé par nos équipes</li>
-            <li>${icon('check', 16)} Plan d'ancrage GPS, mode Play</li>
-          </ul>
-        </aside>
-        <form class="auth-form" method="dialog">
-          <div class="auth-tabs">
-            <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}">Se connecter</button>
-            <button type="button" data-m="register" class="${mode === 'register' ? 'on' : ''}">Créer un compte</button>
-          </div>
-          <div class="fields" style="grid-template-columns:1fr 1fr">
-            ${
-              mode === 'register'
-                ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
-                   <label class="field">Société / site<input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>
-                   <label class="field full">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>`
-                : ''
-            }
-            <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
-            <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
-          </div>
-          ${err ? `<div class="form-error">${esc(err)}</div>` : ''}
-          <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
-          ${opts.welcome ? '<button type="button" class="link-btn auth-skip" data-a="skip">Continuer sans compte</button>' : '<button type="button" class="link-btn auth-skip" data-a="cancel">Annuler</button>'}
-        </form>
-      </div>`;
-    dlg.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => {
+    box.innerHTML = authCard({
+      title: opts.title ?? (opts.welcome ? 'Bienvenue' : mode === 'login' ? 'Connexion' : 'Créer un compte'),
+      text: opts.reason ?? 'Concevez votre parc aquatique en 3D, et retrouvez-le sur tous vos appareils.',
+      points: ['Sauvegarder votre parc', 'Importer et exporter votre parc', 'Demander un devis', 'Accéder à My Park Max'],
+      form: `
+        <div class="auth-tabs">
+          <button type="button" data-m="login" class="${mode === 'login' ? 'on' : ''}" aria-pressed="${mode === 'login'}">Se connecter</button>
+          <button type="button" data-m="register" class="${mode === 'register' ? 'on' : ''}" aria-pressed="${mode === 'register'}">Créer un compte</button>
+        </div>
+        <div data-google></div>
+        <div class="fields">
+          ${
+            mode === 'register'
+              ? `<label class="field">Nom<input name="name" autocomplete="name" required></label>
+                 <label class="field"><span>Société / site <small class="muted">(facultatif)</small></span><input name="company" autocomplete="organization" placeholder="Base nautique, camping…"></label>`
+              : ''
+          }
+          <label class="field full">E-mail<input name="email" type="email" required autocomplete="email"></label>
+          <label class="field full">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" ${mode === 'register' ? 'placeholder="8 caractères minimum"' : ''}></label>
+        </div>
+        ${mode === 'register' ? `${optinField()}<p class="form-privacy">${PRIVACY}</p>` : ''}
+        ${err ? `<div class="form-error" role="alert">${esc(err)}</div>` : ''}
+        <button type="submit" class="btn primary auth-submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
+        <button type="button" class="link-btn auth-skip" data-a="${opts.welcome ? 'skip' : 'cancel'}">${opts.welcome ? 'Continuer sans compte' : 'Annuler'}</button>`,
+    });
+    box.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => {
       b.onclick = () => {
         mode = b.dataset.m as 'login' | 'register';
         draw();
       };
     });
-    dlg.querySelector<HTMLElement>('[data-a=cancel]')?.addEventListener('click', () => {
-      dlg.close();
-      opts.onCancel?.();
+    box.querySelector<HTMLElement>('.auth-skip')!.onclick = () => (opts.welcome ? opts.onSkip?.() : opts.onCancel?.());
+    const form = box.querySelector('form')!;
+    googleBox(form.querySelector('[data-google]')!, {
+      optin: () => form.querySelector<HTMLInputElement>('[name=optin]')?.checked ?? false,
+      done: onDone,
     });
-    dlg.querySelector<HTMLElement>('[data-a=skip]')?.addEventListener('click', () => {
-      dlg.close();
-      opts.onSkip?.();
-    });
-    const form = dlg.querySelector('form')!;
     form.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
       const v = (k: string) => String(fd.get(k) ?? '');
       try {
-        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), phone: v('phone') });
-        dlg.close();
+        await account.auth(mode, v('email'), v('password'), { name: v('name'), company: v('company'), optin: fd.has('optin') });
         onDone();
       } catch (er) {
         draw((er as Error).message);
       }
     };
-    dlg.querySelector<HTMLInputElement>('input')?.focus();
+    box.querySelector<HTMLInputElement>('input')?.focus();
   };
-  draw();
-  if (!dlg.open) dlg.showModal();
+  draw(opts.error);
 }
 
 export interface ParksHost {
@@ -227,7 +281,7 @@ export interface ParksHost {
 /** Panneau « Mes parcs » (comptes). */
 export function parksFlyout(host: ParksHost, rerender: () => void): HTMLElement {
   if (!account.loggedIn) {
-    const el = h(`<div><h3>Mes parcs</h3>
+    const el = h(`<div>
       <div class="empty">Connectez-vous pour enregistrer vos parcs en ligne, les retrouver partout et importer un parc existant.</div>
       <div class="btn-row"><button class="btn primary" data-a="login">Se connecter / créer un compte</button></div></div>`);
     el.querySelector<HTMLElement>('[data-a=login]')!.onclick = host.login;

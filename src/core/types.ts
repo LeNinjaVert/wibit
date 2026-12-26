@@ -27,6 +27,23 @@ export interface ZoneSpec {
   kind: 'slide' | 'jump';
 }
 
+/** Marche de remontée : attache sur le bord du module, direction vers l'eau (rad, 0 = +x, π/2 = +z), largeur, saillie. */
+export interface StepSpec {
+  x: number;
+  z: number;
+  a: number;
+  w: number;
+  out: number;
+}
+
+/** Poste de surveillance : axe du mât, hauteur du plateau où se tient le sauveteur, distance au mât (0 : pas de mât). */
+export interface PostSpec {
+  x: number;
+  z: number;
+  y: number;
+  r: number;
+}
+
 export type Category = 'fun' | 'matchtrack' | 'watch' | 'technical' | 'standalone';
 
 /**
@@ -69,7 +86,11 @@ export interface ModuleSpec {
   anchors: number;
   ports: PortSpec[];
   zones: ZoneSpec[];
-  /** Le module accepte le système de remontée (step-up) : sert aussi d'accès. */
+  /** Marches de remontée sous l'eau (src/catalog/steps.ts). */
+  steps: StepSpec[];
+  /** Postes de surveillance : place du sauveteur. */
+  post?: PostSpec;
+  /** Le module a une marche de remontée : sert aussi d'accès. */
   stepUp?: boolean;
   /** Turn à 90° utilisable dans une boucle InfinityLoop. */
   loopCorner?: boolean;
@@ -79,8 +100,6 @@ export interface ModuleSpec {
   model: ModelSpec;
   /** Affichage catalogue « L × l » si différent de L × W (modules orientés). */
   displaySize?: string;
-  /** Rotation (degrés, par quarts de tour) du modèle 3D réaliste, réglée dans l'administration. */
-  modelRot?: number;
 }
 
 /** Instance posée dans le projet. */

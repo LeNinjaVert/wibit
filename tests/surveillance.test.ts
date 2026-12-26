@@ -1,5 +1,8 @@
+import '../scripts/motion/node';
 import { describe, expect, it } from 'vitest';
-import { spec } from '../src/catalog/modules';
+import { visit } from '../scripts/motion/measure';
+import { rotate } from '../src/core/geometry';
+import { MODULES, spec } from '../src/catalog/modules';
 import { DEFAULT_PARAMS, generatePark } from '../src/generator/generator';
 import { coverage, crowdedWatches } from '../src/core/surveillance';
 import { validate } from '../src/rules/validate';
@@ -34,4 +37,21 @@ describe('surveillance', () => {
     const withTower = [...r.modules, { uid: 'gt', type: 'guardtower', x: 0, z: 0, rot: 0 }];
     expect(validate({ version: 1, name: '', site, audience: 'mixed', modules: withTower }).some((i) => i.rule === 'R11' && i.uids.includes('gt'))).toBe(true);
   });
+  it('le sauveteur est debout sur le plateau, sous le parasol, quelle que soit l’orientation du poste', async () => {
+    const posts = MODULES.filter((m) => m.role === 'watch');
+    expect(posts.every((m) => m.post)).toBe(true);
+    for (const turn of [0, 1.1, 2.7, 4.2]) {
+      const modules = [{ uid: 'c', type: 'base', x: 0, z: 0, rot: 0 }, ...posts.map((m, i) => ({ uid: m.id, type: m.id, x: Math.cos(i) * 20, z: Math.sin(i) * 20, rot: turn + i }))];
+      const play = await visit({ version: 1, name: '', site: { length: 120, width: 90, depth: 3.5 }, audience: 'mixed', modules });
+      expect(play.guards).toHaveLength(posts.length);
+      for (const g of play.guards) {
+        const { p, s } = g.mod;
+        const l = rotate(g.pos.x - p.x, g.pos.z - p.z, -p.rot);
+        expect(g.pos.y, s.id).toBeCloseTo(s.post.y, 2);
+        const d = Math.hypot(l.x - s.post.x, l.z - s.post.z);
+        expect(d, s.id).toBeCloseTo(s.post.r, 2); // hors du mât (0,36 m), sous le disque (1,15 m)
+        if (s.post.r) expect(g.pos.y + 1.95, s.id).toBeLessThan(s.H);
+      }
+    }
+  }, 30000);
 });

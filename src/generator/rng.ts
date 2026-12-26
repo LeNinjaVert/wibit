@@ -49,8 +49,30 @@ export function makeRng(seed: number): Rng {
   return rng;
 }
 
+/** Noms donnés aux parcs proposés, selon le mot du tirage. */
+const NAMES: Record<string, string[]> = {
+  lagon: ['Lagon bleu', 'Grand lagon', 'Lagon des îles'],
+  vague: ['Belle vague', 'Vague d’été', 'La grande vague'],
+  corail: ['Baie de corail', 'Jardin de corail', 'Corail vif'],
+  dune: ['Dune blanche', 'Plage des dunes', 'Dune bleue'],
+  rivage: ['Beau rivage', 'Rivage d’or', 'Rivage bleu'],
+  atoll: ['Atoll secret', 'Petit atoll', 'Atoll du large'],
+  ressac: ['Baie du ressac', 'Ressac', 'Pointe du ressac'],
+  marée: ['Marée haute', 'Marée d’été', 'Grande marée'],
+  embrun: ['Les embruns', 'Embruns du large', 'Baie des embruns'],
+  galet: ['Plage des galets', 'Galet bleu', 'Pointe des galets'],
+  crique: ['Crique bleue', 'Crique secrète', 'Belle crique'],
+  récif: ['Récif bleu', 'Grand récif', 'Récif des îles'],
+};
+/** Nom lisible d'un parc généré : « galet-5205 » donne « Galet bleu ». */
+export function parkName(seed: string): string {
+  const [word, n] = seed.split('-');
+  const list = NAMES[word];
+  return list ? list[Number(n) % list.length || 0] : `Parc ${seed}`;
+}
+
 export function randomSeed(): string {
-  const words = ['lagon', 'vague', 'corail', 'dune', 'rivage', 'atoll', 'ressac', 'marée', 'embrun', 'galet', 'crique', 'récif'];
+  const words = Object.keys(NAMES);
   const w = words[Math.floor(Math.random() * words.length)];
   return `${w}-${Math.floor(Math.random() * 9000 + 1000)}`;
 }

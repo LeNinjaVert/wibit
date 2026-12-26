@@ -4,24 +4,29 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { spec } from '../catalog/modules';
 import { computeAnchors } from '../core/anchors';
 import { moduleOBB, obbCorners } from '../core/geometry';
-import { bounds, editableOutline, offsetPolygon, siteOutline } from '../core/region';
+import { parkSteps, reboard } from '../core/reboard';
+import { bounds, editableOutline, insideSite, offsetPolygon, siteOutline } from '../core/region';
 import type { Project } from '../core/types';
 import { buildTerrain } from './terrain';
 import { createWater, type Water } from './water';
 import { DECOR, decorModel, groundY } from './decor';
-import { realModel } from '../models/glb';
 import { isOffshore } from '../editor/flag';
 import { findSnap } from '../core/snap';
 import type { Placed } from '../core/types';
 import type { Store } from '../editor/store';
-import { edgeMarginOf } from '../rules/validate';
+import { RULES, edgeMarginOf } from '../rules/validate';
 import { buildModel } from '../models/builders';
+import { setYaw } from './pose';
 import { visibilityGrid, watchRange } from '../core/surveillance';
 
 export interface ViewOptions {
   grid: boolean;
   ports: boolean;
   zones: boolean;
+  /** Marches de remontée. */
+  steps: boolean;
+  /** Carte de la nage jusqu'à la marche la plus proche. */
+  swim: boolean;
   anchors: boolean;
   buoys: boolean;
   /** Aménagements (gradins, transats…) : masqués pendant la conception, affichés en mode Play. */
@@ -33,12 +38,38 @@ export interface ViewOptions {
 interface ModObj {
   root: THREE.Group;
   model: THREE.Group;
-  outline: THREE.LineLoop;
+  outline: THREE.Group;
   overlays: THREE.Group;
   type: string;
 }
 
-const COLORS = { selected: 0x22d3ee, error: 0xff3b30, warning: 0xffa000 };
+/** Cadre d'un module sélectionné ou à corriger : bande de couleur sur liseré blanc, lisible sur l'eau comme sur les modules. */
+function selectionFrame(L: number, W: number): THREE.Group {
+  const rect = (path: THREE.Path, d: number, r: number) => {
+    const x = L / 2 + d,
+      y = W / 2 + d;
+    path.moveTo(-x + r, -y).lineTo(x - r, -y).quadraticCurveTo(x, -y, x, -y + r).lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y).lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r).lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
+  };
+  const g = new THREE.Group();
+  for (const [outer, inner, color] of [
+    [0.36, 0.06, 0xffffff],
+    [0.3, 0.12, 0x005ee9],
+  ]) {
+    const shape = new THREE.Shape();
+    rect(shape, outer, 0.3);
+    const hole = new THREE.Path();
+    rect(hole, inner, 0.2);
+    shape.holes.push(hole);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(shape, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, toneMapped: false }));
+    m.position.y = 0.25;
+    m.renderOrder = g.children.length + 10;
+    m.raycast = () => {};
+    g.add(m);
+  }
+  return g;
+}
+
+const COLORS = { selected: 0x005ee9, error: 0xff3b30, warning: 0xffa000 };
 
 // ressources partagées des surcouches (évite de recréer des géométries à chaque image de glisser)
 const PORT_MAT = new THREE.MeshBasicMaterial({ color: 0x34d399, depthTest: false, side: THREE.DoubleSide });
@@ -48,6 +79,35 @@ const ZONE_MATS = {
   slide: new THREE.MeshBasicMaterial({ color: 0xff8a00, transparent: true, opacity: 0.22, depthWrite: false }),
   jump: new THREE.MeshBasicMaterial({ color: 0xff4fa3, transparent: true, opacity: 0.22, depthWrite: false }),
 };
+const STEP_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+let STEP_MATS: Record<'open' | 'shut', THREE.MeshBasicMaterial> | null = null;
+/** Repère de marche : barreaux et flèche vers le module (côté −x de l'image). */
+function stepMats() {
+  if (STEP_MATS) return STEP_MATS;
+  const draw = (fill: string, ink: string) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    g.fillStyle = fill;
+    g.beginPath();
+    g.roundRect(3, 3, 122, 122, 22);
+    g.fill();
+    g.strokeStyle = g.fillStyle = ink;
+    g.lineWidth = 7;
+    g.stroke();
+    for (const x of [74, 92, 110]) g.fillRect(x - 4, 28, 8, 72);
+    g.beginPath();
+    g.moveTo(16, 64);
+    g.lineTo(56, 26);
+    g.lineTo(56, 102);
+    g.fill();
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  };
+  return (STEP_MATS = { open: draw('rgba(0,214,190,.55)', '#ffffff'), shut: draw('rgba(225,29,46,.7)', '#ffffff') });
+}
 const HANDLE_GEO = new THREE.SphereGeometry(0.75, 16, 12);
 const HANDLE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false });
 const MID_GEO = new THREE.SphereGeometry(0.45, 12, 8);
@@ -55,6 +115,8 @@ const MID_MAT = new THREE.MeshBasicMaterial({ color: 0xffc20e, transparent: true
 const STROKE_MAT = new THREE.MeshBasicMaterial({ color: 0xffc20e, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 });
 const ANCHOR_GEO = new THREE.SphereGeometry(0.28, 12, 8);
 const ANCHOR_MAT = new THREE.MeshStandardMaterial({ color: 0xff3b30 });
+const CABLE_GEO = new THREE.BoxGeometry(1, 0.04, 0.1);
+const CABLE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const zoneGeos = new Map<string, THREE.PlaneGeometry>();
 function zoneGeo(hx: number, hz: number) {
   const k = `${hx}x${hz}`;
@@ -71,7 +133,7 @@ export class Viewport {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
-  opts: ViewOptions = { grid: true, ports: true, zones: true, anchors: false, buoys: false, decor: false, watch: false };
+  opts: ViewOptions = { grid: true, ports: true, zones: true, steps: true, swim: false, anchors: false, buoys: false, decor: false, watch: false };
   /** Aménagements affichés temporairement (panneau « Aménagements » ouvert). */
   decorEditing = false;
   onDropModule?: (type: string, x: number, z: number) => void;
@@ -86,6 +148,10 @@ export class Viewport {
   private siteGroup = new THREE.Group();
   private buoyGroup = new THREE.Group();
   private anchorGroup = new THREE.Group();
+  private stepGroup = new THREE.Group();
+  private swimGroup = new THREE.Group();
+  private swimKey = '';
+  private swimTimer = 0;
   /** Zones de surveillance : vert = vu depuis un poste, rouge = angle mort, cercle = portée. */
   private watchGroup = new THREE.Group();
   private watchKey = '';
@@ -101,14 +167,6 @@ export class Viewport {
   private marquee: { x0: number; y0: number; el: HTMLDivElement; additive: boolean; base: string[] } | null = null;
   onFlag?: (x: number, z: number) => void;
   private decorObjs = new Map<string, { type: string; root: THREE.Group; ring: THREE.LineLoop }>();
-  /** Modèles 3D réalistes (GLB) quand ils existent, sinon rendu procédural. */
-  realistic = true;
-  /** Reconstruit tous les modules (après chargement des modèles réalistes ou changement d'affichage). */
-  rebuildModules() {
-    for (const o of this.objs.values()) this.scene.remove(o.root);
-    this.objs.clear();
-    this.sync();
-  }
   /** Aménagement sélectionné (gradins, transats…). */
   decorSelected: string | null = null;
   /** Sélection d'un aménagement (null : aucun). */
@@ -156,7 +214,7 @@ export class Viewport {
     this.controls.maxDistance = 600;
 
     this.setupEnvironment();
-    this.scene.add(this.siteGroup, this.buoyGroup, this.anchorGroup, this.watchGroup, this.shoreGroup, this.decorGroup, this.flagGroup);
+    this.scene.add(this.siteGroup, this.buoyGroup, this.anchorGroup, this.stepGroup, this.swimGroup, this.watchGroup, this.shoreGroup, this.decorGroup, this.flagGroup);
 
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(container);
@@ -169,6 +227,97 @@ export class Viewport {
 
   // ------------------------------------------------------------ environnement
 
+  private skyDome!: THREE.Object3D;
+  private hemi = new THREE.HemisphereLight(0xcfe8ff, 0x2a5a78, 0.6);
+  /** Rendu de remplacement (visite) ; absent en conception. */
+  renderWith?: (dt: number) => void;
+  /** Taille du carré d'ombre pendant la visite (m) ; sinon déduite du zoom. */
+  shadowHalf?: number;
+
+  /**
+   * Prépare la scène pour la visite : lumière d'après-midi, ciel et eau confiés au rendu « caméra ».
+   * Renvoie les objets que ce rendu masque et la remise en état exacte de la conception.
+   */
+  enterShow(sunDir: THREE.Vector3, env: THREE.Texture): { hidden: THREE.Object3D[]; plain: () => void; restore: () => void } {
+    const { scene, sun, hemi, camera } = this;
+    const old = {
+      env: scene.environment, envI: scene.environmentIntensity, off: this.sunOffset.clone(), col: sun.color.clone(), int: sun.intensity,
+      hemi: hemi.intensity, near: camera.near, fov: camera.fov, nb: sun.shadow.normalBias, bias: sun.shadow.bias, radius: sun.shadow.radius,
+    };
+    scene.environment = env;
+    scene.environmentIntensity = 0.62;
+    this.sunOffset.copy(sunDir).normalize().multiplyScalar(160);
+    sun.color.setRGB(1, 0.87, 0.68);
+    sun.intensity = 4.1;
+    hemi.intensity = 0.22;
+    sun.shadow.normalBias = 0.022;
+    sun.shadow.bias = -0.00025;
+    camera.near = 0.3;
+    camera.updateProjectionMatrix();
+    const lines: THREE.Object3D[] = [];
+    this.siteGroup.traverse((o) => ((o as THREE.Line).isLine || o.userData.plain || (o as THREE.Mesh).material === this.foam) && lines.push(o));
+    const vis = lines.map((o) => o.visible);
+    return {
+      hidden: [this.water, this.skyDome, ...lines],
+      // machine trop lente pour le rendu « caméra » : éclairage de la conception, sans les repères
+      plain: () => {
+        scene.environment = old.env;
+        scene.environmentIntensity = old.envI;
+        this.sunOffset.copy(old.off);
+        sun.color.copy(old.col);
+        sun.intensity = old.int;
+        hemi.intensity = old.hemi;
+        lines.forEach((o) => (o.visible = false));
+      },
+      restore: () => {
+        scene.environment = old.env;
+        scene.environmentIntensity = old.envI;
+        this.sunOffset.copy(old.off);
+        sun.color.copy(old.col);
+        sun.intensity = old.int;
+        hemi.intensity = old.hemi;
+        sun.shadow.normalBias = old.nb;
+        sun.shadow.bias = old.bias;
+        sun.shadow.radius = old.radius;
+        camera.near = old.near;
+        camera.fov = old.fov;
+        camera.updateProjectionMatrix();
+        lines.forEach((o, i) => (o.visible = vis[i]));
+        this.shadowHalf = undefined;
+        this.renderWith = undefined;
+        this.sway(null);
+      },
+    };
+  }
+
+  private swayBase = new Map<string, { y: number; q: THREE.Quaternion }>();
+  /** Les modules suivent doucement la houle (visite seulement) ; null remet tout à plat. */
+  sway(h: ((x: number, z: number) => number) | null) {
+    if (!h) {
+      for (const [uid, b] of this.swayBase) {
+        const o = this.objs.get(uid);
+        if (!o) continue;
+        o.root.position.y = b.y;
+        o.root.quaternion.copy(b.q);
+      }
+      this.swayBase.clear();
+      return;
+    }
+    const tilt = new THREE.Quaternion(),
+      n = new THREE.Vector3(),
+      up = new THREE.Vector3(0, 1, 0);
+    for (const m of this.store.project.modules) {
+      const o = this.objs.get(m.uid);
+      if (!o) continue;
+      let b = this.swayBase.get(m.uid);
+      if (!b) this.swayBase.set(m.uid, (b = { y: o.root.position.y, q: o.root.quaternion.clone() }));
+      const e = 1.2;
+      o.root.position.y = b.y + h(m.x, m.z);
+      n.set(-(h(m.x + e, m.z) - h(m.x - e, m.z)) / (2 * e), 1, -(h(m.x, m.z + e) - h(m.x, m.z - e)) / (2 * e)).normalize();
+      o.root.quaternion.copy(tilt.setFromUnitVectors(up, n)).multiply(b.q);
+    }
+  }
+
   private setupEnvironment() {
     const sky = new Sky();
     sky.scale.setScalar(4000);
@@ -180,13 +329,14 @@ export class Viewport {
     const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(40), THREE.MathUtils.degToRad(200));
     u.sunPosition.value.copy(sunDir);
     this.scene.add(sky);
+    this.skyDome = sky;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
     envScene.add(sky.clone());
     this.scene.environment = pmrem.fromScene(envScene as any).texture;
 
-    this.scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x2a5a78, 0.6));
+    this.scene.add(this.hemi);
     this.sunOffset.copy(sunDir).multiplyScalar(150);
     this.sun.position.copy(this.sunOffset);
     this.sun.castShadow = true;
@@ -374,7 +524,7 @@ export class Viewport {
     pole.position.y = 3.4;
     const cloth = new THREE.Mesh(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 6.7, 0), new THREE.Vector3(3.4, 5.85, 0), new THREE.Vector3(0, 5, 0)]),
-      new THREE.MeshStandardMaterial({ color: 0xc8d400, side: THREE.DoubleSide, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0xffd21f, side: THREE.DoubleSide, roughness: 0.6 }),
     );
     cloth.geometry.computeVertexNormals();
     const base = offshore
@@ -410,10 +560,10 @@ export class Viewport {
       }
       if (!o) o = this.createObj(m);
       o.root.position.set(m.x, 0, m.z);
-      o.root.rotation.y = m.rot;
+      setYaw(o.root, m.rot);
       const flag = derived.flagged.get(m.uid);
       const sel = selection.has(m.uid);
-      const lm = o.outline.material as THREE.LineBasicMaterial;
+      const lm = (o.outline.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       o.outline.visible = sel || flag === 'error' || flag === 'warning';
       lm.color.setHex(sel ? COLORS.selected : flag === 'error' ? COLORS.error : COLORS.warning);
       this.updateOverlays(m, o);
@@ -427,23 +577,18 @@ export class Viewport {
     this.updateBuoys();
     this.updateAnchors();
     this.updateWatch();
+    this.updateSteps();
+    this.updateSwim();
   }
 
   private createObj(m: Placed): ModObj {
     const s = spec(m.type);
     const root = new THREE.Group();
     root.userData.uid = m.uid;
-    const model = (this.realistic ? realModel(s) : null) ?? buildModel(s);
+    const model = buildModel(s);
     model.traverse((c) => (c.userData.uid = m.uid));
     root.add(model);
-    const pts = [
-      [-s.L / 2, -s.W / 2],
-      [s.L / 2, -s.W / 2],
-      [s.L / 2, s.W / 2],
-      [-s.L / 2, s.W / 2],
-    ].map(([x, z]) => new THREE.Vector3(x, 0.25, z));
-    const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COLORS.selected, depthTest: false }));
-    outline.renderOrder = 10;
+    const outline = selectionFrame(s.L, s.W);
     root.add(outline);
     const overlays = new THREE.Group();
     root.add(overlays);
@@ -485,9 +630,11 @@ export class Viewport {
    * Zones de surveillance : du poste sélectionné, ou de tous les postes si le calque est activé.
    * Calcul différé de 120 ms (pendant un glisser, la carte se met à jour une fois le geste posé).
    */
+  /** Affichage des zones de surveillance permis (My Park Max). */
+  watchZones = true;
   private updateWatch() {
     const { project, selection } = this.store;
-    const watches = project.modules.filter((m) => spec(m.type).role === 'watch' && (this.opts.watch || selection.has(m.uid)));
+    const watches = project.modules.filter((m) => this.watchZones && spec(m.type).role === 'watch' && (this.opts.watch || selection.has(m.uid)));
     const key = watches.length ? JSON.stringify([watches.map((w) => w.uid), project.modules.map((m) => [m.type, m.x, m.z, m.rot])]) : '';
     if (key === this.watchKey) return;
     this.watchKey = key;
@@ -547,10 +694,94 @@ export class Viewport {
     }
   }
 
+  /** Marches de remontée : elles sont sous l'eau, un repère à la surface les montre (rouge si l'eau devant est prise). */
+  private updateSteps() {
+    this.stepGroup.clear();
+    if (!this.opts.steps) return;
+    const { project } = this.store;
+    for (const s of parkSteps(project.modules, project.site)) {
+      const w = Math.min(1.5, s.step.w),
+        l = 1.3;
+      const mesh = new THREE.Mesh(STEP_GEO, stepMats()[s.open ? 'open' : 'shut']);
+      mesh.scale.set(l, 1, w);
+      const k = s.step.out * 0.35 + l / 2 - (s.step.out + 0.35);
+      mesh.position.set(s.x + s.dx * k, 0.05, s.z + s.dz * k);
+      mesh.rotation.y = Math.atan2(-s.dz, s.dx);
+      mesh.renderOrder = 6;
+      this.stepGroup.add(mesh);
+    }
+  }
+
+  /** Carte de nage : vert à côté d'une marche, orange au loin, rouge dans une eau fermée sans marche. */
+  private updateSwim() {
+    const { project } = this.store;
+    const key = this.opts.swim && project.modules.length ? JSON.stringify([project.modules.map((m) => [m.type, m.x, m.z, m.rot]), project.site.outline ?? [project.site.length, project.site.width]]) : '';
+    if (key === this.swimKey) return;
+    this.swimKey = key;
+    clearTimeout(this.swimTimer);
+    const drop = () => {
+      for (const c of [...this.swimGroup.children] as THREE.Mesh[]) {
+        this.swimGroup.remove(c);
+        c.geometry.dispose();
+        (c.material as THREE.MeshBasicMaterial).map?.dispose();
+        (c.material as THREE.Material).dispose();
+      }
+    };
+    if (!key) return drop();
+    this.swimTimer = window.setTimeout(() => {
+      drop();
+      const { grid } = reboard(project.modules, project.site, 8);
+      const outline = siteOutline(project.site);
+      const canvas = document.createElement('canvas');
+      canvas.width = grid.w;
+      canvas.height = grid.h;
+      const ctx = canvas.getContext('2d')!;
+      const img = ctx.createImageData(grid.w, grid.h);
+      for (let n = 0; n < grid.d.length; n++) {
+        const v = grid.d[n];
+        if (v < 0 || !insideSite({ x: grid.x0 + ((n % grid.w) + 0.5) * grid.cell, z: grid.z0 + (Math.floor(n / grid.w) + 0.5) * grid.cell }, outline)) continue;
+        // la carte s'efface à ses bords
+        const i = n % grid.w,
+          j = Math.floor(n / grid.w);
+        const fade = Math.min(1, Math.min(i, j, grid.w - 1 - i, grid.h - 1 - j) / 9);
+        if (v === Infinity) img.data.set([225, 29, 46, 165], n * 4);
+        else {
+          const t = Math.max(0, Math.min(1, (v - 5) / (RULES.maxSwim - 5)));
+          img.data.set([40 + 215 * t, 210 - 60 * t, 120 - 100 * t, (70 + 85 * t) * fade], n * 4);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.LinearFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const W = grid.w * grid.cell,
+        H = grid.h * grid.cell;
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(grid.x0 + W / 2, 0.035, grid.z0 + H / 2);
+      plane.renderOrder = 3;
+      this.swimGroup.add(plane);
+    }, 120);
+  }
+
   private updateAnchors() {
     this.anchorGroup.clear();
     if (!this.opts.anchors) return;
-    for (const a of computeAnchors(this.store.project.modules)) {
+    const { modules, site } = this.store.project;
+    const anchors = computeAnchors(modules, site);
+    const cables = anchors.flatMap((a) => a.cables.map((c) => ({ c, a, len: Math.hypot(a.x - c.x, a.z - c.z) }))).filter((k) => k.len > 0.05);
+    const lines = new THREE.InstancedMesh(CABLE_GEO, CABLE_MAT, cables.length);
+    const at = new THREE.Object3D();
+    cables.forEach(({ c, a, len }, i) => {
+      at.position.set((a.x + c.x) / 2, 0.06, (a.z + c.z) / 2);
+      at.rotation.y = -Math.atan2(a.z - c.z, a.x - c.x);
+      at.scale.set(len, 1, 1);
+      at.updateMatrix();
+      lines.setMatrixAt(i, at.matrix);
+    });
+    lines.frustumCulled = false;
+    this.anchorGroup.add(lines);
+    for (const a of anchors) {
       const m = new THREE.Mesh(ANCHOR_GEO, ANCHOR_MAT);
       m.position.set(a.x, 0.05, a.z);
       this.anchorGroup.add(m);
@@ -923,7 +1154,26 @@ export class Viewport {
     return { x: this.controls.target.x, z: this.controls.target.z };
   }
 
+  /** Largeur d'écran masquée à gauche par un panneau (px) : le parc est centré dans ce qui reste visible. */
+  private hidden = 0;
+  /** Décalage de la visée (m) qui recentre le parc à côté du panneau. */
+  private aside(px: number): THREE.Vector3 {
+    const { camera, controls } = this;
+    const el = this.renderer.domElement;
+    const wide = 2 * camera.position.distanceTo(controls.target) * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    camera.updateMatrixWorld();
+    return new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar((-wide * px) / 2 / Math.max(1, el.clientWidth));
+  }
+  /** Un panneau s'ouvre ou se ferme à gauche : la vue glisse d'autant, sans tourner ni zoomer. */
+  setAside(px: number) {
+    if (px === this.hidden) return;
+    const by = this.aside(px - this.hidden);
+    this.hidden = px;
+    this.glideTo(this.controls.target.clone().add(by));
+  }
+
   frameAll(top = false) {
+    this.glide = null;
     const mods = this.store.project.modules;
     const { site } = this.store.project;
     // lac vide : on cadre la zone de baignade près de la plage plutôt que tout le lac
@@ -946,12 +1196,26 @@ export class Viewport {
       }
       cx = (minX + maxX) / 2;
       cz = (minZ + maxZ) / 2;
-      r = Math.max(maxX - minX, maxZ - minZ) * 0.65 + 8;
+      // marge réduite en largeur d'écran, plus de recul en portrait (téléphone)
+      r = (Math.max(maxX - minX, maxZ - minZ) * 0.5 + 6) * Math.max(1, 1.15 / Math.max(0.4, this.camera.aspect * (1 - this.hidden / Math.max(1, this.renderer.domElement.clientWidth))));
     }
     this.controls.target.set(cx, 0, cz);
     if (top) this.camera.position.set(cx, r * 2.3, cz + 0.01);
     else this.camera.position.set(cx + r * 0.6, r * 1.1, cz + r * 1.6);
     this.controls.update();
+    if (this.hidden) {
+      const by = this.aside(this.hidden);
+      this.controls.target.add(by);
+      this.camera.position.add(by);
+      this.controls.update();
+    }
+  }
+
+  /** Zoom restant à appliquer (logarithme du rapport de distance), amorti sur quelques images. */
+  private dolly = 0;
+  /** Boutons + et − : `k` < 1 rapproche, > 1 éloigne. */
+  zoom(k: number) {
+    this.dolly += Math.log(k);
   }
 
   private glide: { t: number; from: THREE.Vector3; to: THREE.Vector3; cam: THREE.Vector3 } | null = null;
@@ -972,8 +1236,44 @@ export class Viewport {
   }
 
   screenshot(): string {
+    const intro = this.intro;
+    if (intro) this.poseIntro(Infinity); // l'image montre toujours le parc entier
     this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement.toDataURL('image/png');
+    const url = this.renderer.domElement.toDataURL('image/png');
+    if (intro) {
+      this.poseIntro(intro.t);
+      this.renderer.render(this.scene, this.camera);
+    }
+    return url;
+  }
+
+  /** Assemblage du parc : les modules sortent de l'eau l'un après l'autre, depuis l'entrée. */
+  private intro: { t: number; at: Map<string, number>; end: number } | null = null;
+  playIntro() {
+    const mods = this.store.project.modules;
+    if (mods.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const far = (m: Placed) => Math.hypot(m.x - mods[0].x, m.z - mods[0].z);
+    const max = Math.max(1, ...mods.map(far));
+    this.intro = { t: 0, at: new Map(mods.map((m) => [m.uid, (far(m) / max) * 0.95])), end: 1.5 };
+    this.poseIntro(0);
+  }
+  /** Met fin à l'assemblage : chaque module à sa place. */
+  endIntro() {
+    if (this.intro) this.poseIntro(Infinity);
+    this.intro = null;
+  }
+  private poseIntro(t: number) {
+    // repères et zones n'apparaissent qu'une fois le parc assemblé
+    for (const g of [this.stepGroup, this.swimGroup, this.watchGroup, this.buoyGroup, this.anchorGroup]) g.visible = t === Infinity;
+    for (const [uid, at] of this.intro!.at) {
+      const o = this.objs.get(uid);
+      if (!o) continue;
+      const k = Math.min(1, Math.max(0, (t - at) / 0.5));
+      const q = 1 - k;
+      o.root.visible = k > 0;
+      o.root.scale.setScalar(k === 1 ? 1 : Math.max(0.01, 1 - q * q * (2.6 * q - 1.6))); // dépasse un peu, puis se pose
+      o.root.position.y = -0.7 * q * q;
+    }
   }
 
   private resize() {
@@ -991,6 +1291,11 @@ export class Viewport {
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     this.onFrame?.(dt);
+    if (this.intro) {
+      this.intro.t += Math.min(dt, 0.05);
+      if (this.intro.t >= this.intro.end) this.endIntro();
+      else this.poseIntro(this.intro.t);
+    }
     if (this.glide) {
       const g = this.glide;
       g.t = Math.min(1, g.t + dt / 0.45);
@@ -1000,12 +1305,19 @@ export class Viewport {
       this.camera.position.copy(g.cam).add(d);
       if (g.t >= 1) this.glide = null;
     }
+    if (Math.abs(this.dolly) > 0.002) {
+      const s = this.dolly * Math.min(1, dt * 11);
+      this.dolly -= s;
+      const off = this.camera.position.clone().sub(this.controls.target);
+      off.setLength(Math.max(this.controls.minDistance, Math.min(this.controls.maxDistance, off.length() * Math.exp(s))));
+      this.camera.position.copy(this.controls.target).add(off);
+    }
     this.waterFx.update(dt);
     if (this.foam) this.foam.opacity = 0.4 + Math.sin(t * 1.3) * 0.15;
     if (this.controls.enabled) this.controls.update();
     // ombres : zone centrée sur le point visé, dimensionnée selon le zoom
     const tgt = this.controls.target;
-    const half = THREE.MathUtils.clamp(this.camera.position.distanceTo(tgt) * 0.75, 30, 160);
+    const half = this.shadowHalf ?? THREE.MathUtils.clamp(this.camera.position.distanceTo(tgt) * 0.75, 30, 160);
     const sc = this.sun.shadow.camera;
     if (sc.right !== half) {
       sc.left = -half;
@@ -1016,6 +1328,7 @@ export class Viewport {
     }
     this.sun.position.copy(tgt).add(this.sunOffset);
     this.sun.target.position.copy(tgt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.renderWith) this.renderWith(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 }

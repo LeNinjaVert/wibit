@@ -49,18 +49,48 @@ sortie de glisse (orange) ou réception de saut (rose). Exemples : 4 m devant un
 | R02 | Erreur | Tout module est à ≥ 3 m du rivage et des bords du plan d'eau. | `edgeMargin = 3` |
 | R03 | Erreur | La profondeur du site est ≥ la profondeur minimale du module (catalogue Wibit). | — |
 | R04 | Erreur | Les zones de glisse / réception sont dans le plan d'eau et vides de tout module. | — |
-| R05 | Erreur | Deux modules **non reliés** sont espacés d'au moins 1,5 m (risque de coincement). Les modules reliés au même connecteur sont exemptés. | `minGap = 1.5` |
+| R05 | Erreur | Deux modules **non reliés** sont espacés d'au moins 1,5 m (risque de coincement). Les modules reliés au même connecteur sont exemptés. Un virage compte pour son arc, pas pour le carré qui l'entoure. | `minGap = 1.5` |
 | R06 | Alerte | Deux ports proches (< 90 cm) mais non alignés : connexion mal posée. | `misalignTol = 0.9` |
 | R07 | Erreur | Un module modulaire n'est jamais isolé (sauf modules autonomes). | — |
 | R08 | Erreur | Chaque îlot de modules possède au moins un accès (Base, Step, StartGate ou module SUS). | — |
 | R09 | Alerte | Deux obstacles reliés n'ont pas plus de 1,5 m d'écart de hauteur : sinon insérer une Junction / plateforme. | `maxHeightStep = 1.5` |
 | R10 | Alerte | Pas plus de 4 obstacles enchaînés sans plateforme de repos, ni plus de 2 obstacles « experts » (difficulté ≥ 4) d'affilée. | `maxRun = 4`, `maxExpertRun = 2` |
-| R11 | Alerte | Lac : 1 poste de surveillance par 50 baigneurs, et 90 % de la surface du parc visible d'au moins un poste (portée 15 m + 4 m par mètre de hauteur, 30 m maxi ; angles morts derrière les modules plus hauts que la ligne de vue). Piscine : aucune tour de garde ni poste flottant, la surveillance se fait depuis la plage du bassin. | `usersPerWatch = 50`, `COVERAGE_TARGET = 0,9` |
+| R11 | Alerte | Lac : 1 poste de surveillance par 50 baigneurs, et 90 % de la surface du parc visible d'au moins un poste (portée 15 m + 4 m par mètre de hauteur, 30 m maxi ; angles morts derrière les modules plus hauts que la ligne de vue ; l'œil du sauveteur est à 1,6 m au-dessus du plateau, sous le parasol). Piscine : aucune tour de garde ni poste flottant, la surveillance se fait depuis la plage du bassin. | `usersPerWatch = 50`, `COVERAGE_TARGET = 0,9` |
 | R16 | Alerte | Postes de surveillance à moins de 8 m l'un de l'autre ; deux tours reliées directement. | `MIN_WATCH_SPACING_SMALL = 8` |
 | R12 | Alerte | Profil public : Enfants ≤ 2 m de haut et difficulté ≤ 2 ; Famille ≤ 3,5 m et difficulté ≤ 4. | `AUDIENCE_LIMITS` |
 | R13 | Info | Extrémité libre sur un obstacle : terminer par un TakeOff, un Slope ou un module de fin. | — |
 | R14 | Info | Au-delà de 60 places, une boucle InfinityLoop est recommandée (pas de goulet). | `loopAdvisedFrom = 60` |
 | R15 | Alerte | 1 accès pour 40 baigneurs. | `usersPerAccess = 40` |
+| R16 | Alerte | Une eau entourée de modules (l'intérieur d'une boucle) a au moins une marche : sinon, qui y tombe ne peut pas remonter. | — |
+| R17 | Info | Nage ≤ 25 m jusqu'à la marche la plus proche, en contournant les modules. | `maxSwim = 25` |
+| R18 | Alerte | 1,4 m d'eau libre devant chaque marche. | `STEP_CLEAR = 1.4` |
+
+### Marches de remontée (Step-Up System)
+
+La marche est une échelle en sangle, sous l'eau, entre deux lobes jaunes. Son emplacement sur chaque module
+(`src/catalog/steps.ts`) a été relevé sur les rendus officiels de la page « All modules » de Wibit :
+
+| Module | Marches |
+|---|---|
+| Step / Step 6 | 1 / 6, côté eau |
+| StartGate SUS | 5, côté eau |
+| Base SUS, ComeBack SUS | 2, une de chaque côté |
+| T-Connect SUS | 1, sur le côté sans connexion |
+| L-Connect SUS, R-Connect SUS | 2, une à l'extérieur et une à l'intérieur du virage |
+| Turn SUS | 1, à l'extérieur du virage |
+| WatchRaft | 2, réservées au sauveteur |
+| MatchBallArena, MultiClimb, RodeoSplash, SpeedSlide, StepSlide | 1 |
+
+Restent des hypothèses : la distance de 25 m et les 1,4 m d'eau libre (Wibit ne publie pas de valeur), et les
+faces que les rendus ne montrent pas (MatchBallArena, MultiClimb). Le LaunchGate n'a pas de marche. Les
+trampolines ont une échelle de corde, qui n'est pas comptée comme une marche.
+
+`src/core/reboard.ts` calcule la nage jusqu'à la marche la plus proche depuis chaque point de chute (tous les
+1,5 m le long des modules, et au milieu des zones de glisse et de saut). En piscine, le bord du bassin compte
+comme une sortie. Le générateur s'en sert pour échanger sur place un module contre une Base SUS, un T-Connect
+SUS ou un Turn SUS (`src/generator/reboarding.ts`, qui garantit aussi autant que possible une ligne de vitesse
+de trois modules) ; le bouton « Placer les marches » fait de
+même sur un parc dessiné à la main.
 
 ## 3. Règles de génération (bouton 🎲)
 
@@ -74,8 +104,9 @@ Branche   := port libre d'un connecteur → Obstacle{0..3} Fin
 Boucle    := T-Connect → A → Virage → M → Virage → Bas(avec Junction) → Virage → M → Virage → B → T
 ```
 
-1. **Accès sur le rivage** : StartGate SUS / Step 6 pour les grands parcs, Base SUS pour
-   les enfants, LaunchGate pour le sportif. Orienté vers le large.
+1. **Accès sur le rivage** : Step ou Step 6, StartGate SUS pour les grands parcs et le sportif.
+   Orienté vers le large. Une Base ou une Base SUS ne sert d'entrée qu'en dernier recours : au bout
+   d'un parcours, elle ferait une impasse.
 2. **Boucle InfinityLoop** (option) : rectangle fermé dont les côtés opposés ont la même
    longueur (modules de 3 / 6 m), accroché par un T-Connect SUS. La Junction du côté opposé
    sert de départ au parcours principal → pas de cul-de-sac, flux continu.
@@ -90,9 +121,11 @@ Boucle    := T-Connect → A → Virage → M → Virage → Bas(avec Junction) 
      posé est pénalisé, le même module deux fois de suite quasi exclu), MatchTrack favorisé
      en profil sportif.
 4. **Fins de parcours** : uniquement des modules `terminal` (Slope, TakeOff, ActionLoop,
-   Springboard, Wave, Mountain, EndRise). **Rien ne peut être posé après un toboggan** :
+   Springboard, Wave, Mountain, EndRise, TripleJump, TargetJump, Flip). **Rien ne peut être posé
+   après un toboggan ou un saut** :
    ces modules n'ont qu'une connexion, et leur zone de sortie doit être libre.
    Le grand toboggan demandé (Wave / Mountain / ActionLoop) est fortement prioritaire.
+   Un parc de 100 places ou plus en a au moins deux.
 5. **Branches** : les ports libres des jonctions sont développés en courtes branches
    (1 à 4 modules + fin) jusqu'à atteindre la capacité visée.
 6. **Culs-de-sac** : les extrémités libres d'obstacles reçoivent un Slope / TakeOff.
@@ -100,9 +133,10 @@ Boucle    := T-Connect → A → Virage → M → Virage → Bas(avec Junction) 
    accrochés aux connecteurs les plus éloignés des postes existants ; Steps ajoutés sur les
    jonctions pour atteindre 1 accès / 40 baigneurs.
 8. **Autonomes** (option) : 1 à 3 modules (Volley, Bouncer XXL, IceTower…) à distance du parc.
-9. **Sélection** : 14 variantes sont générées à partir de la graine ; la meilleure est
-   retenue selon un score (erreurs ≫ alertes ≫ écart à la capacité, variété, boucle et
-   grand toboggan présents). Même graine ⇒ même parc (partageable).
+9. **Sélection** : 14 variantes sont générées à partir de la graine. Les quatre meilleures reçoivent
+   leurs marches de remontée, puis la meilleure est retenue selon un score (erreurs ≫ alertes ≫ écart à
+   la capacité, note de conception `src/generator/quality.ts`, grand toboggan présent). Les choix sont
+   pondérés par l'entraînement (`src/generator/trained.json`, voir `scripts/train/parcs/LISEZMOI.md`). Même graine ⇒ même parc (partageable).
 
 ## 4. Stylo main levée
 

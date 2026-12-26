@@ -1,6 +1,8 @@
 import type { Site, Vec2 } from '../core/types';
 import { RULES } from '../rules/validate';
 import { Builder, SHAPE_LABELS, type GenParams, type OpenPort, type ParkShape } from './generator';
+import { moduleWeight } from './policy';
+import { learnedWeight, wantsRest, zoneFit } from './patterns';
 import type { Rng } from './rng';
 
 /*
@@ -91,13 +93,24 @@ export function straights(b: Builder, len: number): string[] | null {
   const seq: string[] = [];
   let rest = len;
   let prev: (typeof pool)[number] | null = null;
+  let run = 0;
+  const canRest = b.canUse('junction');
   for (let guard = 0; rest > 0 && guard < 40; guard++) {
+    // rythme des vrais parcs : une plateforme de repos après 1 ou 2 obstacles (pas en bout : un carrefour suit)
+    if (canRest && rest >= 6 && wantsRest(run, b.zone, b.rng.next())) {
+      seq.push('junction');
+      rest -= 3;
+      prev = null;
+      run = 0;
+      continue;
+    }
     const opts = pool.filter((s) => s.L <= rest && (!prev || (Math.abs(s.H - prev.H) < RULES.maxHeightStep && !(prev.role === 'tower' && s.role === 'tower'))));
     if (!opts.length) return null;
-    const s = b.rng.weightedOrder(opts.map((x) => ({ item: x, w: Math.exp(-Math.abs(x.diff - b.targetDiff)) * b.novelty(x.id) })))[0];
+    const s = b.rng.weightedOrder(opts.map((x) => ({ item: x, w: Math.exp(-Math.abs(x.diff - b.targetDiff)) * b.novelty(x.id) * (seq.includes(x.id) ? 0.15 : 1) * learnedWeight(x.id, prev?.id) * zoneFit(b.zone, x) * moduleWeight(b.p.audience, x.id, prev?.id) })))[0];
     seq.push(s.id);
     rest -= s.L;
     prev = s;
+    run++;
   }
   return rest === 0 ? seq : null;
 }

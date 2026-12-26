@@ -1,3 +1,5 @@
+import { alignedRot } from '../core/snap';
+import { placeSteps, speedLine } from './reboarding';
 import { MODULES, spec } from '../catalog/modules';
 import { angleOf, moduleOBB, obbDistance, obbOverlap, pointInOBB, snapTransform, worldPorts, zoneOBB, type OBB } from '../core/geometry';
 import { bounds, insideSite, obbInsideSite, outlineEdges, shoreEdges, siteOutline } from '../core/region';
@@ -7,7 +9,10 @@ import { isOffshore, snapToShore } from '../editor/flag';
 import type { Audience, ModuleSpec, Placed, Project, Site, Vec2 } from '../core/types';
 import { AUDIENCE_LIMITS, RULES, computeStats, edgeMarginOf, validate } from '../rules/validate';
 import { hashSeed, makeRng, type Rng } from './rng';
-import { linkFacing, tryNetwork } from './network';
+import { linkFacing, tryFlower, tryNetwork } from './network';
+import { ZONES, learnedWeight, readPatterns, wantsRest, zoneFit, zoneOrder, type Zone } from './patterns';
+import { BRANCHES, TRAILS, drawRecipe, moduleWeight, type Recipe, type Style } from './policy';
+import { parkQuality } from './quality';
 import { attemptShape } from './shapes';
 
 /*
@@ -54,17 +59,26 @@ export interface GenParams {
   shape?: ParkShape;
   /**
    * Parc en réseau de boucles reliées (carrefours, traverses, plusieurs chemins). Par défaut : toujours
-   * avec « boucle », et environ quatre parcs sur cinq sinon, sur lac (jamais en piscine ni en parcours chronométré).
+   * sur lac (jamais en piscine ni en parcours chronométré).
    */
   network?: boolean;
 }
 
-/** Style réseau retenu pour ces paramètres (voir GenParams.network). */
+/** Un parc sur lac se parcourt en boucle, sauf parcours chronométré ou demande contraire (voir GenParams.network). */
 export function wantsNetwork(site: Site, p: GenParams): boolean {
   if (p.course || site.kind === 'pool') return false;
-  if (p.network !== undefined) return p.network;
-  return p.loop || hashSeed(`${p.seed}-style`) % 100 < 80;
+  return p.network ?? true;
 }
+
+/** Plans possibles pour ces paramètres ; le générateur choisit entre eux selon ce qu'il a appris (policy.ts). */
+export function stylesFor(site: Site, p: GenParams): Style[] {
+  if (!wantsNetwork(site, p)) return [p.loop ? 'anneau' : 'libre'];
+  // pétales dès 80 baigneurs ; avec un stock imposé, il manque presque toujours les modules nécessaires
+  return p.capacity >= 80 && !p.stock ? ['petales', 'reseau', 'anneau'] : p.capacity >= 60 ? ['reseau', 'anneau'] : ['anneau'];
+}
+
+/** Part de chaque type de plan parmi les parcs proposés : la variété compte autant que la note. */
+const STYLE_MIX: Record<Style, number> = { reseau: 0.45, petales: 0.35, anneau: 0.2, libre: 1 };
 
 export type ParkShape = 'rectangle' | 'carre' | 'cercle' | 'ovale' | 'triangle';
 export const SHAPE_LABELS: Record<ParkShape, string> = { rectangle: 'Rectangle', carre: 'Carré', cercle: 'Cercle', ovale: 'Ovale', triangle: 'Triangle' };
@@ -125,6 +139,13 @@ export class Builder {
   readonly targetDiff: number;
   readonly maxRun: number;
   readonly log: string[] = [];
+  /** Choix de construction de cette tentative. */
+  recipe: Recipe | null = null;
+  /** Secteur en cours de construction : oriente le choix des modules (voir patterns.ts). */
+  zone: Zone | null = null;
+  /** Secteurs réellement posés, dans l'ordre. */
+  zonesDone: { zone: Zone; from: number; to: number }[] = [];
+  private zoneAt = 0;
 
   constructor(
     readonly site: Site,
@@ -138,6 +159,24 @@ export class Builder {
     this.targetDiff = Math.min(lim.maxDiff, 1 + (p.intensity - 1) * 0.9);
     this.maxRun = p.intensity >= 4 ? 4 : 3;
     this.stockLeft = new Map(Object.entries(p.stock ?? {}));
+  }
+
+  /** Passe au secteur suivant : du plus facile (près de l'accès) au plus relevé (vers le large). */
+  nextZone(): Zone {
+    const order = zoneOrder(this.p.audience, this.p.intensity);
+    this.zone = order[this.zoneAt++ % order.length];
+    return this.zone;
+  }
+
+  /** Construit `fn` dans une zone ; la zone n'est retenue que si des modules ont été posés. */
+  inZone<T>(zone: Zone | null, fn: () => T): T {
+    const before = this.zone,
+      from = this.mods.length;
+    this.zone = zone;
+    const out = fn();
+    if (zone && this.mods.length > from) this.zonesDone.push({ zone, from, to: this.mods.length });
+    this.zone = before;
+    return out;
   }
 
   /** Parc existant conservé tel quel : la génération part de ses connexions libres. */
@@ -336,6 +375,7 @@ export class Builder {
       let w = Math.exp(-Math.abs(s.diff - this.targetDiff) * 0.9) * this.novelty(s.id, prev?.id);
       if (s.role === 'tower') w *= 0.7;
       if (s.category === 'matchtrack') w *= this.p.audience === 'sport' ? 1.6 : 0.5;
+      w *= learnedWeight(s.id, prev?.id) * zoneFit(this.zone, s) * moduleWeight(this.p.audience, s.id, prev?.id);
       out.push({ item: s.id, w: w * this.stockBoost(s.id) });
     }
     return out;
@@ -370,6 +410,7 @@ export class Builder {
       if (this.p.course) w *= s.ports.length > 2 ? 0.15 : 2;
       if (prev && prev.H >= 2.4 && s.H >= 2.4) continue;
       if (s.diff > this.targetDiff + 1.5) w *= 0.3;
+      w *= moduleWeight(this.p.audience, s.id, prev?.id);
       out.push({ item: s.id, w: w * this.stockBoost(s.id) });
     }
     return out;
@@ -383,7 +424,7 @@ export class Builder {
       if (this.p.bigSlide && !this.bigSlidePlaced && BIG_SLIDES.slice(0, 3).includes(s.id)) w *= 25;
       if (!this.p.bigSlide && (s.id === 'wave' || s.id === 'mountain')) w = 0;
       if (s.id === 'endrise' && !this.mods.some((m) => spec(m.type).category === 'matchtrack')) w *= 0.2;
-      w *= this.novelty(s.id) + 0.3;
+      w *= (this.novelty(s.id) + 0.3) * moduleWeight(this.p.audience, s.id);
       out.push({ item: s.id, w: w * this.stockBoost(s.id) });
     }
     return out;
@@ -392,15 +433,12 @@ export class Builder {
   // ------------------------------------------------------------ construction
 
   placeEntry(): OpenPort | null {
-    const big = this.p.capacity >= 110;
-    const prefs =
-      this.p.audience === 'kids'
-        ? ['base-sus', 'step6', 'base']
-        : this.p.audience === 'sport' && this.allowed.some((s) => s.id === 'launchgate')
-          ? ['startgate-sus', 'launchgate', 'step6']
-          : big
-            ? ['startgate-sus', 'step6', 'base-sus']
-            : ['base-sus', 'step6', 'base', 'startgate-sus'];
+    // une vraie entrée, faite pour arriver de l'eau ou de la plage : la Base SUS, à deux raccords, se place
+    // dans le parcours et ne sert d'entrée que si rien d'autre n'est disponible
+    const small = this.p.capacity < 45;
+    const gate = this.p.audience !== 'kids' && (this.p.audience === 'sport' || this.rng.next() < (this.p.capacity >= 110 ? 0.75 : 0.4));
+    const prefs = small ? ['step', 'step6', 'base-sus', 'base'] : gate ? ['startgate-sus', 'step6', 'step', 'base-sus', 'base'] : ['step6', 'step', 'startgate-sus', 'base-sus', 'base'];
+    if (gate && this.p.audience === 'sport' && this.allowed.some((s) => s.id === 'launchgate')) prefs.splice(1, 0, 'launchgate');
     // accès du stock en priorité, puis préférences ; à défaut un connecteur disponible
     const stockEntries = [...this.stockLeft.entries()].filter(([id, n]) => n > 0 && (spec(id).role === 'entry' || spec(id).stepUp) && spec(id).ports.some((pp) => pp.id === 'b')).map(([id]) => id);
     let types = [...stockEntries, ...prefs].filter((t) => this.canUse(t));
@@ -486,7 +524,7 @@ export class Builder {
       }
       const clr = this.clearance(cur);
       let cands: string[];
-      if (run >= this.maxRun || (prev && prev.H >= 2.4 && prev.role !== 'connector') || clr < 4) {
+      if (run >= this.maxRun || (!this.p.course && wantsRest(run, this.zone, this.rng.next())) || (prev && prev.H >= 2.4 && prev.role !== 'connector') || clr < 4) {
         cands = this.rng.weightedOrder(this.connectorCandidates(prev, clr));
       } else {
         const obs = this.obstacleCandidates(prev, { expert });
@@ -733,9 +771,38 @@ export class Builder {
     return this.mods.filter((m) => !watches.some((w) => Math.hypot(w.x - m.x, w.z - m.z) <= RULES.watchRadius));
   }
 
+  /**
+   * Sorties courtes (toboggan, saut, départ) au départ des plateformes : dans les vrais parcs on en trouve
+   * à peu près une par boucle, réparties tout autour.
+   */
+  placeExits(target: number) {
+    const exits = () => this.mods.filter((m) => spec(m.type).role === 'terminal');
+    let have = exits().length;
+    for (let guard = 0; guard < 30 && have < target && !this.exhausted(); guard++) {
+      const done = exits();
+      const far = (f: OpenPort) => (done.length ? Math.min(...done.map((m) => Math.hypot(m.x - f.x, m.z - f.z))) : 0);
+      const pool = this.free.filter((f) => spec(this.mods.find((m) => m.uid === f.uid)!.type).role === 'connector' && this.clearance(f, 8) >= 6).sort((x, y) => far(y) - far(x));
+      if (!pool.length) return;
+      let ok = false;
+      for (const f of pool.slice(0, 8))
+        if (this.tryTerminal(f)) {
+          ok = true;
+          break;
+        }
+      if (!ok) return;
+      have++;
+    }
+  }
+
+  /** Remontées à bord : dans les vrais parcs, des marches sur environ une plateforme de repos sur deux. */
+  reboardTarget(): number {
+    if (this.budget || this.p.stock || this.p.course) return 0; // budget ou stock imposé : le minimum réglementaire
+    return Math.round(this.mods.filter((m) => spec(m.type).role === 'connector' && spec(m.type).H <= 1.2).length * 0.55);
+  }
+
   /** Accès supplémentaires (Step) sur les connecteurs pour fluidifier les entrées. */
-  placeAccesses(forCapacity = this.cap) {
-    const needed = Math.ceil(forCapacity / RULES.usersPerAccess);
+  placeAccesses(forCapacity = this.cap, atLeast = 0) {
+    const needed = Math.max(atLeast, Math.ceil(forCapacity / RULES.usersPerAccess));
     let have = this.mods.filter((m) => spec(m.type).role === 'entry' || spec(m.type).stepUp).length;
     const ports = this.rng.shuffle(this.free.filter((f) => spec(this.mods.find((m) => m.uid === f.uid)!.type).role === 'connector'));
     for (const f of ports) {
@@ -757,13 +824,19 @@ export class Builder {
     const n = count ?? this.rng.int(1, 3);
     for (let k = 0; k < n; k++) {
       const s = this.rng.pick(pool);
+      // autour du parc, à quelques brasses : jamais seul à l'autre bout du lac
+      const around = [...this.obbs.values()];
       const bb = bounds(this.outline);
-      for (let t = 0; t < 120; t++) {
+      for (let t = 0; t < 160; t++) {
+        const by = around.length ? this.rng.pick(around) : null;
+        const a = this.rng.next() * Math.PI * 2,
+          d = by ? Math.hypot(by.hx, by.hz) + Math.hypot(s.L, s.W) / 2 + 1 + this.rng.next() * (t < 100 ? 4 : 9) : 0;
         const tf = {
-          x: bb.minX + this.rng.next() * (bb.maxX - bb.minX),
-          z: bb.minZ + this.rng.next() * (bb.maxZ - bb.minZ),
+          x: by ? by.cx + Math.cos(a) * d : bb.minX + this.rng.next() * (bb.maxX - bb.minX),
+          z: by ? by.cz + Math.sin(a) * d : bb.minZ + this.rng.next() * (bb.maxZ - bb.minZ),
           rot: (this.rng.int(0, 3) * Math.PI) / 2,
         };
+        tf.rot += alignedRot(tf.x, tf.z, this.mods); // d'équerre avec le parc voisin
         const o = moduleOBB(tf, s, 2);
         if ([...this.obbs.values()].some((om) => obbOverlap(o, om, 0))) continue;
         if (this.fits(s, tf, null)) {
@@ -798,8 +871,11 @@ function flagEdges(outline: Vec2[], flag: Vec2) {
   return out;
 }
 
-function attempt(site: Site, p: GenParams, rng: Rng): Builder {
+/** Une tentative complète. */
+export function attempt(site: Site, p: GenParams, rng: Rng, style?: Style): Builder {
   const b = new Builder(site, p, rng);
+  const recipe = drawRecipe(rng, p.capacity, style ? [style] : stylesFor(site, p));
+  b.recipe = recipe;
   const entry = b.placeEntry();
   if (!entry) return b;
   let cur: OpenPort | null = entry;
@@ -839,14 +915,18 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
     }
     if (cur) {
       // réseau de boucles reliées (le plus souvent), sinon une boucle simple
-      const after = (net && rng.next() < 0.9 ? tryNetwork(b, cur, p.capacity) : null) ?? b.tryRing(cur);
+      // deux familles de plans : pétales autour d'un grand carrefour (SportsPark S à XL) ou boucles côte à côte
+      const start = cur;
+      const { style } = recipe;
+      const after = (style === 'petales' ? tryFlower(b, start, p.capacity) : null) ?? (net && style !== 'anneau' ? tryNetwork(b, start, p.capacity) : null) ?? b.tryRing(start) ?? (net && style === 'anneau' ? tryNetwork(b, start, p.capacity) : null);
       if (after) cur = after;
       else if (!b.isFree(cur)) cur = null;
     }
   }
 
-  // parcours principal (~65 % de la capacité)
-  if (cur) b.growTrail(cur, 30, p.capacity * 0.65);
+  // parcours principal
+  const trail = cur;
+  if (trail) b.inZone(b.nextZone(), () => b.growTrail(trail, 30, p.capacity * TRAILS[recipe.trail]));
   // surveillance réservée tôt, avant que les branches n'occupent toutes les connexions
   b.placeWatch(p.capacity);
   b.placeAccesses(p.capacity);
@@ -863,7 +943,8 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
       op = rng.pick(pool);
     }
     if (b.clearance(op) < 4) continue;
-    b.growTrail(op, rng.int(1, 4), p.capacity);
+    const from = op;
+    b.inZone(b.nextZone(), () => b.growTrail(from, rng.int(...BRANCHES[recipe.branch]), p.capacity));
   }
 
   // deux parcours qui se font face : on les relie (boucle de plus, autre chemin possible)
@@ -873,8 +954,22 @@ function attempt(site: Site, p: GenParams, rng: Rng): Builder {
   b.placeWatch();
   b.closeDeadEnds();
   b.placeWatch();
+  b.placeExits(Math.max(2, Math.min(6, Math.round(p.capacity / 35))));
+  b.placeAccesses(b.cap, b.reboardTarget());
+  describeZones(b);
   if (p.standalones) b.placeStandalones();
   return b;
+}
+
+/** Résumé lisible des secteurs du parc, pour le journal de génération. */
+function describeZones(b: Builder) {
+  const seen = new Set<Zone>();
+  for (const z of b.zonesDone) if (z.from < b.mods.length) seen.add(z.zone);
+  const list = [...seen].sort((x, y) => ZONES[x].level - ZONES[y].level);
+  if (list.length) b.log.push(`Secteurs : ${list.map((z) => `${ZONES[z].label.toLowerCase()} (niveau ${ZONES[z].level})`).join(', ')}.`);
+  const p = readPatterns(b.mods);
+  if (p.speedLine.modules >= 3) b.log.push(`Ligne de vitesse : ${p.speedLine.modules} modules bas à la suite, ${Math.round(p.speedLine.length)} m.`);
+  if (p.rests) b.log.push(`${p.rests} plateformes de repos, dont ${p.reboard} avec remontée à bord ; ${p.exits} sortie${p.exits > 1 ? 's' : ''} à l'eau.`);
 }
 
 export function scorePark(project: Project, target: GenParams): number {
@@ -882,13 +977,15 @@ export function scorePark(project: Project, target: GenParams): number {
   const issues = validate(project, graph);
   const stats = computeStats(project, graph);
   const errors = issues.filter((i) => i.level === 'error').length;
+  // les eaux fermées comptent dans la note de conception ; ici, une alerte de plus
   const warnings = issues.filter((i) => i.level === 'warning').length;
   const variety = new Set(project.modules.map((m) => m.type)).size;
   let s = errors * 1000 + warnings * 25;
   s += (Math.abs(stats.capacity - target.capacity) / target.capacity) * 150;
-  s -= variety * 3;
-  if ((target.loop || wantsNetwork(project.site, target)) && !target.course) s += stats.loops === 0 ? 60 : -Math.min(4, stats.loops) * 12; // plusieurs boucles = plusieurs chemins
+  if (target.course || target.shape) s -= variety * 3;
   if (target.course) s -= longestRun(project.modules) * 2; // parcours le plus long possible
+  // conception : circulation, rythme et secteurs des vrais parcs, variété, compacité, sorties et remontées
+  if (!target.course && !target.shape) s += (100 - parkQuality(project, graph, issues, stats).total) * 4;
   if (target.bigSlide && !project.modules.some((m) => BIG_SLIDES.slice(0, 3).includes(m.type))) s += 40;
   return s;
 }
@@ -952,9 +1049,11 @@ export function extendPark(site: Site, existing: Placed[], params: GenParams, at
     b.seed(existing);
     let guard = 0;
     while (!b.exhausted() && guard++ < 60) {
+      // jamais depuis un poste de surveillance ni un module posé à part : l'ajout serait détaché du parc
+      const joined = [...b.adj.values()].some((v) => v.size);
       const ports = b.free.filter((f) => {
         const role = spec(b.mods.find((m) => m.uid === f.uid)!.type).role;
-        return role !== 'terminal' && b.clearance(f) > 3;
+        return role !== 'terminal' && role !== 'watch' && (!joined || b.adj.get(f.uid)!.size > 0) && b.clearance(f) > 3;
       });
       if (!ports.length) break;
       // priorité aux jonctions, puis aux extrémités d'obstacles
@@ -993,20 +1092,39 @@ export function extendPark(site: Site, existing: Placed[], params: GenParams, at
   return { modules: best.b.mods.slice(existing.length), spent: best.b.spent, stockUsed: owned - left, score: best.score };
 }
 
+const rate = (b: Builder, site: Site, p: GenParams) => scorePark({ version: 1, name: '', site, audience: p.audience, modules: b.mods }, p) + resourceScore(b, p) + lineScore(b, site, p) + exitScore(b, site, p);
+
+/** Un parc de 60 places ou plus a une vraie ligne de vitesse : 3 modules bas à la suite. */
+const lineScore = (b: Builder, site: Site, p: GenParams) => (p.shape || site.kind === 'pool' || p.capacity < 60 ? 0 : 6 * (3 - Math.min(3, readPatterns(b.mods).speedLine.modules)));
+
+/** Un parc de 100 places ou plus a au moins deux sorties à l'eau : toboggan, saut, plongeoir. */
+const exitScore = (b: Builder, site: Site, p: GenParams) => (p.shape || site.kind === 'pool' || p.capacity < 100 ? 0 : 5 * (2 - Math.min(2, b.mods.filter((m) => spec(m.type).role === 'terminal').length)));
+
 export function generatePark(site: Site, params: GenParams, attempts = 14): GenResult {
   const base = hashSeed(params.seed);
   let best: { b: Builder; score: number } | null = null;
+  const tries: { b: Builder; score: number }[] = [];
   let found = 0;
-  for (let k = 0; k < (params.shape ? Math.min(attempts, params.shape === 'triangle' ? 8 : 4) : attempts); k++) {
+  // un seul type de plan par demande, tiré au sort : deux graines donnent deux parcs vraiment différents
+  const styles = stylesFor(site, params);
+  const style = makeRng(base ^ 0x5bd1).weightedOrder(styles.map((item) => ({ item, w: STYLE_MIX[item] })))[0];
+  // petit bassin : la plupart des départs se bloquent vite, on insiste
+  const tight = () => !params.shape && !params.budget && !params.stock && !tries.some((t) => t.b.mods.length >= 4 && t.b.cap >= params.capacity * 0.6);
+  for (let k = 0; k < (params.shape ? Math.min(attempts, params.shape === 'triangle' ? 8 : 4) : attempts) || (k < attempts * 4 && tight()); k++) {
     // forme : deux versions réussies suffisent pour choisir la meilleure
     if (params.shape && found >= 2) break;
     const rng = makeRng(base + k * 7919);
-    const b = params.shape ? attemptShape(site, params, rng) : attempt(site, params, rng);
+    const b = params.shape ? attemptShape(site, params, rng) : attempt(site, params, rng, style);
     if (!b.mods.length) continue;
     found++;
-    const project: Project = { version: 1, name: '', site, audience: params.audience, modules: b.mods };
-    const score = scorePark(project, params) + resourceScore(b, params);
-    if (!best || score < best.score) best = { b, score };
+    tries.push({ b, score: rate(b, site, params) });
+  }
+  // marches de remontée posées sur les meilleures tentatives, puis choix définitif
+  for (const t of tries.sort((x, y) => x.score - y.score).slice(0, 4)) {
+    if (!params.shape && !params.stock && t.b.mods.length >= 12) speedLine(t.b);
+    placeSteps(t.b);
+    const score = rate(t.b, site, params);
+    if (!best || score < best.score) best = { b: t.b, score };
   }
   if (!best && params.shape) {
     // forme impossible ici : parc libre, en le signalant
@@ -1075,7 +1193,7 @@ export function addToPark(site: Site, existing: Placed[], params: GenParams, wha
     const others = cur.filter((m) => same(m.type));
     return others.length ? Math.min(...others.map((m) => Math.hypot(m.x - x, m.z - z))) : 0;
   };
-  const tryTypes = (b: Builder, port: OpenPort) => types.slice(0, 6).some((t) => !!b.attach(t, port));
+  const tryTypes = (b: Builder, port: OpenPort) => types.slice(0, 14).some((t) => !!b.attach(t, port));
   for (let k = 0; k < count; k++) {
     let done = false;
     // 1. une connexion libre (hors fins de parcours et postes de surveillance), la plus éloignée des modules du même type
@@ -1151,6 +1269,34 @@ export function addToPark(site: Site, existing: Placed[], params: GenParams, wha
           done = true;
           break;
         }
+      }
+    }
+    // 4. un obstacle droit de 6 m remplacé par une Junction et une Base SUS : la Junction accueille le module
+    if (!done && probe.canUse('junction') && probe.canUse('base-sus')) {
+      const straights6 = cur
+        .filter((m) => {
+          const s = spec(m.type);
+          return s.role === 'obstacle' && s.L === 6 && s.ports.length === 2 && s.ports[0].dx * s.ports[1].dx < -0.99 && Math.abs(s.ports[0].z) < 0.01 && Math.abs(s.ports[1].z) < 0.01;
+        })
+        .sort((p, q) => farFrom(q.x, q.z) - farFrom(p.x, p.z));
+      for (const O of straights6.slice(0, 16)) {
+        for (const side of [-1.5, 1.5]) {
+          const b = new Builder(site, p2, rng);
+          b.seed(cur.filter((m) => m.uid !== O.uid));
+          const at = (d: number) => ({ x: O.x + Math.cos(O.rot) * d, z: O.z - Math.sin(O.rot) * d, rot: O.rot });
+          if (!b.fits(spec('junction'), at(side), null)) continue;
+          const j = b.place('junction', at(side));
+          if (!b.fits(spec('base-sus'), at(-side), j.uid)) continue;
+          const base = b.place('base-sus', at(-side));
+          const links = buildGraph(cur).adj.get(O.uid)!;
+          if ([...links].some((u) => !b.adj.get(j.uid)!.has(u) && !b.adj.get(base.uid)!.has(u))) continue;
+          if (b.portsOf(j.uid).some((q) => tryTypes(b, q))) {
+            cur = b.mods;
+            done = true;
+            break;
+          }
+        }
+        if (done) break;
       }
     }
     if (!done) break;

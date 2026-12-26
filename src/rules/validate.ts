@@ -1,5 +1,6 @@
+import { STEP_CLEAR, reboard } from '../core/reboard';
 import { ACCESSORIES, spec } from '../catalog/modules';
-import { moduleOBB, obbCorners, obbDistance, obbOverlap, zoneOBB } from '../core/geometry';
+import { footprint, moduleOBB, obbCorners, obbDistance, obbOverlap, zoneOBB } from '../core/geometry';
 import { obbInsideSite, siteOutline } from '../core/region';
 import { buildGraph, components, freePorts, loopCount, near, type ParkGraph } from '../core/graph';
 import { computeAnchors } from '../core/anchors';
@@ -32,6 +33,8 @@ export const RULES = {
   watchRadius: 25,
   /** Un accès (entrée / step-up) pour N baigneurs. */
   usersPerAccess: 40,
+  /** Nage jusqu'à une marche de remontée (m) : au-delà, on la signale. Repère de conception, pas une norme Wibit. */
+  maxSwim: 25,
   /** Au-delà de cette capacité, une boucle InfinityLoop est recommandée. */
   loopAdvisedFrom: 60,
   /** Tolérance d'alignement : ports proches mais non connectés. */
@@ -60,6 +63,8 @@ export interface Stats {
   islands: number;
   watchPosts: number;
   accesses: number;
+  /** Marches de remontée ouvertes aux baigneurs. */
+  steps: number;
   perimeter: Vec2[];
 }
 
@@ -69,7 +74,9 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
   const mods = project.modules;
   const { site } = project;
   const issues: Issue[] = [];
-  const add = (rule: string, level: Issue['level'], message: string, uids: string[] = []) => issues.push({ rule, level, message, uids });
+  const add = (rule: string, level: Issue['level'], message: string, uids: string[] = []) =>
+    // décimales à la française (« 3,5 m »)
+    issues.push({ rule, level, message: message.replace(/(\d)\.(\d)/g, '$1,$2'), uids });
   const obbs = new Map(mods.map((p) => [p.uid, moduleOBB(p, spec(p.type))]));
   const outline = siteOutline(site);
   const byUid = new Map(mods.map((p) => [p.uid, p]));
@@ -85,7 +92,9 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
       if (obbOverlap(oa, ob, 0.05)) {
         add('R01', 'error', `${spec(a.type).name} et ${spec(b.type).name} se chevauchent.`, [a.uid, b.uid]);
       } else if (!near(graph, a.uid, b.uid) && obbDistance(oa, ob) < RULES.minGap - 0.01) {
-        add('R05', 'error', `Écart de ${obbDistance(oa, ob).toFixed(1)} m entre ${spec(a.type).name} et ${spec(b.type).name} : risque de coincement (min. ${RULES.minGap} m).`, [a.uid, b.uid]);
+        // un virage n'occupe que son arc : on mesure l'écart sur l'emprise réelle
+        const gap = Math.min(...footprint(a, spec(a.type)).flatMap((x) => footprint(b, spec(b.type)).map((y) => obbDistance(x, y))));
+        if (gap < RULES.minGap - 0.01) add('R05', 'error', `Écart de ${gap.toFixed(1)} m entre ${spec(a.type).name} et ${spec(b.type).name} : risque de coincement (min. ${RULES.minGap} m).`, [a.uid, b.uid]);
       }
     }
   }
@@ -232,6 +241,19 @@ export function validate(project: Project, graph: ParkGraph = buildGraph(project
     add('R15', 'warning', `${stats.accesses} accès pour ${stats.capacity} baigneurs : ${accessNeeded} recommandé(s) (Step, Base SUS, modules SUS…).`);
   }
 
+  // R16 eau fermée sans marche / R17 marche trop loin / R18 marche bouchée
+  if (mods.length > 3) {
+    const r = reboard(mods, project.site);
+    for (const c of r.closed) {
+      if (c.falls < 2) continue;
+      const names = [...new Set(c.uids.map((u) => spec(byUid.get(u)!.type).name))];
+      add('R16', 'warning', `Eau fermée sans marche entre ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''} : qui tombe là ne peut pas remonter. Tournez une marche vers l'intérieur (Base SUS, T-Connect SUS).`, c.uids.sort((a, b) => Math.hypot(byUid.get(a)!.x - c.x, byUid.get(a)!.z - c.z) - Math.hypot(byUid.get(b)!.x - c.x, byUid.get(b)!.z - c.z)).slice(0, 3));
+    }
+    const far = r.falls.reduce((a, f) => (f.d < Infinity && f.d > a.d ? f : a), { uid: '', x: 0, z: 0, d: 0 });
+    if (far.d > RULES.maxSwim) add('R17', 'info', `${Math.round(far.d)} m à la nage depuis ${spec(byUid.get(far.uid)!.type).name} jusqu'à la marche la plus proche : ajoutez un Step ou un module SUS à côté.`, [far.uid]);
+    for (const s of r.steps) if (!s.open && s.public) add('R18', 'warning', `La marche de ${spec(byUid.get(s.uid)!.type).name} est bouchée : gardez ${STEP_CLEAR.toString().replace('.', ',')} m d'eau libre devant.`, [s.uid]);
+  }
+
   // dédoublonnage (R04/R05 peuvent apparaître 2 fois)
   const seen = new Set<string>();
   return issues.filter((i) => {
@@ -273,7 +295,6 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
   const mods = project.modules;
   let capacity = 0,
     price = 0,
-    anchors = 0,
     area = 0;
   let minX = Infinity,
     maxX = -Infinity,
@@ -283,7 +304,6 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
     const s = spec(p.type);
     capacity += s.role === 'watch' ? 0 : s.cap;
     price += s.price;
-    anchors += s.anchors;
     area += s.L * s.W;
     for (const c of obbCorners(moduleOBB(p, s))) {
       minX = Math.min(minX, c.x);
@@ -300,26 +320,35 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
     perim += Math.hypot(a.x - b.x, a.z - b.z);
   }
   const buoys = perimeter.length > 2 ? Math.ceil(perim / 4.5) : 0;
-  // ancres réellement posées (mutualisées entre modules voisins)
-  anchors = computeAnchors(mods).length;
+  // ancres réellement posées (mutualisées entre modules voisins) : calculées à la première lecture seulement,
+  // le générateur compare des centaines de parcs sans avoir besoin de leur prix complet
+  let count = -1;
+  const anchors = () => (count < 0 ? (count = computeAnchors(mods, project.site).length) : count);
   const lifejackets = Math.ceil(capacity * 1.2);
   const boats = mods.length ? 1 : 0;
-  const accessoriesPrice = anchors * ACCESSORIES.anchor.price + buoys * ACCESSORIES.buoy.price + lifejackets * ACCESSORIES.lifejacket.price + boats * ACCESSORIES.boat.price;
+  const accessories = () => anchors() * ACCESSORIES.anchor.price + buoys * ACCESSORIES.buoy.price + lifejackets * ACCESSORIES.lifejacket.price + boats * ACCESSORIES.boat.price;
   return {
     modules: mods.length,
     capacity,
     price,
-    anchors,
+    get anchors() {
+      return anchors();
+    },
     buoys,
     lifejackets,
-    accessoriesPrice,
-    total: price + accessoriesPrice,
+    get accessoriesPrice() {
+      return accessories();
+    },
+    get total() {
+      return price + accessories();
+    },
     area,
     footprint: mods.length ? { w: maxX - minX, d: maxZ - minZ } : { w: 0, d: 0 },
     loops: loopCount(mods, graph),
     islands: components(mods, graph).filter((c) => c.length > 1).length,
     watchPosts: mods.filter((p) => spec(p.type).role === 'watch').length,
     accesses: mods.filter((p) => spec(p.type).role === 'entry' || spec(p.type).stepUp).length,
+    steps: mods.reduce((a, p) => a + (spec(p.type).stepUp ? spec(p.type).steps.length : 0), 0),
     perimeter,
   };
 }

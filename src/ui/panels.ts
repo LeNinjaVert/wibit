@@ -6,7 +6,11 @@ import type { Store } from '../editor/store';
 import { accessoryRows, eur, num } from '../io/export';
 import { AUDIENCE_LIMITS, edgeMarginOf } from '../rules/validate';
 import { icon } from './icons';
-import { openModuleSheet } from './moduleSheet';
+import { openModuleSheet, type SheetOptions } from './moduleSheet';
+import { AXIS_LABEL, type Axis, type ParkScore } from '../core/score';
+import { tipAttrs } from './guide';
+import { rangeShort } from '../core/edition';
+import { isMax, priceText } from './access';
 
 export const thumbs = new Map<string, string>();
 
@@ -18,6 +22,9 @@ export const h = (html: string) => {
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const level = (n: number) => `<span class="level" title="Difficulté ${n}/5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 export const sizeOf = (s: ModuleSpec) => s.displaySize ?? `${num(s.L)} × ${num(s.W)} m`;
+/** Image d'un module en fond d'élément ; posée tout de suite si elle est prête, sinon dès qu'elle l'est (`showArt`). */
+export const moduleArt = (id: string) => `<i data-art="${id}"${thumbs.get(id) ? ` style="background-image:url(${thumbs.get(id)})"` : ''}></i>`;
+export const showArt = (id: string) => document.querySelectorAll<HTMLElement>(`[data-art="${id}"]`).forEach((e) => (e.style.backgroundImage = `url(${thumbs.get(id)})`));
 const thumbImg = (id: string) => (thumbs.get(id) ? `<img alt="" src="${thumbs.get(id)}">` : '');
 
 const SHORT_CAT: Record<Category, string> = {
@@ -63,7 +70,8 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
     const cats: (Category | 'all')[] = ['all', ...(Object.keys(CATEGORY_LABELS) as Category[])];
     for (const c of cats) {
       const n = c === 'all' ? list.length : list.filter((s) => s.category === c).length;
-      const b = h(`<button class="cat-tab ${cat === c ? 'on' : ''}">${c === 'all' ? 'Tous' : SHORT_CAT[c]}<small>${n}</small></button>`);
+      if (!n && cat !== c) continue; // famille sans module à proposer
+      const b = h(`<button class="chip cat-tab ${cat === c ? 'on' : ''}">${c === 'all' ? 'Tous' : SHORT_CAT[c]}<small>${n}</small></button>`);
       b.onclick = () => {
         cat = c;
         draw();
@@ -72,6 +80,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
     }
     grid.innerHTML = '';
     const shown = list.filter((s) => cat === 'all' || s.category === cat).sort((a, b) => a.name.localeCompare(b.name));
+    const sheet = (s: ModuleSpec): SheetOptions => ({ list: shown, hidePrice: !isMax(), onAdd: () => onAdd(s.id), optionsFor: sheet });
     if (!shown.length) grid.appendChild(h(`<div class="empty">Aucun module ne correspond.</div>`));
     for (const s of shown) {
       const card = h(`<button class="card ${fits(s) ? '' : 'unfit'}" draggable="true" data-id="${s.id}" title="${esc(s.desc)}">
@@ -82,7 +91,7 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
           </div>
         </button>`);
       // clic : la fiche du module (3D manipulable) ; glisser-déposer : directement dans la scène
-      card.onclick = () => openModuleSheet(s, { list: shown, onAdd: () => onAdd(s.id) });
+      card.onclick = () => openModuleSheet(s, sheet(s));
       card.addEventListener('dragstart', (e) => {
         e.dataTransfer?.setData('text/wibit-module', s.id);
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
@@ -126,21 +135,45 @@ export function initCatalog(store: Store, onAdd: (type: string) => void, onVisib
 
 // ------------------------------------------------ barre rapide
 
-export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: string) => void, onCatalog: () => void) {
+/** Quatre petits modules qui flottent et s'assemblent (décor du bouton « Parc surprise »). */
+/** Bulle dont les points de saisie sont des modules. */
+const BUBBLE = '<span class="bubble" aria-hidden="true"><i></i><i></i><i></i></span>';
+/** Exemples qui s'écrivent tour à tour sous « Écrivez votre parc » : assez rarement pour ne pas distraire. */
+const SAMPLES = ['un grand toboggan', 'pour 200 personnes', 'BONJOUR sur l’eau', 'encore plus sportif', 'moins de 300 000 €', 'un parc en cercle', 'pour des familles', 'ajoute un trampoline', 'MERCI sur l’eau'];
+const SAMPLE_EVERY = 9000;
+let sample = 0;
+export function writeSamples() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  window.setInterval(async () => {
+    const line = () => document.querySelector<HTMLElement>('.btn-write:not(.on) [data-sample]');
+    // rien ne change pendant que l'on écrit, ni derrière une fenêtre ouverte
+    const el = line();
+    if (!el || document.hidden || document.querySelector('dialog[open]')) return;
+    sample = (sample + 1) % SAMPLES.length;
+    await el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-in-out' }).finished.catch(() => {});
+    const now = line();
+    if (now) now.innerHTML = [...SAMPLES[sample]].map((c, i) => `<span style="animation-delay:${i * 60}ms">${esc(c)}</span>`).join('');
+  }, SAMPLE_EVERY);
+}
+
+export const BLOCKS = '<span class="blocks" aria-hidden="true"><i></i><i></i><i></i><i></i><u></u></span>';
+
+export function renderHotbar(recent: string[], catalogOpen: boolean, writing: boolean, onAdd: (t: string) => void, onCatalog: () => void) {
   const bar = document.getElementById('hotbar')!;
   bar.innerHTML = '';
-  const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" title="Catalogue (C)">${icon(catalogOpen ? 'x' : 'grid', 20)}<span>${catalogOpen ? 'Fermer' : 'Catalogue'}</span></button>`);
+  if (!catalogOpen)
+    bar.appendChild(
+      h(`<div class="gen-duo"><button class="btn-generate" data-action="random" ${tipAttrs('Parc surprise', 'Un parc complet et cohérent, inventé pour votre plan d’eau. Recommencez autant de fois que vous voulez.', 'G', 'top')}>${BLOCKS}<span class="gen-txt"><b>Parc surprise</b><small>en un clic</small></span></button><button class="gen-set" data-action="gen-settings" ${tipAttrs('Sur mesure', 'Public, capacité, ambiance : décrivez votre parc idéal, il se construit tout seul.', '', 'top')}>${icon('settings', 17)}<span>Sur mesure</span></button><button class="btn-write ${writing ? 'on' : ''}" aria-pressed="${writing}" data-action="write" ${tipAttrs('Écrivez votre parc', 'Décrivez votre parc, demandez une retouche ou posez une question. Ou écrivez un mot sur l’eau.', '', 'top')}>${BUBBLE}<span class="gen-txt"><b>Écrivez votre parc</b><small data-sample aria-hidden="true">${esc(SAMPLES[sample])}</small></span></button></div>`),
+    );
+  const cat = h(`<button class="slot-catalog ${catalogOpen ? 'on' : ''}" ${tipAttrs(catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module', catalogOpen ? '' : 'Ouvre le catalogue : choisissez un module, il se pose dans le parc.', 'C', 'top')}>${icon(catalogOpen ? 'x' : 'plus', 18)}<span>${catalogOpen ? 'Fermer le catalogue' : 'Ajouter un module'}</span></button>`);
   cat.onclick = onCatalog;
   bar.appendChild(cat);
   if (catalogOpen) return;
+  if (!recent.length) return;
   bar.appendChild(h(`<span class="vsep"></span>`));
-  if (!recent.length) {
-    bar.appendChild(h(`<span class="hint">Les modules que vous utilisez apparaîtront ici.</span>`));
-    return;
-  }
   recent.slice(0, 9).forEach((id, i) => {
     const s = spec(id);
-    const b = h(`<button class="slot" title="${esc(s.name)} — touche ${i + 1}"><span class="num">${i + 1}</span>${thumbImg(id)}</button>`);
+    const b = h(`<button class="slot" ${tipAttrs(s.name, `${sizeOf(s)}. Cliquez pour l’ajouter, ou glissez-le sur l’eau.`, String(i + 1), 'top')}><span class="slot-img">${thumbImg(id) || icon('package', 20)}</span><span class="slot-name">${esc(s.name)}</span></button>`);
     b.onclick = () => onAdd(id);
     b.draggable = true;
     b.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/wibit-module', id));
@@ -148,31 +181,70 @@ export function renderHotbar(recent: string[], catalogOpen: boolean, onAdd: (t: 
   });
 }
 
-// ------------------------------------------------ tableau de bord (devis + règles)
+// ------------------------------------------------ tableau de bord (prix + règles)
 
 let rulesOpen = false;
 let detailsOpen = false;
 let hudCollapsed = true; // replié par défaut : le prix et la capacité restent visibles
 
-export function renderHud(store: Store, onPick: (uids: string[]) => void, onQuote: () => void = () => {}) {
+export interface HudHandlers {
+  pick: (uids: string[]) => void;
+  /** Dossier imprimable du parc (professionnels). */
+  report: () => void;
+  /** En parler avec un conseiller (visiteurs et comptes ordinaires). */
+  quote: () => void;
+  /** Demande déjà envoyée pour ce parc. */
+  sent: boolean;
+  business: () => void;
+  fix: () => void;
+  /** Placer des marches de remontée là où l'on tombe à l'eau. */
+  steps: () => void;
+  toggled: () => void;
+  publish: () => void;
+}
+
+/** Anneau du score (0 à 100). */
+const ring = (s: ParkScore) => `<span class="score-ring" style="--p:${s.total}" title="Score du parc : ${s.total}/100"><b>${s.total}</b></span>`;
+
+export function renderHud(store: Store, score: ParkScore, on: HudHandlers) {
   const el = document.getElementById('hud')!;
   const st = store.derived.stats;
   const issues = store.derived.issues;
   const errors = issues.filter((i) => i.level === 'error').length;
   const warnings = issues.filter((i) => i.level === 'warning').length;
   const lvl = !st.modules ? 'info' : errors ? 'error' : warnings ? 'warning' : 'ok';
-  const label = !st.modules ? 'Aucun module' : errors ? `${errors} erreur${errors > 1 ? 's' : ''}${warnings ? ` · ${warnings} alerte${warnings > 1 ? 's' : ''}` : ''}` : warnings ? `${warnings} alerte${warnings > 1 ? 's' : ''}` : 'Parc conforme';
+  const label = !st.modules ? 'Aucun module' : errors ? `${errors} point${errors > 1 ? 's' : ''} à corriger` : warnings ? `Conforme, ${warnings} conseil${warnings > 1 ? 's' : ''}` : 'Parc conforme';
+  const again = () => {
+    renderHud(store, score, on);
+    on.toggled();
+  };
+  const max = isMax();
+  el.hidden = !st.modules; // rien à résumer sur un plan d'eau vide
+  // un professionnel garde son dossier ; un visiteur peut en parler à un conseiller
+  const talk = max
+    ? `<button class="hud-talk" data-a="talk">${icon('file', 15)}<span>Dossier du parc</span></button>`
+    : `<button class="hud-talk" data-a="talk" ${on.sent ? 'disabled' : ''}>${icon(on.sent ? 'check' : 'chat', 15)}<span>${on.sent ? 'Demande envoyée' : 'En parler à un conseiller'}</span></button>`;
+  const talkGo = max ? on.report : on.quote;
   el.classList.toggle('collapsed', hudCollapsed);
   if (hudCollapsed) {
-    el.innerHTML = `<button class="hud-pill" title="Déplier le tableau de bord"><span class="dot ${lvl}"></span><b>${eur(st.total)}</b><span>${st.capacity} pers.</span>${icon('chevron', 16)}</button>`;
+    el.innerHTML = `<button class="hud-pill" ${tipAttrs('Bilan du parc', 'Le détail, le score et les conseils pour l’améliorer.')}>${ring(score)}<span class="hud-sum"><b>${max ? eur(st.total) : rangeShort(st.total)}</b><small>${st.capacity} personnes · ${st.modules} modules</small></span>${icon('chevron', 16)}</button>
+      <div class="hud-foot"><button class="hud-state ${lvl}" data-a="state">${lvl === 'ok' ? icon('check', 14) : `<span class="dot ${lvl}"></span>`}<span>${label}</span></button>${talk}</div>
+      <button class="hud-biz" data-a="biz">${icon('chart', 15)}<span>Calculer la rentabilité</span>${icon('chevron', 14)}</button>`;
+    el.querySelector<HTMLElement>('[data-a=biz]')!.onclick = on.business;
+    el.querySelector<HTMLElement>('[data-a=talk]')!.onclick = talkGo;
+    el.querySelector<HTMLElement>('[data-a=state]')!.onclick = () => {
+      hudCollapsed = false;
+      rulesOpen = issues.length > 0;
+      again();
+    };
     el.querySelector<HTMLElement>('.hud-pill')!.onclick = () => {
       hudCollapsed = false;
-      renderHud(store, onPick, onQuote);
+      again();
     };
     return;
   }
   el.innerHTML = `
-    <div class="hud-total"><b>${eur(st.total)}</b><span>HT estimé</span><button class="icon-btn hud-fold" title="Replier">${icon('chevron', 16)}</button></div>
+    <div class="hud-total ${max ? '' : 'range'}"><b>${max ? priceText(st.total) : rangeShort(st.total)}</b><span>${max ? 'HT estimé' : 'HT, fourchette indicative'}</span><button class="icon-btn hud-fold" aria-label="Replier le bilan">${icon('chevron', 16)}</button></div>
     <div class="stats">
       <div class="stat"><b>${st.capacity}</b><span>personnes</span></div>
       <div class="stat"><b>${st.modules}</b><span>modules</span></div>
@@ -184,23 +256,44 @@ export function renderHud(store: Store, onPick: (uids: string[]) => void, onQuot
     const list = h(`<div class="issue-list"></div>`);
     for (const i of [...issues].sort((a, b) => order[a.level] - order[b.level])) {
       const b = h(`<button class="issue"><span class="dot ${i.level}"></span><span>${esc(i.message)}</span></button>`);
-      b.onclick = () => i.uids.length && onPick(i.uids);
+      b.onclick = () => i.uids.length && on.pick(i.uids);
       list.appendChild(b);
     }
     el.appendChild(list);
+    if (issues.some((i) => i.rule === 'R16' || i.rule === 'R17')) {
+      const f = h(`<div class="hud-fix"><button class="btn">${icon('waves', 15)} Placer les marches</button></div>`);
+      f.querySelector('button')!.onclick = on.steps;
+      el.appendChild(f);
+    }
+    if (errors) {
+      const f = h(`<div class="hud-fix"><button class="btn">${icon('wrench', 15)} Corriger automatiquement</button></div>`);
+      f.querySelector('button')!.onclick = on.fix;
+      el.appendChild(f);
+    }
   }
   if (st.modules) {
-    const q = h(`<div class="hud-cta"><button class="btn primary">Recevoir mon devis</button></div>`);
-    q.querySelector('button')!.onclick = onQuote;
+    el.appendChild(
+      h(`<div class="score"><div class="score-top">${ring(score)}<div><strong>${esc(score.level)}</strong><span>Score du parc sur 100</span></div></div>
+        <div class="score-axes">${(Object.keys(AXIS_LABEL) as Axis[]).map((a) => `<div title="${score.axes[a]} sur 25">${AXIS_LABEL[a]}<i style="--v:${score.axes[a]}"></i></div>`).join('')}</div>
+        ${score.tips[0] ? `<p class="score-tip">${esc(score.tips[0].text)}</p>` : ''}</div>`),
+    );
+    const more = h(`<div class="hud-more"><button class="btn" data-a="biz">${icon('chart', 16)} Rentabilité</button><button class="btn" data-a="pub">${icon('share', 16)} Publier</button></div>`);
+    more.querySelector<HTMLElement>('[data-a=biz]')!.onclick = on.business;
+    more.querySelector<HTMLElement>('[data-a=pub]')!.onclick = on.publish;
+    el.appendChild(more);
+    const q = h(`<div class="hud-cta">${talk}</div>`);
+    q.querySelector('button')!.onclick = talkGo;
     el.appendChild(q);
   }
-  const det = h(`<button class="link">${detailsOpen ? 'Masquer le détail' : 'Détail du devis'}</button>`);
-  det.onclick = () => {
-    detailsOpen = !detailsOpen;
-    renderHud(store, onPick, onQuote);
-  };
-  el.appendChild(det);
-  if (detailsOpen) {
+  if (max) {
+    const det = h(`<button class="link">${detailsOpen ? 'Masquer le détail' : 'Détail du prix'}</button>`);
+    det.onclick = () => {
+      detailsOpen = !detailsOpen;
+      again();
+    };
+    el.appendChild(det);
+  }
+  if (detailsOpen && max) {
     const acc = accessoryRows(st);
     el.appendChild(
       h(`<div class="details">
@@ -213,13 +306,17 @@ export function renderHud(store: Store, onPick: (uids: string[]) => void, onQuot
   }
   el.querySelector<HTMLElement>('.hud-fold')!.onclick = () => {
     hudCollapsed = true;
-    renderHud(store, onPick, onQuote);
+    again();
   };
   el.querySelector<HTMLElement>('[data-a=rules]')!.onclick = () => {
     rulesOpen = !rulesOpen;
-    renderHud(store, onPick, onQuote);
+    again();
   };
 }
+export const foldHud = () => (hudCollapsed = true);
+export const hudOpen = () => !hudCollapsed;
+/** Bilan déplié, points à corriger visibles. */
+export const openCheck = () => ((hudCollapsed = false), (rulesOpen = true));
 
 // ------------------------------------------------ inspecteur (sélection)
 
@@ -247,7 +344,7 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
   if (!sel.length) return;
   if (sel.length > 1) {
     const price = sel.reduce((a, m) => a + spec(m.type).price, 0);
-    el.innerHTML = `<div class="insp-head"><div><b>${sel.length} modules sélectionnés</b><div class="desc">${eur(price)} HT · glissez l'un d'eux pour tout déplacer, Suppr pour tout supprimer</div></div></div>`;
+    el.innerHTML = `<div class="insp-head"><div><b>${sel.length} modules sélectionnés</b><div class="desc">${isMax() ? `${eur(price)} HT · ` : ''}déplacez, pivotez ou dupliquez tout le groupe</div></div></div>`;
   } else {
     const m = sel[0];
     const s = spec(m.type);
@@ -255,25 +352,26 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
     const issues = store.derived.issues.filter((i) => i.uids.includes(m.uid) && i.level !== 'info');
     el.innerHTML = `
       <div class="insp-head">${thumbImg(s.id)}<div><b>${esc(s.name)}</b><div class="desc">${esc(s.desc)}</div></div></div>
-      <div class="chips">
-        <span class="chip"><b>${sizeOf(s)}</b></span><span class="chip">H <b>${num(s.H)} m</b></span>
-        <span class="chip">Prof. <b>${num(s.depth, 2)} m</b></span>
-        <span class="chip"><b>${s.role === 'watch' ? 'Surveillance' : s.cap + ' pers.'}</b></span>
-        <span class="chip">Connexions <b>${used}/${s.ports.length}</b></span>
-        <span class="chip"><b>${eur(s.price)}</b></span>
-        ${s.role === 'watch' ? `<span class="chip watch">Portée <b>${watchRange(s)} m</b></span><span class="chip watch">Voit <b>${Math.round(coverage(store.project.modules, [m]).ratio * 100)} %</b> du parc</span>` : ''}
-      </div>
-      ${s.role === 'watch' ? '<div class="note" style="margin-top:6px">Zone verte : eau visible depuis ce poste · rouge : angles morts derrière les modules hauts.</div>' : ''}
+      <dl class="facts">
+        <div><dt>Taille</dt><dd>${sizeOf(s)}</dd></div>
+        <div><dt>Hauteur</dt><dd>${num(s.H)} m</dd></div>
+        <div><dt>Eau nécessaire</dt><dd>${num(s.depth, 2)} m</dd></div>
+        <div><dt>${s.role === 'watch' ? 'Rôle' : 'Capacité'}</dt><dd>${s.role === 'watch' ? 'Surveillance' : `${s.cap} pers.`}</dd></div>
+        ${s.ports.length ? `<div><dt>Côtés reliés</dt><dd>${used} sur ${s.ports.length}</dd></div>` : ''}
+        ${s.stepUp ? `<div><dt>Marches</dt><dd>${s.steps.length}</dd></div>` : ''}
+        ${isMax() ? `<div><dt>Prix HT</dt><dd>${eur(s.price)}</dd></div>` : ''}
+        ${s.role === 'watch' && isMax() ? `<div><dt>Portée</dt><dd>${watchRange(s)} m</dd></div><div><dt>Parc visible</dt><dd>${Math.round(coverage(store.project.modules, [m]).ratio * 100)} %</dd></div>` : ''}
+      </dl>
+      ${s.role === 'watch' && isMax() ? '<div class="note" style="margin-top:6px">Zone verte : eau visible depuis ce poste · rouge : angles morts derrière les modules hauts.</div>' : ''}
       ${issues.length ? `<div class="issue-list">${issues.map((i) => `<div class="issue"><span class="dot ${i.level}"></span><span>${esc(i.message)}</span></div>`).join('')}</div>` : ''}
       ${officialVisual(s.id)}`;
   }
   const actions = h(`<div class="insp-actions">
-      <button class="icon-btn" data-a="l" title="Pivoter à gauche (R)">${icon('rotl', 18)}</button>
-      <button class="icon-btn" data-a="r" title="Pivoter à droite">${icon('rotr', 18)}</button>
-      <button class="icon-btn" data-a="dup" title="Dupliquer (Ctrl+D)">${icon('copy', 18)}</button>
-      <button class="icon-btn" data-a="focus" title="Centrer la vue (F)">${icon('focus', 18)}</button>
-      <span class="spacer"></span>
-      <button class="icon-btn danger" data-a="del" title="Supprimer (Suppr)">${icon('trash', 18)}</button>
+      <button data-a="l" ${tipAttrs('Pivoter à gauche', 'Un quart de tour. Maj+R tourne de 15°.', 'R', 'top')}>${icon('rotl', 18)}<span>Gauche</span></button>
+      <button data-a="r" ${tipAttrs('Pivoter à droite', 'Un quart de tour.', '', 'top')}>${icon('rotr', 18)}<span>Droite</span></button>
+      <button data-a="dup" ${tipAttrs('Dupliquer', 'Pose une copie juste à côté.', 'Ctrl+D', 'top')}>${icon('copy', 18)}<span>Dupliquer</span></button>
+      <button data-a="focus" ${tipAttrs('Centrer la vue', 'Rapproche la caméra de la sélection.', 'F', 'top')}>${icon('focus', 18)}<span>Centrer</span></button>
+      <button data-a="del" class="danger" ${tipAttrs('Supprimer', 'Retire la sélection du parc. Annuler la ramène.', 'Suppr', 'top')}>${icon('trash', 18)}<span>Supprimer</span></button>
     </div>`);
   actions.querySelector<HTMLElement>('[data-a=l]')!.onclick = () => hd.rotate(90);
   actions.querySelector<HTMLElement>('[data-a=r]')!.onclick = () => hd.rotate(-90);
@@ -285,11 +383,10 @@ export function renderInspector(store: Store, hd: InspectorHandlers) {
 
 // ------------------------------------------------ plan d'eau & public (panneau latéral)
 
-export function siteFlyout(store: Store, onChange: () => void): HTMLElement {
+export function siteFlyout(store: Store, onChange: () => void, gps = true): HTMLElement {
   const { site, audience } = store.project;
   const pool = site.kind === 'pool';
   const el = h(`<div>
-    <h3>${pool ? 'Bassin de piscine' : "Plan d'eau"}</h3>
     <div class="fields">
       <label class="field">Longueur${pool ? '' : ' (rivage)'}<input type="number" min="${pool ? 8 : 15}" max="400" step="${pool ? 0.5 : 1}" data-k="length" value="${site.length}"></label>
       <label class="field">Largeur<input type="number" min="${pool ? 6 : 15}" max="400" step="${pool ? 0.5 : 1}" data-k="width" value="${site.width}"></label>
@@ -297,7 +394,7 @@ export function siteFlyout(store: Store, onChange: () => void): HTMLElement {
       <label class="field">Public<select data-k="audience">${(Object.keys(AUDIENCE_LIMITS) as Audience[]).map((a) => `<option value="${a}" ${a === audience ? 'selected' : ''}>${AUDIENCE_LIMITS[a].label}</option>`).join('')}</select></label>
     </div>
     <div class="note">Dimensions en mètres. ${pool ? 'L’accès se fait depuis la plage dallée en bas de la scène' : 'La plage est en bas de la scène'} ; la ligne orange marque la distance de sécurité de ${String(edgeMarginOf(site)).replace(".", ",")} m aux bords.</div>
-    ${pool ? '' : `    <h3 style="margin-top:20px">Position GPS</h3>
+    ${pool || !gps ? '' : `    <h3 style="margin-top:20px">Position GPS</h3>
     <div class="fields">
       <label class="field">Latitude (centre)<input type="number" step="0.000001" data-g="lat" value="${site.geo?.lat ?? ''}" placeholder="45.899"></label>
       <label class="field">Longitude (centre)<input type="number" step="0.000001" data-g="lon" value="${site.geo?.lon ?? ''}" placeholder="6.129"></label>

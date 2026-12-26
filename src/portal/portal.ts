@@ -22,15 +22,18 @@ import {
   type UnitStatus,
 } from '../core/fleet';
 import { eur, num } from '../io/export';
-import { loadRealModels } from '../models/glb';
 import { renderThumbnails } from '../scene/thumbnails';
-import { account } from '../ui/account';
-import { LOGO, icon } from '../ui/icons';
+import { LITTLE_LIMITS } from '../core/edition';
+import { account, optinField } from '../ui/account';
+import { authForm } from '../ui/account';
+import { headArt, topBar } from '../ui/shell';
+import { isMax, priceText } from '../ui/access';
+import { icon } from '../ui/icons';
 import { parseInventory } from '../ui/season';
 
 /*
  * Espace client (/compte) : pages de gestion à part entière, sans le moteur 3D.
- *   Tableau de bord · Mes parcs (projets, devis) · Mes modules (registre et passeports) ·
+ *   Tableau de bord · Mes parcs (projets et leur avancement) · Mes modules (registre et passeports) ·
  *   Entretien (contrôles, renouvellements, historique) · Mon profil.
  * L'outil de conception reste à « / » ; un projet s'y ouvre avec /?park=ID.
  */
@@ -56,13 +59,18 @@ let parks: Park[] = [];
 let units: Unit[] = [];
 const thumbs = new Map<string, string>();
 
-const PARK_STATUS: Record<ParkStatus, string> = {
+/** Étapes d'un projet : un professionnel suit ses propres parcs, un particulier son échange avec CDLD. */
+const PRO_STATUS: Record<ParkStatus, string> = { draft: 'À l’étude', quote_requested: 'À l’étude', quote_sent: 'À l’étude', won: 'Retenu', lost: 'Abandonné' };
+const CLIENT_STATUS: Record<ParkStatus, string> = {
   draft: 'Brouillon',
-  quote_requested: 'Devis demandé',
-  quote_sent: 'Devis reçu',
+  quote_requested: 'Échange en cours',
+  quote_sent: 'Proposition reçue',
   won: 'Commandé',
   lost: 'Abandonné',
 };
+const parkStatus = (s: ParkStatus) => (isMax() ? PRO_STATUS : CLIENT_STATUS)[s];
+/** Statuts tels que le compte les voit : ceux de même nom ne font qu'un. */
+const sameStatus = (a: ParkStatus, b: ParkStatus) => parkStatus(a) === parkStatus(b);
 const UNIT_PILL: Record<UnitStatus, string> = { service: 's-won', repair: 's-quote_requested', stored: 's-projet', retired: 's-perdu' };
 
 // ------------------------------------------------------------ utilitaires
@@ -136,14 +144,13 @@ async function loadData() {
 function shell() {
   const u = account.user!;
   app.innerHTML = `
-    <header class="top">
-      <a class="mark" href="/" title="Ouvrir l'outil de conception"><span class="logo">${LOGO}</span><div>${APP_NAME}<br><small>Mon espace</small></div></a>
-      <div class="spacer"></div>
-      <span class="who">${esc(u.name || u.email)}${u.company ? ` · ${esc(u.company)}` : ''}</span>
-      ${account.isAdmin ? `<a class="btn" href="/admin">${icon('chart', 16)} Administration</a>` : ''}
-      <a class="btn" href="/">${icon('cube', 16)} Concevoir un parc</a>
-      <button class="btn" data-a="logout">${icon('logout', 16)} Déconnexion</button>
-    </header>
+    ${topBar(
+      'Mon espace',
+      `<span class="who">${esc(u.name || u.email)}${u.company ? ` · ${esc(u.company)}` : ''}</span>
+      ${account.isAdmin ? `<a class="btn" href="/admin">${icon('chart', 16)} <span>Administration</span></a>` : ''}
+      <button class="btn" data-a="logout">${icon('logout', 16)} <span>Déconnexion</span></button>
+      <a class="btn primary" href="/">${icon('cube', 16)} <span>Créer un parc</span></a>`,
+    )}
     <nav class="side"></nav>
     <main id="main"></main>`;
   app.querySelector<HTMLElement>('[data-a=logout]')!.onclick = () => {
@@ -159,8 +166,12 @@ function renderNav() {
   const items: [View, string, string, number?][] = [
     ['tableau', 'home', 'Tableau de bord'],
     ['parcs', 'folder', 'Mes parcs', parks.length],
-    ['modules', 'package', 'Mes modules', units.filter((u) => u.status !== 'retired').length],
-    ['entretien', 'wrench', 'Entretien', alerts],
+    ...(isMax()
+      ? ([
+          ['modules', 'package', 'Mes modules', units.filter((u) => u.status !== 'retired').length],
+          ['entretien', 'wrench', 'Entretien', alerts],
+        ] as [View, string, string, number][])
+      : []),
     ['profil', 'user', 'Mon profil'],
   ];
   nav.innerHTML = '';
@@ -169,12 +180,12 @@ function renderNav() {
     b.onclick = () => (location.hash = id);
     nav.appendChild(b);
   }
-  nav.appendChild(h(`<div class="side-foot"><a href="/">${icon('cube', 16)} Outil de conception</a><a href="/catalogue">${icon('grid', 16)} Catalogue des modules</a></div>`));
+  nav.appendChild(h(`<div class="side-foot"><a href="/">${icon('cube', 16)} Outil de conception</a><a href="/galerie">${icon('heart', 16)} Galerie des parcs</a><a href="/catalogue">${icon('grid', 16)} Catalogue des modules</a></div>`));
 }
 
 function go() {
   const v = (location.hash.slice(1) || 'tableau') as View;
-  view = ['tableau', 'parcs', 'modules', 'entretien', 'profil'].includes(v) ? v : 'tableau';
+  view = ['tableau', 'parcs', 'profil', ...(isMax() ? ['modules', 'entretien'] : [])].includes(v) ? v : 'tableau';
   renderNav();
   const main = document.getElementById('main')!;
   main.innerHTML = '';
@@ -200,20 +211,48 @@ function drawer(): { el: HTMLElement; close: () => void } {
   return { el, close };
 }
 
+function renderSimpleDashboard(main: HTMLElement) {
+  const u = account.user!;
+  const best = Math.max(0, ...parks.map((p) => p.stats?.capacity ?? 0));
+  main.innerHTML = `
+    <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
+    <p class="sub">Vos projets de parcs, au même endroit.</p>
+    <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+      <div class="kpi"><span>Parcs enregistrés</span><b class="num">${parks.length} sur ${LITTLE_LIMITS.parks}</b><small>${parks.length >= LITTLE_LIMITS.parks ? 'supprimez-en un pour en ajouter' : 'gardés en ligne'}</small></div>
+      <div class="kpi"><span>Votre plus grand parc</span><b class="num">${best || '—'}</b><small>places</small></div>
+      <div class="kpi"><span>Échanges en cours</span><b class="num">${parks.filter((p) => p.status === 'quote_requested' || p.status === 'quote_sent').length}</b><small>avec un conseiller</small></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>Derniers projets</h2><a class="btn sm" href="#parcs">Tous les projets</a></div><div data-recent></div></div>`;
+  fillRecent(main);
+}
+
 // ------------------------------------------------------------ tableau de bord
 
+/** Cinq derniers projets. */
+function fillRecent(main: HTMLElement) {
+  const recent = main.querySelector<HTMLElement>('[data-recent]')!;
+  if (!parks.length) recent.innerHTML = `<div class="empty">Aucun projet enregistré. <a href="/">Concevez votre premier parc</a>, puis enregistrez-le (Ctrl+S).</div>`;
+  else
+    recent.innerHTML = `<table class="compact"><tbody>${parks
+      .slice(0, 5)
+      .map((p) => `<tr><td><a class="strong" href="/?park=${p.id}">${esc(p.name)}</a><br><span class="muted">${parkKind(p)} · ${p.modules} modules · modifié le ${date(p.updated_at)}</span></td><td class="r num">${p.stats?.total ? priceText(p.stats.total) : '—'}</td><td>${parkPill(p.status)}</td></tr>`)
+      .join('')}</tbody></table>`;
+}
+
 function renderDashboard(main: HTMLElement) {
+  if (!isMax()) return renderSimpleDashboard(main);
   const u = account.user!;
   const active = units.filter((x) => x.status !== 'retired');
   const due = active.filter(checkDue);
   const repl = active.filter(toReplace);
-  const quotes = parks.filter((p) => p.status === 'quote_requested' || p.status === 'quote_sent');
+  const kept = parks.filter((p) => p.status === 'won');
+  const places = Math.max(0, ...parks.map((p) => p.stats?.capacity ?? 0));
   const season = nextSeason();
   main.innerHTML = `
     <h1>Bonjour${u.name ? ` ${esc(u.name.split(' ')[0])}` : ''}</h1>
     <p class="sub">Vos projets de parcs, vos modules et leur entretien, au même endroit.</p>
     <div class="kpis">
-      <div class="kpi"><span>Projets</span><b class="num">${parks.length}</b><small>${quotes.length} devis en cours · ${parks.filter((p) => p.status === 'won').length} commandé${parks.filter((p) => p.status === 'won').length > 1 ? 's' : ''}</small></div>
+      <div class="kpi"><span>Projets</span><b class="num">${parks.length}</b><small>${kept.length} retenu${kept.length > 1 ? 's' : ''} · ${places} places au plus grand</small></div>
       <div class="kpi"><span>Modules possédés</span><b class="num">${active.length}</b><small>${eur(fleetValue(units))} à neuf</small></div>
       <div class="kpi ${due.length ? 'accent' : ''}"><span>Contrôles à prévoir</span><b class="num">${due.length}</b><small>en retard ou dans les 30 jours</small></div>
       <div class="kpi ${repl.length ? 'accent' : ''}"><span>À remplacer</span><b class="num">${repl.length}</b><small>pour la saison ${season} ou ${season + 1}</small></div>
@@ -230,13 +269,7 @@ function renderDashboard(main: HTMLElement) {
         <a href="/catalogue" class="q">${icon('grid', 22)}<b>Catalogue</b><span>Les modules en 2D et en 3D</span></a>
       </div>
     </div>`;
-  const recent = main.querySelector<HTMLElement>('[data-recent]')!;
-  if (!parks.length) recent.innerHTML = `<div class="empty">Aucun projet enregistré. <a href="/">Concevez votre premier parc</a>, puis enregistrez-le (Ctrl+S).</div>`;
-  else
-    recent.innerHTML = `<table class="compact"><tbody>${parks
-      .slice(0, 5)
-      .map((p) => `<tr><td><a class="strong" href="/?park=${p.id}">${esc(p.name)}</a><br><span class="muted">${parkKind(p)} · ${p.modules} modules · modifié le ${date(p.updated_at)}</span></td><td class="r num">${p.stats?.total ? eur(p.stats.total) : '—'}</td><td>${parkPill(p.status)}</td></tr>`)
-      .join('')}</tbody></table>`;
+  fillRecent(main);
   const todo = main.querySelector<HTMLElement>('[data-todo]')!;
   const items: string[] = [];
   for (const x of due.sort((a, b) => (a.nextCheck ?? '').localeCompare(b.nextCheck ?? '')).slice(0, 5)) {
@@ -244,10 +277,9 @@ function renderDashboard(main: HTMLElement) {
     items.push(`<li class="${d < 0 ? 'late' : ''}">${icon('calendar', 16)}<span><b>Contrôle ${esc(modName(x.type))}</b>${x.serial ? ` · ${esc(x.serial)}` : ''}<br><span class="muted">${d < 0 ? `en retard de ${-d} j` : d === 0 ? "aujourd'hui" : `dans ${d} j`} · ${date(x.nextCheck)}</span></span></li>`);
   }
   if (repl.length) items.push(`<li>${icon('rotr', 16)}<span><b>${repl.length} module${repl.length > 1 ? 's' : ''} à remplacer</b><br><span class="muted">Usure estimée : à prévoir pour ${season} ou ${season + 1} · <a href="#entretien">voir le détail</a></span></span></li>`);
-  for (const p of parks.filter((x) => x.status === 'draft' && (x.stats?.total ?? 0) > 0).slice(0, 2))
-    items.push(`<li>${icon('file', 16)}<span><b>« ${esc(p.name)} »</b> sans devis<br><span class="muted">${eur(p.stats?.total ?? 0)} HT estimés · <a href="#parcs" data-quote="${p.id}">demander un devis</a></span></span></li>`);
+  for (const p of parks.filter((x) => (x.stats?.errors ?? 0) > 0 && x.status !== 'lost').slice(0, 2))
+    items.push(`<li>${icon('wrench', 16)}<span><b>« ${esc(p.name)} »</b> : ${p.stats!.errors} point${p.stats!.errors! > 1 ? 's' : ''} de règles à corriger<br><span class="muted"><a href="/?park=${p.id}">ouvrir le parc</a></span></span></li>`);
   todo.innerHTML = items.length ? `<ul class="todo">${items.join('')}</ul>` : '<div class="empty">Rien à signaler pour le moment.</div>';
-  todo.querySelectorAll<HTMLElement>('[data-quote]').forEach((a) => (a.onclick = (e) => (e.preventDefault(), requestQuote(parks.find((p) => p.id === Number(a.dataset.quote))!))));
   main.querySelector<HTMLElement>('[data-a=add]')!.onclick = (e) => {
     e.preventDefault();
     location.hash = 'modules';
@@ -257,13 +289,13 @@ function renderDashboard(main: HTMLElement) {
 
 // ------------------------------------------------------------ mes parcs
 
-const parkPill = (s: ParkStatus) => `<span class="pill s-${s}"><i></i>${PARK_STATUS[s]}</span>`;
+const parkPill = (s: ParkStatus) => `<span class="pill s-${s}"><i></i>${parkStatus(s)}</span>`;
 let parkFilter: 'all' | ParkStatus = 'all';
 let parkQuery = '';
 
 function renderParks(main: HTMLElement) {
   main.innerHTML = `
-    <h1>Mes parcs</h1><p class="sub">Vos projets enregistrés : ouvrez-les dans l'outil, demandez un devis, dupliquez une variante.</p>
+    <h1>Mes parcs</h1><p class="sub">Vos projets enregistrés : ouvrez-les dans l'outil, ${isMax() ? 'suivez leur avancement' : 'parlez-en à un conseiller'}, dupliquez une variante.</p>
     <div class="toolbar">
       <input type="search" placeholder="Rechercher un projet" value="${esc(parkQuery)}">
       <div class="chips"></div><span style="flex:1"></span>
@@ -272,8 +304,8 @@ function renderParks(main: HTMLElement) {
     </div>
     <div data-list></div>`;
   const chips = main.querySelector<HTMLElement>('.chips')!;
-  for (const [k, l] of [['all', 'Tous'], ...Object.entries(PARK_STATUS)] as [typeof parkFilter, string][]) {
-    const n = k === 'all' ? parks.length : parks.filter((p) => p.status === k).length;
+  for (const [k, l] of [['all', 'Tous'], ...(Object.keys(CLIENT_STATUS) as ParkStatus[]).filter((k, i, all) => all.findIndex((x) => sameStatus(x, k)) === i).map((k) => [k, parkStatus(k)])] as [typeof parkFilter, string][]) {
+    const n = k === 'all' ? parks.length : parks.filter((p) => sameStatus(p.status, k)).length;
     if (k !== 'all' && !n) continue;
     const c = h(`<button class="chip ${parkFilter === k ? 'on' : ''}">${l} <small>${n}</small></button>`);
     c.onclick = () => {
@@ -290,12 +322,12 @@ function renderParks(main: HTMLElement) {
   main.querySelector<HTMLElement>('[data-a=csv]')!.onclick = () =>
     download(
       'mes-parcs.csv',
-      csv([['Projet', 'Type', 'Modules', 'Capacité', 'Montant HT (€)', 'Statut', 'Créé le', 'Modifié le'], ...parks.map((p) => [p.name, parkKind(p), p.modules, p.stats?.capacity ?? '', p.stats?.total ?? '', PARK_STATUS[p.status], (p.created_at ?? '').slice(0, 10), p.updated_at.slice(0, 10)])]),
+      csv([['Projet', 'Type', 'Modules', 'Capacité', 'Montant HT (€)', 'Statut', 'Créé le', 'Modifié le'], ...parks.map((p) => [p.name, parkKind(p), p.modules, p.stats?.capacity ?? '', p.stats?.total ? (isMax() ? p.stats.total : priceText(p.stats.total)) : '', parkStatus(p.status), (p.created_at ?? '').slice(0, 10), p.updated_at.slice(0, 10)])]),
       'text/csv;charset=utf-8',
     );
   const list = main.querySelector<HTMLElement>('[data-list]')!;
   const draw = () => {
-    const rows = parks.filter((p) => (parkFilter === 'all' || p.status === parkFilter) && (!parkQuery || p.name.toLowerCase().includes(parkQuery)));
+    const rows = parks.filter((p) => (parkFilter === 'all' || sameStatus(p.status, parkFilter)) && (!parkQuery || p.name.toLowerCase().includes(parkQuery)));
     if (!parks.length) return void (list.innerHTML = `<div class="empty big">${icon('folder', 28)}<b>Aucun projet enregistré</b><span>Concevez un parc dans l'outil, puis enregistrez-le (Ctrl+S) : il apparaîtra ici.</span><a class="btn primary" href="/">Concevoir un parc</a></div>`);
     if (!rows.length) return void (list.innerHTML = '<div class="empty">Aucun projet ne correspond.</div>');
     const t = h(`<table><thead><tr><th>Projet</th><th class="r">Modules</th><th class="r">Capacité</th><th class="r">Montant HT</th><th>Statut</th><th>Modifié le</th><th></th></tr></thead><tbody></tbody></table>`);
@@ -304,7 +336,7 @@ function renderParks(main: HTMLElement) {
         <td><b>${esc(p.name)}</b><br><span class="muted">${parkKind(p)}${p.stats?.errors ? ` · <span class="warn">${p.stats.errors} point${p.stats.errors > 1 ? 's' : ''} de règles à corriger</span>` : ''}</span></td>
         <td class="r num">${p.modules}</td>
         <td class="r num">${p.stats?.capacity ? `${p.stats.capacity} pers.` : '—'}</td>
-        <td class="r num">${p.stats?.total ? eur(p.stats.total) : '—'}</td>
+        <td class="r num">${p.stats?.total ? priceText(p.stats.total) : '—'}</td>
         <td>${parkPill(p.status)}</td>
         <td>${date(p.updated_at)}</td>
         <td><div class="actions"><a class="btn sm primary" href="/?park=${p.id}">${icon('cube', 14)} Ouvrir</a></div></td>
@@ -328,25 +360,36 @@ function openPark(p: Park) {
     <div class="kpis mini">
       <div class="kpi"><span>Modules</span><b class="num">${p.modules}</b></div>
       <div class="kpi"><span>Capacité</span><b class="num">${p.stats?.capacity ?? '—'}</b><small>personnes</small></div>
-      <div class="kpi"><span>Montant estimé</span><b class="num">${p.stats?.total ? eur(p.stats.total) : '—'}</b><small>HT, produits à prévoir inclus</small></div>
+      <div class="kpi"><span>Montant estimé</span><b class="num">${p.stats?.total ? priceText(p.stats.total) : '—'}</b><small>HT, produits à prévoir inclus</small></div>
       <div class="kpi"><span>Règles</span><b class="num ${p.stats?.errors ? 'warn' : ''}">${p.stats?.errors ? `${p.stats.errors} erreur${p.stats.errors > 1 ? 's' : ''}` : 'Conforme'}</b><small>${p.stats?.warnings ?? 0} alerte${(p.stats?.warnings ?? 0) > 1 ? 's' : ''}</small></div>
     </div>
     <div class="btn-row">
       <a class="btn primary" href="/?park=${p.id}">${icon('cube', 15)} Ouvrir dans l'outil</a>
-      ${p.status === 'draft' ? `<button class="btn" data-a="quote">${icon('file', 15)} Demander un devis</button>` : ''}
+      ${isMax() ? `<label class="park-step">Avancement <select data-a="status">${(['draft', 'won', 'lost'] as ParkStatus[]).map((s) => `<option value="${s}" ${sameStatus(s, p.status) ? 'selected' : ''}>${parkStatus(s)}</option>`).join('')}</select></label>` : p.status === 'draft' ? `<button class="btn" data-a="quote">${icon('chat', 15)} En parler à un conseiller</button>` : ''}
       <button class="btn" data-a="rename">Renommer</button>
       <button class="btn" data-a="dup">${icon('copy', 15)} Dupliquer</button>
       <span style="flex:1"></span>
       <button class="btn danger" data-a="del">${icon('trash', 15)} Supprimer</button>
     </div>
-    ${p.quote?.requested_at ? `<section><h2>Demande de devis</h2><p>Envoyée le ${date(p.quote.requested_at)}${p.quote.total ? ` · montant du devis : <b>${eur(p.quote.total)} HT</b>` : ''}</p>${p.quote.message ? `<blockquote>${esc(p.quote.message)}</blockquote>` : ''}</section>` : ''}
+    ${!isMax() && p.quote?.requested_at ? `<section><h2>Votre échange avec un conseiller</h2><p>Envoyée le ${date(p.quote.requested_at)}${p.quote.total ? ` · proposition : <b>${eur(p.quote.total)} HT</b>` : ''}</p>${p.quote.message ? `<blockquote>${esc(p.quote.message)}</blockquote>` : ''}</section>` : ''}
     <section><h2>Composition</h2>${
       types.length
-        ? `<table class="compact"><thead><tr><th>Module</th><th class="r">Quantité</th><th class="r">Prix unitaire</th><th class="r">Total</th></tr></thead><tbody>${types
-            .map(([id, n]) => `<tr><td><div class="mod">${thumb(id, 40)}<b>${esc(modName(id))}</b></div></td><td class="r num">${n}</td><td class="r num">${eur(safeSpec(id)?.price ?? 0)}</td><td class="r num">${eur((safeSpec(id)?.price ?? 0) * n)}</td></tr>`)
+        ? `<table class="compact"><thead><tr><th>Module</th><th class="r">Quantité</th>${isMax() ? '<th class="r">Prix unitaire</th><th class="r">Total</th>' : ''}</tr></thead><tbody>${types
+            .map(([id, n]) => `<tr><td><div class="mod">${thumb(id, 40)}<b>${esc(modName(id))}</b></div></td><td class="r num">${n}</td>${isMax() ? `<td class="r num">${eur(safeSpec(id)?.price ?? 0)}</td><td class="r num">${eur((safeSpec(id)?.price ?? 0) * n)}</td>` : ''}</tr>`)
             .join('')}</tbody></table>`
         : '<div class="empty">Composition disponible après le prochain enregistrement du projet.</div>'
     }</section>`;
+  el.querySelector<HTMLSelectElement>('[data-a=status]')?.addEventListener('change', async (e) => {
+    const status = (e.target as HTMLSelectElement).value as ParkStatus;
+    try {
+      await account.call('PATCH', `/parks/${p.id}`, { status });
+      p.status = status;
+      toast(`« ${p.name} » : ${parkStatus(status).toLowerCase()}`);
+      go();
+    } catch (er) {
+      toast((er as Error).message);
+    }
+  });
   el.querySelector<HTMLElement>('[data-a=quote]')?.addEventListener('click', () => requestQuote(p, close));
   el.querySelector<HTMLElement>('[data-a=rename]')!.onclick = async () => {
     const name = prompt('Nouveau nom du projet', p.name)?.trim();
@@ -388,17 +431,17 @@ function openPark(p: Park) {
 
 function requestQuote(p: Park, after?: () => void) {
   const dlg = document.getElementById('dlg') as HTMLDialogElement;
-  dlg.innerHTML = `<div class="dlg-head"><h2>Demander un devis</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${eur(p.stats.total)} HT estimés` : ''}</p></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>Parler de ce parc</h2><p>« ${esc(p.name)} » · ${p.modules} modules · ${p.stats?.total ? `${priceText(p.stats.total)} HT estimés` : ''}</p>${headArt('bridge', 'tower', 'dome')}</div>
     <div class="dlg-body"><label class="field">Votre message (facultatif)<textarea rows="4" placeholder="Date d'ouverture souhaitée, accès au site, contraintes…"></textarea></label>
-    <p class="muted" style="margin:10px 0 0">Nos équipes vérifient l'implantation et vous envoient un devis personnalisé.</p></div>
-    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="send">Envoyer la demande</button></div>`;
+    <p class="muted" style="margin:10px 0 0">Un conseiller regarde l'implantation avec vous, et la chiffre si vous le souhaitez. C'est gratuit et sans engagement.</p></div>
+    <div class="dlg-foot"><button class="btn" data-a="cancel">Annuler</button><button class="btn primary" data-a="send">Envoyer</button></div>`;
   dlg.querySelector<HTMLElement>('[data-a=cancel]')!.onclick = () => dlg.close();
   dlg.querySelector<HTMLElement>('[data-a=send]')!.onclick = async () => {
     try {
       await account.call('POST', `/parks/${p.id}/quote-request`, { message: dlg.querySelector('textarea')!.value });
       p.status = 'quote_requested';
       dlg.close();
-      toast('Demande de devis envoyée');
+      toast('C’est envoyé : un conseiller vous répond très vite.');
       after?.();
       go();
     } catch (e) {
@@ -589,7 +632,9 @@ function renderModules(main: HTMLElement) {
       for (const u of rows) all.checked ? checked.add(u.id) : checked.delete(u.id);
       draw();
     };
-    list.replaceChildren(t);
+    const frame = h('<div class="register-wrap"></div>');
+    frame.appendChild(t);
+    list.replaceChildren(frame);
     drawBulk();
   };
   draw();
@@ -668,7 +713,7 @@ function printDoc(title: string, body: string) {
   const w = window.open('', '_blank');
   if (!w) return toast('Autorisez les fenêtres pop-up pour imprimer.');
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>
-    <style>body{font:12.5px/1.45 Inter,Arial,sans-serif;color:#0f172a;margin:28px}h1{color:#003865;margin:0 0 2px;font-size:22px}h2{color:#003865;font-size:14px;margin:22px 0 6px}p.s{color:#64748b;margin:0 0 14px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1dae5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f1f5f9}.r{text-align:right}img{float:right;width:170px}</style></head><body>${body}<script>window.onload=()=>window.print()</script></body></html>`);
+    <style>body{font:12.5px/1.45 Inter,Arial,sans-serif;color:#0f172a;margin:28px}h1{color:#003865;margin:0 0 2px;font-size:22px}h2{color:#003865;font-size:14px;margin:22px 0 6px}p.s{color:#5f6f85;margin:0 0 14px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d1dae5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f1f5f9}.r{text-align:right}img{float:right;width:170px}</style></head><body>${body}<script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();
 }
 
@@ -874,26 +919,27 @@ function renderMaintenance(main: HTMLElement) {
 function renderProfile(main: HTMLElement) {
   const u = account.user! as typeof account.user & { created_at?: string | null };
   main.innerHTML = `
-    <h1>Mon profil</h1><p class="sub">Vos coordonnées servent à vos devis et au suivi de vos projets par nos équipes.</p>
+    <h1>Mon profil</h1><p class="sub">${isMax() ? 'Vos coordonnées et l’accès à votre espace.' : 'Vos coordonnées servent au suivi de vos projets.'}</p>
     <div class="two">
       <div class="card"><h2>Coordonnées</h2><div class="fields">
         <label class="field full">E-mail<input value="${esc(u!.email)}" disabled></label>
         <label class="field full">Nom<input data-k="name" value="${esc(u!.name ?? '')}" autocomplete="name"></label>
         <label class="field full">Société / site<input data-k="company" value="${esc(u!.company ?? '')}" autocomplete="organization"></label>
         <label class="field full">Téléphone<input data-k="phone" type="tel" value="${esc(u!.phone ?? '')}" autocomplete="tel"></label>
+        ${optinField(u!.optin, isMax())}
       </div><div class="btn-row"><button class="btn primary" data-a="save">Enregistrer</button></div></div>
       <div class="card"><h2>Mot de passe</h2><div class="fields">
-        <label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>
+        ${u!.has_password === false ? '<p class="muted full">Vous vous connectez avec Google. Un mot de passe vous permettrait aussi d’entrer avec votre e-mail.</p>' : '<label class="field full">Mot de passe actuel<input data-k="password" type="password" autocomplete="current-password"></label>'}
         <label class="field full">Nouveau mot de passe<input data-k="newPassword" type="password" autocomplete="new-password" placeholder="8 caractères minimum"></label>
-      </div><div class="btn-row"><button class="btn" data-a="pw">Changer le mot de passe</button></div>
+      </div><div class="btn-row"><button class="btn" data-a="pw">${u!.has_password === false ? 'Créer un mot de passe' : 'Changer le mot de passe'}</button></div>
       <h2 style="margin-top:24px">Compte</h2>
       <p>Inscrit le ${date(u!.created_at ?? null)} · ${parks.length} projet${parks.length > 1 ? 's' : ''} · ${units.length} module${units.length > 1 ? 's' : ''}</p>
       <div class="btn-row"><button class="btn" data-a="export">${icon('download', 15)} Télécharger mes données (.json)</button><button class="btn" data-a="logout">${icon('logout', 15)} Se déconnecter</button></div></div>
     </div>`;
-  const v = (k: string) => main.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value;
+  const v = (k: string) => main.querySelector<HTMLInputElement>(`[data-k=${k}]`)?.value ?? '';
   main.querySelector<HTMLElement>('[data-a=save]')!.onclick = async () => {
     try {
-      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim() });
+      await account.updateProfile({ name: v('name').trim(), company: v('company').trim(), phone: v('phone').trim(), optin: main.querySelector<HTMLInputElement>('[name=optin]')!.checked });
       toast('Profil enregistré');
       shell();
       go();
@@ -904,8 +950,8 @@ function renderProfile(main: HTMLElement) {
   main.querySelector<HTMLElement>('[data-a=pw]')!.onclick = async () => {
     try {
       await account.updateProfile({ password: v('password'), newPassword: v('newPassword') });
-      main.querySelectorAll<HTMLInputElement>('input[type=password]').forEach((i) => (i.value = ''));
-      toast('Mot de passe changé');
+      renderProfile(main);
+      toast('Mot de passe enregistré');
     } catch (e) {
       toast((e as Error).message);
     }
@@ -919,38 +965,14 @@ function renderProfile(main: HTMLElement) {
 
 // ------------------------------------------------------------ connexion
 
-function loginScreen(err = '') {
-  let mode: 'login' | 'register' = 'login';
-  const draw = (e = err) => {
-    app.innerHTML = `<div class="login"><form>
-      <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;display:grid;place-items:center;background:#c8d400;color:#003865;border-radius:4px">${LOGO.replace('<svg', '<svg width="28" height="28"')}</span><div><b>${APP_NAME}</b><br><span class="muted">Mon espace</span></div></div>
-      <h1>${mode === 'login' ? 'Connexion' : 'Créer un compte'}</h1>
-      ${mode === 'register' ? '<label class="field">Nom<input name="name" required autocomplete="name"></label><label class="field">Société / site<input name="company" autocomplete="organization"></label><label class="field">Téléphone<input name="phone" type="tel" autocomplete="tel"></label>' : ''}
-      <label class="field">E-mail<input name="email" type="email" required autocomplete="email"></label>
-      <label class="field">Mot de passe<input name="password" type="password" required minlength="8" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"></label>
-      ${e ? `<div class="err">${esc(e)}</div>` : ''}
-      <button class="btn primary" type="submit">${mode === 'login' ? 'Se connecter' : 'Créer mon compte'}</button>
-      <button class="link" type="button" data-a="switch">${mode === 'login' ? 'Pas encore de compte ? Créer un compte' : "J'ai déjà un compte"}</button>
-      <a class="link" href="/">Revenir à l'outil de conception</a>
-    </form></div>`;
-    const form = app.querySelector('form')!;
-    app.querySelector<HTMLElement>('[data-a=switch]')!.onclick = () => {
-      mode = mode === 'login' ? 'register' : 'login';
-      draw('');
-    };
-    form.onsubmit = async (ev) => {
-      ev.preventDefault();
-      const fd = new FormData(form);
-      const g = (k: string) => String(fd.get(k) ?? '');
-      try {
-        await account.auth(mode, g('email'), g('password'), { name: g('name'), company: g('company'), phone: g('phone') });
-        void start();
-      } catch (er) {
-        draw((er as Error).message);
-      }
-    };
-  };
-  draw();
+function loginScreen(error?: string) {
+  app.innerHTML = '<div class="auth-page"></div>';
+  authForm(app.querySelector<HTMLElement>('.auth-page')!, () => void start(), {
+    title: 'Mon espace',
+    reason: 'Vos parcs, vos modules et vos échanges avec votre conseiller, au même endroit.',
+    onCancel: () => (location.href = '/'),
+    error,
+  });
 }
 
 // ------------------------------------------------------------ démarrage
@@ -974,11 +996,7 @@ async function start() {
   }
   shell();
   go();
-  // vignettes : modèles réalistes s'il y en a, puis rendus procéduraux
-  void loadRealModels((id) => MODULES.find((m) => m.id === id) ?? null, () => {
-    for (const id of [...thumbs.keys()]) thumbs.delete(id);
-    go();
-  });
 }
+account.onChange(() => document.querySelector('.side') && (shell(), go()));
 window.addEventListener('hashchange', () => account.loggedIn && go());
 void start();

@@ -467,6 +467,8 @@ function poolFittings(x0: number, x1: number, z0: number, z1: number, lanes: num
     const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.8 + rnd() * 1.2, 1), crowns[Math.floor(rnd() * 3)]);
     c.position.set(x, Y + h + 1.2, z);
     c.castShadow = true;
+    // remplacés par de vrais arbres pendant la visite
+    t.userData.plain = c.userData.plain = true;
     g.add(c);
   }
   return g;

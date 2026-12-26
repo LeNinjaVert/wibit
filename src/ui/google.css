@@ -1,0 +1,44 @@
+/* « Continuer avec Google » : le bouton vient de Google, on lui réserve sa place */
+.google-btn {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  color-scheme: light;
+}
+.google-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.google-or::before,
+.google-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.google-link {
+  padding: 14px 16px 16px;
+  border-radius: var(--r-card);
+  background: var(--sky);
+}
+.google-link p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.google-link .btn {
+  margin-top: 10px;
+}
+.google-err {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--red);
+}
+.quote-form .google-box {
+  margin-top: 16px;
+}

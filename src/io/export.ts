@@ -3,6 +3,7 @@ import type { Issue, Project } from '../core/types';
 import type { Stats } from '../rules/validate';
 import { AUDIENCE_LIMITS } from '../rules/validate';
 import { APP_NAME } from '../brand';
+import LOGO from '../ui/logo.svg?raw';
 
 export const eur = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
 export const num = (v: number, d = 1) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d }).format(v);
@@ -31,7 +32,12 @@ export function downloadJSON(p: Project) {
 export function parseProject(text: string): Project {
   const p = JSON.parse(text);
   if (p?.version !== 1 || !Array.isArray(p.modules) || !p.site) throw new Error('Fichier de projet invalide.');
-  for (const m of p.modules) spec(m.type); // lève si module inconnu
+  const finite = (...v: unknown[]) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  if (!finite(p.site.length, p.site.width, p.site.depth)) throw new Error('Plan d’eau illisible.');
+  for (const m of p.modules) {
+    spec(m.type); // lève si module inconnu
+    if (!finite(m.x, m.z, m.rot)) throw new Error('Position de module illisible.');
+  }
   return p;
 }
 
@@ -74,7 +80,7 @@ export function downloadCSV(p: Project, stats: Stats) {
   lines.push(['TOTAL HT (estimation)', '', '', '', String(stats.total)]);
   lines.push(['Capacité estimée', '', String(stats.capacity)]);
   const csv = '﻿' + lines.map((l) => l.map((c) => `"${(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-  download(`${slug(p.name)}-devis.csv`, csv, 'text/csv;charset=utf-8');
+  download(`${slug(p.name)}-modules.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 // ------------------------------------------------ lien de partage (projet encodé dans l'URL)
@@ -85,6 +91,9 @@ export function shareLink(p: Project): string {
     s: [p.site.length, p.site.width, p.site.depth],
     a: p.audience,
     m: p.modules.map((m) => [m.type, +m.x.toFixed(3), +m.z.toFixed(3), +m.rot.toFixed(4)]),
+    // bassin de piscine et forme du plan d'eau : sans eux, le parc partagé s'ouvrait sur un lac rectangulaire
+    ...(p.site.kind === 'pool' ? { k: 1 } : {}),
+    ...(p.site.outline ? { o: p.site.outline.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]) } : {}),
   };
   const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(compact))))
     .replace(/\+/g, '-')
@@ -102,7 +111,7 @@ export function projectFromHash(hash: string): Project | null {
     return {
       version: 1,
       name: c.n,
-      site: { length: c.s[0], width: c.s[1], depth: c.s[2] },
+      site: { length: c.s[0], width: c.s[1], depth: c.s[2], ...(c.k ? { kind: 'pool' as const } : {}), ...(Array.isArray(c.o) ? { outline: c.o.map((q: [number, number]) => ({ x: q[0], z: q[1] })) } : {}) },
       audience: c.a,
       modules: c.m.map((r: [string, number, number, number], i: number) => ({ uid: `m${i + 1}`, type: r[0], x: r[1], z: r[2], rot: r[3] })),
     };
@@ -111,7 +120,7 @@ export function projectFromHash(hash: string): Project | null {
   }
 }
 
-// ------------------------------------------------ devis imprimable (PDF via le navigateur)
+// ------------------------------------------------ dossier imprimable (PDF via le navigateur)
 
 export function printReport(p: Project, stats: Stats, issues: Issue[], image: string) {
   const w = window.open('', '_blank');
@@ -121,11 +130,12 @@ export function printReport(p: Project, stats: Stats, issues: Issue[], image: st
   const err = issues.filter((i) => i.level === 'error').length;
   const warn = issues.filter((i) => i.level === 'warning').length;
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(p.name)} — Devis</title>
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(p.name)} — Dossier du parc</title>
 <style>
 body{font:12px/1.45 Inter,system-ui,sans-serif;color:#14202e;margin:28px}
 h1{margin:0;font-size:22px} h2{font-size:14px;margin:22px 0 8px;text-transform:uppercase;letter-spacing:.05em;color:#0b5fae}
 .head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #ffc20e;padding-bottom:10px}
+.logo svg{display:block;width:52px;height:55px;margin-right:14px} .grow{flex:1}
 .muted{color:#637184} img{width:100%;border-radius:8px;margin-top:14px}
 table{width:100%;border-collapse:collapse} th,td{padding:6px 8px;border-bottom:1px solid #dde3ea;text-align:left}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums} tfoot td{font-weight:700;font-size:14px}
@@ -134,7 +144,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums} tfoot td{font-weig
 .note{font-size:10.5px;color:#637184;margin-top:18px}
 @media print{body{margin:12mm}}
 </style></head><body>
-<div class="head"><div><h1>${esc(p.name)}</h1><div class="muted">${APP_NAME} · ${new Date().toLocaleDateString('fr-FR')} · Public : ${AUDIENCE_LIMITS[p.audience].label}</div></div>
+<div class="head"><div class="logo">${LOGO}</div><div class="grow"><h1>${esc(p.name)}</h1><div class="muted">Dossier du parc · ${APP_NAME} · ${new Date().toLocaleDateString('fr-FR')} · Public : ${AUDIENCE_LIMITS[p.audience].label}</div></div>
 <div class="muted">Plan d'eau ${num(p.site.length)} × ${num(p.site.width)} m · profondeur ${num(p.site.depth)} m</div></div>
 <img src="${image}" alt="Vue 3D du parc">
 <div class="kpis">
