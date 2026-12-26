@@ -156,6 +156,24 @@
 .tool.phone {
   display: none;
 }
+/* barre complète (douze outils) sur un écran peu haut : tout reste visible sans défiler */
+@media (min-width: 761px) and (max-height: 860px) {
+  .toolrail:has(.tool:nth-of-type(13)) {
+    gap: 1px;
+    padding: 4px 0;
+  }
+  .toolrail:has(.tool:nth-of-type(13)) .tool {
+    min-height: 0;
+    padding: 4px 2px;
+    gap: 2px;
+  }
+  .toolrail:has(.tool:nth-of-type(13)) .tool-sep {
+    margin: 2px 0;
+  }
+  .toolrail:has(.tool:nth-of-type(13)) .tool-sep:last-of-type {
+    margin-top: auto;
+  }
+}
 .tool-sep:last-of-type {
   margin-top: auto;
   visibility: hidden;

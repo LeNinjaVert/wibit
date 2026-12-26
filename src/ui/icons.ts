@@ -49,6 +49,8 @@ const P: Record<string, string> = {
   file: `<path d="M5 2.5h9l5 5v14H5z" ${F}/><path d="M5 2.5h9l5 5v14H5zM14 2.5v5h5M8.5 13h7M8.5 17h5"/>`,
   image: `<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 17l5-5 4 4 3-3 6 6v1H3z" ${F}/><circle cx="16" cy="8.5" r="1.6" ${S}/>`,
   package: `<path d="M3 7.5L12 3l9 4.5-9 4.5z" ${F}/><path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5zM3 7.5L12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/>`,
+  blind: `<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" ${F}/><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM4 3l16 18"/><circle cx="12" cy="12" r="2.8"/>`,
+  swim: `<circle cx="18" cy="9" r="2.3" ${F}/><circle cx="18" cy="9" r="2.3"/><path d="M13.5 4.5L8 5.5l5.5 7M10.2 9L3.5 13M2 17c2.5 0 3.5-1.6 5-1.6S9.5 17 12 17s3.5-1.6 5-1.6 2.5 1.6 5 1.6M2 21c2.5 0 3.5-1.6 5-1.6S9.5 21 12 21s3.5-1.6 5-1.6 2.5 1.6 5 1.6"/>`,
   anchor: '<circle cx="12" cy="5" r="2.4"/><path d="M12 7.5V21M8 11h8M4 13a8 8 0 0016 0"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
   user: `<circle cx="12" cy="8" r="4" ${F}/><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>`,

@@ -4,6 +4,7 @@ import { alignedRot, attachTo, findSnap, freeSpot } from './core/snap';
 import type { Placed, Project } from './core/types';
 import { Store } from './editor/store';
 import { naturalOutline } from './core/region';
+import { anchorConflicts, computeAnchors } from './core/anchors';
 import { followStroke } from './generator/freehand';
 import { ACCESSORY_FACTOR, DEFAULT_PARAMS, SHAPE_LABELS, addToPark, extendPark, generatePark, type GenParams } from './generator/generator';
 import { addSteps, fixErrors, removeFromPark, replaceInPark, type EditResult } from './generator/edit';
@@ -739,6 +740,28 @@ const LAYERS: [keyof Viewport['opts'], string][] = [
   ['watch', 'Zones de surveillance et angles morts'],
 ];
 
+/** Contrôles de sécurité, dans la barre de gauche de la version complète. */
+const RAIL_LAYERS: (keyof Viewport['opts'])[] = ['watch', 'swim', 'anchors'];
+function toggleSafety(k: 'watch' | 'swim' | 'anchors') {
+  const { modules, site } = store.project;
+  const on = !viewport.opts[k];
+  if (on && !modules.length) return toast('Posez d’abord quelques modules sur l’eau.');
+  if (on && k === 'watch' && !modules.some((m) => spec(m.type).role === 'watch')) return toast('Aucun poste de surveillance dans ce parc : ajoutez-en un pour voir ses angles morts.');
+  viewport.opts[k] = on;
+  // deux cartes de couleurs superposées seraient illisibles : l'une remplace l'autre
+  if (on && k !== 'anchors') viewport.opts[k === 'watch' ? 'swim' : 'watch'] = false;
+  viewport.refreshOverlays();
+  refreshRail();
+  if (!on) return;
+  if (k === 'watch') toast('Vert : eau visible depuis un poste. Rouge : angle mort.', 5000);
+  else if (k === 'swim') toast('Vert : à côté d’une marche. Orange : plus loin à la nage. Rouge : eau fermée, sans marche.', 5000);
+  else {
+    const anchors = computeAnchors(modules, site);
+    const { crossings } = anchorConflicts(anchors, modules);
+    toast(`${anchors.length} ancres, ${crossings ? `${crossings} croisement${crossings > 1 ? 's' : ''} de câbles à reprendre` : 'aucun câble ne se croise'}. En rouge : l’ancre, en blanc : son câble.`, 5000);
+  }
+}
+
 /** Bandeau d'un panneau : ce qu'on y trouve, et de quoi le fermer. */
 function flyoutHead(name: string): HTMLElement | null {
   const { kind, length } = store.project.site;
@@ -963,7 +986,8 @@ function openFlyout(name: string) {
   }
   if (name === 'layers') {
     for (const [k, label] of LAYERS) {
-      if (!isMax() && (k === 'watch' || k === 'anchors')) continue;
+      // en version complète, ces trois-là sont directement dans la barre de gauche ; sinon, seule la distance à la nage est proposée
+      if (isMax() ? RAIL_LAYERS.includes(k) : k === 'watch' || k === 'anchors') continue;
       const row = h(`<button class="switch-row"><span>${label}</span><span class="switch ${viewport.opts[k] ? 'on' : ''}"></span></button>`);
       row.onclick = () => {
         viewport.opts[k] = !viewport.opts[k];
@@ -1004,6 +1028,11 @@ function refreshRail() {
     ['shore', pool ? 'Forme' : 'Berges', pool ? 'Donnez une forme libre au bassin, par exemple un lagon.' : 'Remodelez le rivage point par point.', 'B', () => setTool(tool === 'shore' ? 'select' : 'shore'), tool === 'shore'],
     ['flag', 'Départ', 'Choisissez où commence le parc : sur la berge ou en pleine eau.', 'D', () => setTool(tool === 'flag' ? 'select' : 'flag'), tool === 'flag'],
   ];
+  const safety: Item[] = [
+    ['blind', 'Angles morts', 'Ce que voient les postes de surveillance, et l’eau qui leur échappe.', '', () => toggleSafety('watch'), viewport.opts.watch],
+    ['swim', 'Nage', 'Distance à la nage jusqu’à la marche de remontée la plus proche.', '', () => toggleSafety('swim'), viewport.opts.swim],
+    ['anchor', 'Ancrages', 'Position des ancres et tracé des câbles.', '', () => toggleSafety('anchors'), viewport.opts.anchors],
+  ];
   const items: (Item | null)[] = [
     ['cursor', 'Sélection', 'Cliquez un module pour le régler, ou glissez sur l’eau pour en sélectionner plusieurs.', 'V', () => setTool('select'), tool === 'select'],
     ['hand', 'Main', 'Tournez autour du parc sans risquer de déplacer un module.', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
@@ -1011,7 +1040,7 @@ function refreshRail() {
     ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions, profondeur, public et aménagements.' : 'Dimensions, public accueilli, ou votre vrai lac sur la carte.', '', () => openFlyout('site'), flyout === 'site'],
     ['layout', 'Modèles', 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
     null,
-    ...(isMax() ? [...draw, null] : []),
+    ...(isMax() ? [...draw, null, ...safety, null] : []),
     ['layers', 'Affichage', 'Montrer ou cacher la grille, les connexions, les marches de remontée et les zones de sécurité.', '', () => openFlyout('layers'), flyout === 'layers'],
     ['help', 'Aide', 'Visite guidée, réponses aux questions courantes et raccourcis.', '?', () => openFlyout('help'), flyout === 'help'],
   ];
@@ -1915,7 +1944,7 @@ const HELP = (): HelpTopic[] => [
   { q: 'Demander un parc ou une retouche', a: '« Écrivez votre parc », puis « Une demande » : décrivez votre projet, demandez un changement (« ajoute un toboggan », « enlève les tours ») ou posez une question.', show: '[data-action=write]' },
   { q: 'Écrire un mot vu du ciel', a: '« Écrivez votre parc », puis « Un mot sur l’eau » : lettres, chiffres, ponctuation simple et cœur se composent en modules. Le mot remplace le parc ou se pose à côté, et la vue passe au-dessus pour le lire.', show: '[data-action=write]' },
   { q: 'Corriger une erreur', a: 'Le bilan, en haut à droite, liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '#hud' },
-  { q: 'Remonter quand on tombe à l’eau', a: 'Les repères turquoise montrent les marches, qui sont sous l’eau. Affichage, puis « Distance à la nage jusqu’à une marche », colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.', show: '#hud' },
+  { q: 'Remonter quand on tombe à l’eau', a: `Les repères turquoise montrent les marches, qui sont sous l’eau. ${isMax() ? '« Nage », dans la barre de gauche,' : 'Affichage, puis « Distance à la nage jusqu’à une marche »,'} colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.`, show: '#hud' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
   { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
   { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. ${isMax() ? '« Détail du prix » donne chaque poste, et « Dossier du parc » imprime le tout avec une image et la liste des modules.' : 'Pour un prix ferme, montrez votre parc à un conseiller depuis cette même carte.'}`, show: '#hud' },
@@ -1965,6 +1994,7 @@ function refreshEdition() {
   refreshUserBtn();
   refreshExportMenu();
   viewport.watchZones = isMax();
+  if (!isMax()) viewport.opts.watch = viewport.opts.anchors = false;
   const key = `${isMax()}${account.loggedIn}`;
   if (key !== shownEdition) {
     // le quadrillage sert à implanter : distrayant tant que le dessin n'est pas ouvert
