@@ -6,11 +6,12 @@
 import { copyFileSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
+import { reserveOf } from '../reserve-of.mjs';
 
 const seul = process.argv.includes('--seul');
 const out = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist-apercu');
 process.env.VITE_APERCU = process.argv.includes('--max') ? 'max' : '1';
-await build({ configFile: false, base: './', logLevel: 'warn', build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1500, rollupOptions: { input: resolve('index.html'), output: { inlineDynamicImports: seul } } } });
+await build({ configFile: false, base: './', logLevel: 'warn', plugins: [reserveOf()], build: { outDir: out, emptyOutDir: true, chunkSizeWarningLimit: 1500, rollupOptions: { input: resolve('index.html'), output: { inlineDynamicImports: seul } } } });
 
 for (const f of readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js'))) {
   const p = join(out, 'assets', f);

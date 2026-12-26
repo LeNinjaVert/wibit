@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { reserveOf } from './scripts/reserve-of.mjs';
 
 export default defineConfig({
   base: '/',
+  plugins: [reserveOf()],
   build: {
     chunkSizeWarningLimit: 1500,
     // l'outil, l'espace client, l'administration, le catalogue 2D / 3D et la galerie
