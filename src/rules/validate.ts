@@ -295,7 +295,6 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
   const mods = project.modules;
   let capacity = 0,
     price = 0,
-    anchors = 0,
     area = 0;
   let minX = Infinity,
     maxX = -Infinity,
@@ -305,7 +304,6 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
     const s = spec(p.type);
     capacity += s.role === 'watch' ? 0 : s.cap;
     price += s.price;
-    anchors += s.anchors;
     area += s.L * s.W;
     for (const c of obbCorners(moduleOBB(p, s))) {
       minX = Math.min(minX, c.x);
@@ -322,20 +320,28 @@ export function computeStats(project: Project, graph: ParkGraph = buildGraph(pro
     perim += Math.hypot(a.x - b.x, a.z - b.z);
   }
   const buoys = perimeter.length > 2 ? Math.ceil(perim / 4.5) : 0;
-  // ancres réellement posées (mutualisées entre modules voisins)
-  anchors = computeAnchors(mods).length;
+  // ancres réellement posées (mutualisées entre modules voisins) : calculées à la première lecture seulement,
+  // le générateur compare des centaines de parcs sans avoir besoin de leur prix complet
+  let count = -1;
+  const anchors = () => (count < 0 ? (count = computeAnchors(mods, project.site).length) : count);
   const lifejackets = Math.ceil(capacity * 1.2);
   const boats = mods.length ? 1 : 0;
-  const accessoriesPrice = anchors * ACCESSORIES.anchor.price + buoys * ACCESSORIES.buoy.price + lifejackets * ACCESSORIES.lifejacket.price + boats * ACCESSORIES.boat.price;
+  const accessories = () => anchors() * ACCESSORIES.anchor.price + buoys * ACCESSORIES.buoy.price + lifejackets * ACCESSORIES.lifejacket.price + boats * ACCESSORIES.boat.price;
   return {
     modules: mods.length,
     capacity,
     price,
-    anchors,
+    get anchors() {
+      return anchors();
+    },
     buoys,
     lifejackets,
-    accessoriesPrice,
-    total: price + accessoriesPrice,
+    get accessoriesPrice() {
+      return accessories();
+    },
+    get total() {
+      return price + accessories();
+    },
     area,
     footprint: mods.length ? { w: maxX - minX, d: maxZ - minZ } : { w: 0, d: 0 },
     loops: loopCount(mods, graph),

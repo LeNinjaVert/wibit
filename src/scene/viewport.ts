@@ -115,6 +115,8 @@ const MID_MAT = new THREE.MeshBasicMaterial({ color: 0xffc20e, transparent: true
 const STROKE_MAT = new THREE.MeshBasicMaterial({ color: 0xffc20e, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 });
 const ANCHOR_GEO = new THREE.SphereGeometry(0.28, 12, 8);
 const ANCHOR_MAT = new THREE.MeshStandardMaterial({ color: 0xff3b30 });
+const CABLE_GEO = new THREE.BoxGeometry(1, 0.04, 0.1);
+const CABLE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const zoneGeos = new Map<string, THREE.PlaneGeometry>();
 function zoneGeo(hx: number, hz: number) {
   const k = `${hx}x${hz}`;
@@ -765,7 +767,21 @@ export class Viewport {
   private updateAnchors() {
     this.anchorGroup.clear();
     if (!this.opts.anchors) return;
-    for (const a of computeAnchors(this.store.project.modules)) {
+    const { modules, site } = this.store.project;
+    const anchors = computeAnchors(modules, site);
+    const cables = anchors.flatMap((a) => a.cables.map((c) => ({ c, a, len: Math.hypot(a.x - c.x, a.z - c.z) }))).filter((k) => k.len > 0.05);
+    const lines = new THREE.InstancedMesh(CABLE_GEO, CABLE_MAT, cables.length);
+    const at = new THREE.Object3D();
+    cables.forEach(({ c, a, len }, i) => {
+      at.position.set((a.x + c.x) / 2, 0.06, (a.z + c.z) / 2);
+      at.rotation.y = -Math.atan2(a.z - c.z, a.x - c.x);
+      at.scale.set(len, 1, 1);
+      at.updateMatrix();
+      lines.setMatrixAt(i, at.matrix);
+    });
+    lines.frustumCulled = false;
+    this.anchorGroup.add(lines);
+    for (const a of anchors) {
       const m = new THREE.Mesh(ANCHOR_GEO, ANCHOR_MAT);
       m.position.set(a.x, 0.05, a.z);
       this.anchorGroup.add(m);

@@ -733,7 +733,7 @@ const LAYERS: [keyof Viewport['opts'], string][] = [
   ['zones', 'Zones de glisse et de saut'],
   ['steps', 'Marches de remontée'],
   ['swim', 'Distance à la nage jusqu’à une marche'],
-  ['anchors', 'Ancrages'],
+  ['anchors', 'Ancrages et câbles'],
   ['buoys', 'Balisage'],
   ['decor', 'Aménagements de piscine (gradins, transats…)'],
   ['watch', 'Zones de surveillance et angles morts'],
