@@ -83,12 +83,12 @@
   stroke: #4b6580;
 }
 .at-plan .moved {
-  fill: #cfe2ff;
-  stroke: #005ee9;
+  fill: #ffd9b0;
+  stroke: #c25a00;
 }
 .at-plan .new {
-  fill: #ffe88a;
-  stroke: #a07800;
+  fill: #dcc6ff;
+  stroke: #6a1fd0;
 }
 .at-plan .was {
   fill: none;
@@ -122,10 +122,10 @@
   fill: #364151;
 }
 .at-legend .moved {
-  background: #5aa2f5;
+  background: #ff8412;
 }
 .at-legend .new {
-  background: var(--sun);
+  background: #8a35f0;
 }
 .at-ico {
   flex: none;
@@ -621,7 +621,7 @@
 .at-easy.at-pick .at-goals .hot {
   fill: var(--sun);
 }
-.at-keys b.range {
+.at-keys .big b.range {
   font-size: 21px;
 }
 .at-keys .at-works {
@@ -699,10 +699,51 @@
 .at-card > .at-map:hover img {
   scale: 1.05;
 }
+/* médailles : à cheval sur le bas de l'image */
+.at-medals {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: -44px 4px 0 12px;
+  pointer-events: none;
+}
+.at-medal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 20px 5px 10px;
+  border-radius: var(--r-pill);
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 56, 101, 0.22);
+  line-height: 1.2;
+  color: var(--navy);
+}
+.at-medal > svg {
+  flex: none;
+  width: 52px;
+  height: 58px;
+}
+.at-medal > span {
+  display: flex;
+  flex-direction: column;
+}
+.at-medal b {
+  font-size: 17px;
+}
+.at-medal small {
+  font-size: 13.5px;
+  color: var(--slate);
+}
+.at-mini > svg {
+  width: 28px;
+  height: 32px;
+  margin: 0 0 4px 2px;
+}
 .at-go {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  top: calc(50% - 18px);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1033,6 +1074,11 @@ body:has(.at-bar:not([hidden])) .tour-offer {
   }
   .at-tools {
     padding-right: 0;
+  }
+  .at-medals {
+    flex-direction: column;
+    align-items: flex-start;
+    margin: -26px 0 0 6px;
   }
   .at-bench aside,
   .at-list,

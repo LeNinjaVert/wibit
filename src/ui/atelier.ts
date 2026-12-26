@@ -158,6 +158,9 @@ const anchorText = ({ anchors: a }: Rework) => {
   return parts.length ? `${parts.join(', ')}, ${a.kept} en place` : `Les ${a.before} ancres restent en place`;
 };
 
+/** Médaille : disque doré, ruban, et le sujet au centre. */
+const medal = (ico: string) => `<svg viewBox="0 0 64 72" aria-hidden="true"><path d="M17 40 8 67l11-4 6 9 9-26z" fill="#0057d9"/><path d="M47 40l9 27-11-4-6 9-9-26z" fill="#003f9e"/><circle cx="32" cy="28" r="27" fill="#c98a00"/><circle cx="32" cy="26" r="26" fill="#ffd21f"/><circle cx="32" cy="26" r="20" fill="#ffe680"/><path d="M14 17a20 20 0 0114-10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><g transform="translate(19 13) scale(1.08)" color="#003865">${icon(ico, 24)}</g></svg>`;
+
 /** Pour un visiteur, l'ampleur des travaux suffit. */
 const works = ({ anchors: a }: Rework) => (!a.rework ? 'Aucun ancrage à reprendre' : a.rework <= a.before * 0.15 ? 'Mise en place légère' : a.rework <= a.before * 0.4 ? 'Mise en place moyenne' : 'Mise en place importante');
 
@@ -319,7 +322,7 @@ export function initAtelier(host: AtelierHost) {
     const fig = (v: number, t: string) => `<span><b>${v}</b>${t}</span>`;
     view = pro ? view : '3d';
     const opts = (l: [string | number, string][], on: string | number) => l.map(([v, t]) => `<option value="${v}" ${v === on ? 'selected' : ''}>${t}</option>`).join('');
-    dlg.innerHTML = `${head(`${title} « ${esc(project.name)} »`, pro ? goal.proText : goal.text, true)}
+    dlg.innerHTML = `${head(`${title} «&nbsp;${esc(project.name)}&nbsp;»`, pro ? goal.proText : goal.text, true)}
       <div class="dlg-body at-bench ${pro ? '' : 'at-easy'}">
         <aside>
           <div class="at-source"><span class="at-map">${plan(project.modules, undefined, pro)}<i>${pro ? 'Parc actuel' : 'Aujourd’hui'}</i></span><div class="at-figs">${fig(now.capacity, 'places')}${fig(now.modules, 'modules')}${pro ? fig(computeAnchors(project.modules, project.site).length, 'ancres') + fig(now.score, 'sur 100') : ''}</div></div>
@@ -327,7 +330,7 @@ export function initAtelier(host: AtelierHost) {
         </aside>
         <section>
           ${pro ? `<div class="at-tools" hidden><label>Trier par<select data-s="sort">${opts(Object.entries(SORTS).map(([k, [t]]) => [k, t]), sort)}</select></label><label>Ancres à reprendre<select data-s="limit">${opts(LIMITS, limit)}</select></label><div class="seg at-view"><button data-v="3d">3D</button><button data-v="plan">Plan</button><button data-v="table">Tableau</button></div></div>` : ''}
-          <div class="at-legend" hidden><span><i class="new"></i>Nouveau</span><span><i class="moved"></i>Déplacé</span>${pro ? '<span><i class="was"></i>Avant</span><span><i class="redo"></i>Ancre à poser</span><span class="on-plan"><i class="stay"></i>Ancre en place</span>' : ''}</div>
+          <div class="at-legend" hidden><span><i class="new"></i>Nouveau</span><span><i class="moved"></i>Déplacé</span><span><i class="was"></i>Avant</span><span><i class="redo"></i>Ancre à poser</span>${pro ? '<span class="on-plan"><i class="stay"></i>Ancre en place</span>' : ''}</div>
           <div class="at-list" aria-live="polite"></div>
           <div class="at-table"></div>
         </section>
@@ -490,7 +493,7 @@ export function initAtelier(host: AtelierHost) {
         <div class="at-keys">
           <div class="big"><b><span data-n>${r.before.capacity}</span>${d ? `<em class="${d < 0 ? 'down' : 'up'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</em>` : ''}</b><small>places${d ? '' : ', comme aujourd’hui'}</small></div>
           <div class="big"><b class="${pro ? '' : 'range'}">${r.cost ? (pro ? eur : rangeText)(r.cost) : '0 €'}</b><small>${r.cost ? 'd’achats HT, estimés' : 'd’achats'}</small></div>
-          ${pro ? `<div class="at-anchors"><span><b>${rework ? `${rework} ancre${pl(rework)} à reprendre` : 'Aucune ancre à reprendre'}</b></span><span class="at-gauge"><i style="flex:${kept}"></i><u style="flex:${rework}"></u></span><small>${anchorText(r)}</small></div>` : `<div class="at-works">${icon('anchor', 16)}${works(r)}</div>`}
+          ${pro ? `<div class="at-anchors"><span><b>${rework ? `${rework} ancre${pl(rework)} à reprendre` : 'Aucune ancre à reprendre'}</b></span><span class="at-gauge"><i style="flex:${kept}"></i><u style="flex:${rework}"></u></span><small>${anchorText(r)}</small></div>` : `<div class="at-works">${icon('anchor', 16)}${works(r)}${rework ? ` (${rework} ancre${pl(rework)})` : ''}</div>`}
         </div>
         <div class="at-diff">${col(true, 'Vous gagnez')}${col(false, 'Vous perdez')}</div>
       </div>
@@ -503,7 +506,7 @@ export function initAtelier(host: AtelierHost) {
     countUp(card.querySelector('[data-n]')!, r.before.capacity, r.after.capacity);
     const was = source.project.modules.filter((m) => !r.modules.some((n) => n.type === m.type && r.state.get(n.uid) === 'kept' && Math.hypot(n.x - m.x, n.z - m.z) < 0.2));
     // obstacles échangés : le tracé est le même, un pointillé n'apprendrait rien
-    photo(card.querySelector('.at-map')!, `${keyOf(r.modules)}|${angle}|${pro}`, r.modules, angle, { state: r.state, was: pro && rework ? was : [], anchors: pro ? r.anchors.redo : [] });
+    photo(card.querySelector('.at-map')!, `${keyOf(r.modules)}|${angle}`, r.modules, angle, { state: r.state, was: rework ? was : [], anchors: r.anchors.redo });
   }
 
   /** Tout est calculé : on distingue les propositions remarquables. */
@@ -513,6 +516,7 @@ export function initAtelier(host: AtelierHost) {
     clearInterval(talk);
     box.querySelector('.at-wait')?.remove();
     const cards = [...box.querySelectorAll<HTMLElement>('.at-card')];
+    drawTable();
     if (results.length > 1) {
       const top = (f: (r: Rework) => number) => results.reduce((a, r) => (f(r) > f(a) ? r : a));
       const say = (r: Rework, text: string, cls = '') => cards[results.indexOf(r)]?.querySelector('header')!.insertAdjacentHTML('beforeend', `<i class="${cls}">${text}</i>`);
@@ -521,15 +525,13 @@ export function initAtelier(host: AtelierHost) {
       say(best, 'Le meilleur équilibre', 'sun');
       const light = top((r) => -r.anchors.rework);
       say(light, 'Le moins de travaux');
-      const most = top((r) => r.after.capacity);
-      if (most.after.capacity > most.before.capacity) say(most, 'Le plus de places');
+      award(cards);
     }
     if (results.length) {
       const say = pro
         ? 'Une ancre est comptée à reprendre si le nouveau parc en demande une à plus de 1,5 m. Recettes calculées avec les hypothèses de votre calculateur de rentabilité. Achats produits à prévoir compris. Nombre d’ancres et achats à confirmer avant commande.'
         : 'Prix indicatifs. Recettes estimées avec le calculateur de rentabilité. Un conseiller confirme le tout avant commande.';
       box.appendChild(h(`<p class="note at-note">${say}</p>`));
-      drawTable();
       arrange();
       return;
     }
@@ -544,6 +546,32 @@ export function initAtelier(host: AtelierHost) {
               : 'Choisissez les modules à intégrer dans la liste de gauche.'
       }</p></div>`),
     );
+  }
+
+  /** Trois médailles : le plus grand, le moins cher, le plus rentable. Rien si toutes les propositions se valent. */
+  function award(cards: HTMLElement[]) {
+    const more = (r: Rework) => seasonRevenue(r.after.capacity) - seasonRevenue(r.before.capacity);
+    const price = (n: number) => (pro ? eur : rangeText)(n);
+    const gain = (r: Rework) => `${pro ? '' : 'environ '}${num(r.cost / more(r), 1)} saison${pl(Math.floor(r.cost / more(r)))}`;
+    const prizes: [string, string, (r: Rework) => number, (r: Rework) => string][] = [
+      ['users', 'Le plus grand', (r) => (r.after.capacity > r.before.capacity ? r.after.capacity : NaN), (r) => `${r.after.capacity} places`],
+      ['euro', 'Le moins cher', (r) => (r.cost ? -r.cost : NaN), (r) => price(r.cost)],
+      ['chart', 'Le plus rentable', (r) => (r.cost && more(r) > 0 ? more(r) / r.cost : NaN), (r) => `Couvert en ${gain(r)} de recettes`],
+    ];
+    for (const [ico, name, of, detail] of prizes) {
+      const vals = results.map(of);
+      const ok = vals.filter((v) => !Number.isNaN(v));
+      if (!ok.length || new Set(vals.map((v) => (Number.isNaN(v) ? '' : v))).size < 2) continue;
+      // à égalité, chacune a sa médaille
+      const top = Math.max(...ok);
+      vals.forEach((v, i) => v === top && give(i, ico, name, detail(results[i])));
+    }
+    function give(i: number, ico: string, name: string, detail: string) {
+      let row = cards[i].querySelector('.at-medals');
+      if (!row) cards[i].querySelector('.at-map')!.after((row = h('<div class="at-medals"></div>')));
+      row.appendChild(h(`<span class="at-medal">${medal(ico)}<span><b>${name}</b><small>${detail}</small></span></span>`));
+      dlg.querySelector(`.at-table [data-id="${i}"] button`)?.insertAdjacentHTML('beforebegin', `<span class="at-mini" role="img" aria-label="${name}" title="${name}">${medal(ico)}</span>`);
+    }
   }
 
   /** Tri et limite d'ancres, sur les cartes comme dans le tableau (professionnels). */
@@ -598,7 +626,7 @@ export function initAtelier(host: AtelierHost) {
 
   /** Toutes les propositions côte à côte ; la meilleure valeur de chaque ligne est marquée. */
   function drawTable() {
-    if (!pro) return;
+    if (!pro || !results.length) return;
     const cols = results.map(lines);
     q('.at-table').innerHTML = `<table><thead><tr><th></th><th>Parc actuel</th>${results.map((r, i) => `<th data-id="${i}"><button data-show="${i}">${esc(r.title)}</button></th>`).join('')}</tr></thead><tbody>${cols[0]
       .map(([label, before, , , way], l) => {
@@ -625,11 +653,11 @@ body{font:12px/1.45 Karla,Inter,system-ui,sans-serif;color:#14202e;margin:28px}h
 header{padding-bottom:10px;border-bottom:3px solid #ffd21f}.at-plan{display:block;width:100%;height:330px;margin-top:12px;border:1px solid #c9d5e0}
 table{width:100%;border-collapse:collapse}th,td{padding:4px 8px;border-bottom:1px solid #dde3ea;text-align:right;font-weight:400}th:first-child,td:first-child{text-align:left}thead th,tfoot td{font-weight:700}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}.key{display:flex;gap:18px;margin-top:6px}.key i{display:inline-block;width:11px;height:11px;margin-right:5px;border:1px solid #4b6580;vertical-align:-1px}
-.at-plan pattern path{fill:none;stroke:#d9e4ed;stroke-width:.09}.at-plan polygon{stroke-width:1.2px;vector-effect:non-scaling-stroke}.kept{fill:#e9eff5;stroke:#4b6580}.moved{fill:#cfe2ff;stroke:#005ee9}.new{fill:#ffe88a;stroke:#a07800}.was{fill:none;stroke:#8fa6ba;stroke-dasharray:4 3}.stay{fill:#7d93a8}.redo{fill:#d92d20}.tag circle{fill:#003865}.tag text{font-size:3.6px;font-weight:800;text-anchor:middle;fill:#fff}.cote path{fill:none;stroke:#5f6f85;vector-effect:non-scaling-stroke}.cote text{font-weight:700;text-anchor:middle;fill:#364151}
+.at-plan pattern path{fill:none;stroke:#d9e4ed;stroke-width:.09}.at-plan polygon{stroke-width:1.2px;vector-effect:non-scaling-stroke}.kept{fill:#e9eff5;stroke:#4b6580}.moved{fill:#ffd9b0;stroke:#c25a00}.new{fill:#dcc6ff;stroke:#6a1fd0}.was{fill:none;stroke:#8fa6ba;stroke-dasharray:4 3}.stay{fill:#7d93a8}.redo{fill:#d92d20}.tag circle{fill:#003865}.tag text{font-size:3.6px;font-weight:800;text-anchor:middle;fill:#fff}.cote path{fill:none;stroke:#5f6f85;vector-effect:non-scaling-stroke}.cote text{font-weight:700;text-anchor:middle;fill:#364151}
 @media print{body{margin:10mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>
 <header><h1>${esc(r.title)}</h1><p class="muted">Réaménagement de « ${esc(project.name)} », ${new Date().toLocaleDateString('fr-FR')}</p><p>${esc(r.why)}</p></header>
 ${plan(project.modules, r)}
-<div class="key"><span><i style="background:#ffe88a"></i>Nouveau</span><span><i style="background:#cfe2ff"></i>Déplacé</span><span><i style="background:#d92d20;border-radius:50%"></i>Ancre à poser</span><span><i style="background:#7d93a8;border-radius:50%"></i>Ancre en place</span><span>Quadrillage : 5 m</span></div>
+<div class="key"><span><i style="background:#dcc6ff"></i>Nouveau</span><span><i style="background:#ffd9b0"></i>Déplacé</span><span><i style="background:#d92d20;border-radius:50%"></i>Ancre à poser</span><span><i style="background:#7d93a8;border-radius:50%"></i>Ancre en place</span><span>Quadrillage : 5 m</span></div>
 <div class="cols"><div><h2>Comparaison</h2><table><thead><tr><th></th><th>Actuel</th><th>Proposé</th></tr></thead><tbody>${lines(r).map(([l, a, , b]) => `<tr><td>${l}</td><td>${a || '–'}</td><td>${b}</td></tr>`).join('')}</tbody></table></div>
 <div>${buy.length ? `<h2>Achats</h2><table><thead><tr><th>Module</th><th>Qté</th><th>P.U. HT</th><th>Total HT</th></tr></thead><tbody>${buy.map(([id, n], i) => `<tr><td>${i + 1}. ${esc(spec(id).name)}</td><td>${n}</td><td>${eur(spec(id).price)}</td><td>${eur(n * spec(id).price)}</td></tr>`).join('')}${r.cost > mods ? `<tr><td colspan="3">Produits à prévoir (ancrage, fixations…)</td><td>${eur(r.cost - mods)}</td></tr>` : ''}</tbody><tfoot><tr><td colspan="3">Total HT estimé</td><td>${eur(r.cost)}</td></tr></tfoot></table>` : '<h2>Achats</h2><p>Aucun achat.</p>'}
 <h2>Ce que le parc perd</h2>${loss.length ? `<ul>${loss.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : '<p>Aucune perte par rapport au parc actuel.</p>'}</div></div>

@@ -6,7 +6,8 @@ import { buildModel } from '../models/builders';
 
 /*
  * Photo d'un parc entier, vue de trois quarts et hors écran : le fond est transparent, l'eau vient de la page.
- * Un liseré sous les modules dit ce qui arrive (jaune) et ce qui a bougé (bleu) ; un repère rouge, une ancre à poser.
+ * Un liseré sous les modules dit ce qui arrive (violet) et ce qui a bougé (orange), deux couleurs qu'aucun
+ * module ne porte ; les pointillés, l'emplacement d'avant ; un repère rouge, une ancre à poser.
  */
 
 export interface ShotExtra {
@@ -16,7 +17,7 @@ export interface ShotExtra {
   anchors?: Vec2[];
 }
 
-const HALO = { moved: 0x1d7bff, new: 0xffd21f };
+const HALO = { moved: 0xff8412, new: 0x8a35f0 };
 const ELEVATION = 0.72; // radians au-dessus de l'eau
 const models = new Map<string, THREE.Group>();
 const model = (id: string) => {
@@ -110,19 +111,37 @@ export function parkShot(mods: Placed[], w: number, h: number, azimuth: number, 
     }
   }
   if (extra.was?.length) {
-    const at = extra.was.flatMap((m) => footprint(m, spec(m.type)).flatMap((o) => obbCorners(o).flatMap((c, i, a) => [c, a[(i + 1) % 4]]).map((c) => new THREE.Vector3(c.x, 0.02, c.z))));
-    const geo = new THREE.BufferGeometry().setFromPoints(at);
-    const mat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.7, gapSize: 0.45, toneMapped: false });
-    const lines = new THREE.LineSegments(geo, mat);
-    lines.computeLineDistances();
+    // de vrais traits à plat sur l'eau : une ligne d'un pixel ne se voit pas sur l'image réduite
+    const step = Math.max(0.9, half / 13);
+    const geo = new THREE.PlaneGeometry(1, Math.max(0.16, half / 85)).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     spent.push(geo, mat);
-    set.add(lines);
+    for (const m of extra.was)
+      for (const o of footprint(m, spec(m.type)))
+        obbCorners(o).forEach((a, i, all) => {
+          const b = all[(i + 1) % 4];
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          const n = Math.max(1, Math.round(len / step));
+          for (let k = 0; k < n; k++) {
+            const dash = new THREE.Mesh(geo, mat);
+            const t = (k + 0.5) / n;
+            dash.position.set(a.x + (b.x - a.x) * t, 0.05, a.z + (b.z - a.z) * t);
+            dash.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+            dash.scale.x = (len / n) * 0.6;
+            set.add(dash);
+          }
+        });
   }
   if (extra.anchors?.length) {
     const geo = new THREE.SphereGeometry(half / 42, 16, 12);
     const mat = new THREE.MeshBasicMaterial({ color: 0xe02424, toneMapped: false });
-    spent.push(geo, mat);
+    const rim = new THREE.CircleGeometry(half / 29, 24).rotateX(-Math.PI / 2);
+    const white = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    spent.push(geo, mat, rim, white);
     for (const a of extra.anchors) {
+      const ring = new THREE.Mesh(rim, white);
+      ring.position.set(a.x, 0.06, a.z);
+      set.add(ring);
       const ball = new THREE.Mesh(geo, mat);
       ball.position.set(a.x, 0.1, a.z);
       set.add(ball);
