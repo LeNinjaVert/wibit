@@ -170,11 +170,11 @@
   .toolrail:has(.tool:nth-of-type(13)) .tool-sep {
     margin: 2px 0;
   }
-  .toolrail:has(.tool:nth-of-type(13)) .tool-sep:last-of-type {
+  .toolrail:has(.tool:nth-of-type(13)) .tool-sep.push {
     margin-top: auto;
   }
 }
-.tool-sep:last-of-type {
+.tool-sep.push {
   margin-top: auto;
   visibility: hidden;
 }
@@ -1338,7 +1338,7 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   .tool.gen.busy .ico {
     animation: spin 0.5s linear infinite;
   }
-  .tool-sep:last-of-type {
+  .tool-sep.push {
     margin: 0 4px;
   }
   .viewbar {

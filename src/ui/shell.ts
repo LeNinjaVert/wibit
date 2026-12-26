@@ -26,6 +26,9 @@ const pics = (ids: Art[]) => ids.map((i) => `<img src="${ART[i]}" alt="">`).join
 /** Trois modules qui flottent à droite du titre d'une fenêtre. */
 export const headArt = (a: Art, b: Art, c: Art) => `<span class="dlg-art" aria-hidden="true">${pics([a, b, c])}</span>`;
 
+/** Petit parc dessiné comme le logo, avec ses bouées. */
+export const parkArt = `<span class="park-art" aria-hidden="true">${PARC}</span>`;
+
 /** Le parc gonflé posé sur l'eau (src/ui/logo.svg, aussi icône de l'onglet). */
 export const logoMark = `<span class="logo-mark" aria-hidden="true">${LOGO}</span>`;
 /** « My Park » dans les lettres du logo. */

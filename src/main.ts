@@ -1054,15 +1054,17 @@ function refreshRail() {
     ['swim', 'Nage', 'Distance à la nage jusqu’à la marche de remontée la plus proche.', '', () => toggleSafety('swim'), viewport.opts.swim],
     ['anchor', 'Ancrages', 'Position des ancres et tracé des câbles.', '', () => toggleSafety('anchors'), viewport.opts.anchors],
   ];
-  const items: (Item | null)[] = [
+  // null : simple trait ; 'push' : ce qui suit est rangé en bas de la barre
+  const items: (Item | null | 'push')[] = [
     ['cursor', 'Sélection', 'Cliquez un module pour le régler, ou glissez sur l’eau pour en sélectionner plusieurs.', 'V', () => setTool('select'), tool === 'select'],
     ['hand', 'Main', 'Tournez autour du parc sans risquer de déplacer un module.', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
     null,
     ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions, profondeur, public et aménagements.' : 'Dimensions, public accueilli, ou votre vrai lac sur la carte.', '', () => openFlyout('site'), flyout === 'site'],
     ['layout', 'Modèles', isMax() ? 'Parcs prêts à l’emploi et dernières générations.' : 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
     ...(isMax() ? [['wrench', 'Atelier', 'Réaménager un parc existant : mêmes modules, budget en plus ou modules choisis.', '', () => (closeFlyout(), write.close(), atelier.open()), false] as Item] : []),
-    null,
-    ...(isMax() ? [...draw, null, ...safety, null] : []),
+    ...(isMax() ? [null, ...draw] : []),
+    'push',
+    ...(isMax() ? [...safety, null] : []),
     ['layers', 'Affichage', 'Montrer ou cacher la grille, les connexions, les marches de remontée et les zones de sécurité.', '', () => openFlyout('layers'), flyout === 'layers'],
     ['help', 'Aide', 'Visite guidée, réponses aux questions courantes et raccourcis.', '?', () => openFlyout('help'), flyout === 'help'],
   ];
@@ -1081,7 +1083,7 @@ function refreshRail() {
     rail.appendChild(b);
   };
   phone.forEach((it, i) => add(it, ['phone', 'phone gen', 'phone write'][i]));
-  for (const it of items) it ? add(it) : rail.appendChild(h(`<span class="tool-sep"></span>`));
+  for (const it of items) it && it !== 'push' ? add(it) : rail.appendChild(h(`<span class="tool-sep ${it ?? ''}"></span>`));
   refreshGuide();
   refreshHotbarIfNeeded();
 }

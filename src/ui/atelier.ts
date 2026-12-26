@@ -1,15 +1,17 @@
 import { MODULES, spec } from '../catalog/modules';
 import { footprint, obbCorners } from '../core/geometry';
 import type { Placed, Project, Vec2 } from '../core/types';
-import { changes, fitting, reworks, sum, type Ask, type Counts, type Rework } from '../generator/rework';
+import { changes, fitting, merit, reworks, sum, type Ask, type Counts, type Rework, type Topic } from '../generator/rework';
 import type { Job } from '../generator/rework.worker';
 import { eur, num, parseProject } from '../io/export';
 import { track } from '../io/track';
+import { bestAngle, closeStudio, parkShot, type ShotExtra } from '../scene/parkshot';
 import { account } from './account';
 import './atelier.css';
 import { seasonRevenue } from './business';
 import { icon } from './icons';
-import { esc, h, moduleArt, sizeOf } from './panels';
+import { BLOCKS, esc, h, moduleArt, sizeOf } from './panels';
+import { parkArt } from './shell';
 
 /*
  * L'atelier : repartir d'un parc existant (affiché, enregistré ou reçu en fichier) et voir ce qu'il peut devenir.
@@ -27,11 +29,54 @@ export interface AtelierHost {
 }
 
 const pl = (n: number) => (n > 1 ? 's' : '');
-const TABS: [Ask['kind'], string, string][] = [
-  ['same', 'shuffle', 'Mêmes modules'],
-  ['budget', 'euro', 'Budget en plus'],
-  ['modules', 'plus', 'Modules choisis'],
+/** Trois envies : icône, nom court, promesse, explication et image. */
+const GOALS: [Ask['kind'], string, string, string, string, string][] = [
+  ['same', 'shuffle', 'Mêmes modules', 'Le renouveler', 'Vos modules, agencés autrement. Aucun achat.', 'roundabout'],
+  ['budget', 'euro', 'Budget en plus', 'L’agrandir', 'Un budget, plusieurs façons de le dépenser.', 'tower'],
+  ['modules', 'plus', 'Modules choisis', 'Y ajouter mes envies', 'Vous choisissez les modules, je leur trouve une place.', 'slope'],
 ];
+const TOPIC: Record<Topic, string> = { places: 'users', money: 'euro', modules: 'package', score: 'chart', loops: 'rotr', steps: 'waves', watch: 'blind', check: 'alert', stock: 'folder' };
+/** Ce que fait vraiment le calcul, dit pendant qu'on attend. */
+const WAITS = ['J’essaie d’autres tracés…', 'Je vérifie les zones de glisse…', 'Je compte les ancres à reprendre…', 'Je compare les places et les recettes…', 'Je cherche les angles morts…'];
+const SHOT: [number, number] = [1080, 480];
+
+/** Photos en 3D, prises l'une après l'autre pour ne pas figer la fenêtre. */
+const shots = new Map<string, string>();
+const queue: (() => void)[] = [];
+let shooting = false;
+function photo(el: HTMLElement, key: string, mods: Placed[], angle: number, extra?: ShotExtra) {
+  const put = (url: string) => {
+    const img = new Image();
+    img.alt = '';
+    img.src = url;
+    el.querySelector('img')?.remove();
+    el.prepend(img);
+  };
+  const ready = shots.get(key);
+  if (ready) return put(ready);
+  queue.push(() => {
+    if (!el.isConnected) return;
+    try {
+      const url = shots.get(key) ?? parkShot(mods, ...SHOT, angle, extra);
+      if (shots.size > 60) shots.delete(shots.keys().next().value!);
+      shots.set(key, url);
+      put(url);
+    } catch {
+      el.classList.add('flat'); // sans 3D disponible, le plan reste
+    }
+  });
+  if (shooting) return;
+  shooting = true;
+  const next = () => {
+    const job = queue.shift();
+    if (!job) return void (shooting = false);
+    job();
+    setTimeout(next, 24);
+  };
+  setTimeout(next, 60);
+}
+const keyOf = (mods: Placed[]) => mods.map((m) => `${m.type}${m.x.toFixed(1)}${m.z.toFixed(1)}${m.rot.toFixed(1)}`).join();
+const angleOf = (mods: Placed[]) => bestAngle(mods, SHOT[0] / SHOT[1]);
 
 /** Plan vu de dessus : ce qui reste, ce qui bouge, ce qui arrive, et les ancres à reprendre. */
 function plan(from: Placed[], r?: Rework): string {
@@ -47,7 +92,7 @@ function plan(from: Placed[], r?: Rework): string {
 
 const anchorText = ({ anchors: a }: Rework) => {
   const parts = [a.moved && `${a.moved} à déplacer`, a.added && `${a.added} à ajouter`, a.removed && `${a.removed} à retirer`].filter(Boolean);
-  return parts.length ? `${parts.join(', ')}. ${a.kept} rest${a.kept > 1 ? 'ent' : 'e'} en place.` : 'Aucune ancre à toucher.';
+  return parts.length ? `${parts.join(', ')}, ${a.kept} en place` : `Les ${a.before} ancres restent en place`;
 };
 
 export function initAtelier(host: AtelierHost) {
@@ -59,12 +104,18 @@ export function initAtelier(host: AtelierHost) {
   let picks: Counts = {};
   let results: Rework[] = [];
   let busy = false;
+  /** Même point de vue pour toutes les photos d'un parc : on compare d'un coup d'œil. */
+  let angle = 0;
+  let flat = false;
+  /** Dernier onglet pour lequel un calcul a été lancé. */
+  let asked: Ask['kind'] | null = null;
+  let talk = 0;
   let stop: () => void = () => {};
   /** Modules de la proposition montrée en 3D : la barre s'efface quand un autre parc prend sa place. */
   let shown: Set<string> | null = null;
   const q = <T extends HTMLElement>(sel: string) => dlg.querySelector<T>(sel)!;
 
-  const head = (title: string, text: string, extra = '') => `<div class="dlg-head at-head"><div><h2>${title}</h2><p>${text}</p></div>${extra}<button class="icon-btn dlg-x" data-a="close" aria-label="Fermer">${icon('x', 18)}</button></div>`;
+  const head = (title: string, text: string, extra = '', art = '') => `<div class="dlg-head at-head ${art ? 'big' : ''}">${art}<div><h2>${title}</h2><p>${text}</p></div>${extra}<button class="icon-btn dlg-x" data-a="close" aria-label="Fermer">${icon('x', 18)}</button></div>`;
   const close = () => dlg.close();
 
   // ---------------------------------------------------------- 1. choisir le parc
@@ -84,50 +135,74 @@ export function initAtelier(host: AtelierHost) {
 
   function drawPick() {
     const cur = host.project();
-    dlg.innerHTML = `${head('L’atelier', 'Partez d’un parc existant et découvrez tout ce qu’il peut devenir.')}
+    dlg.innerHTML = `${head('L’atelier', 'Votre parc a encore plein de choses à vous montrer.', '', parkArt)}
       <div class="dlg-body at-pick">
-        <div class="at-left">
-          ${cur.modules.length ? `<button class="at-current" data-a="current"><span class="at-map">${plan(cur.modules)}</span><span><small>Le parc affiché</small><b>${esc(cur.name)}</b><em>${cur.modules.length} module${pl(cur.modules.length)}</em></span>${icon('chevron', 18)}</button>` : ''}
-          <label class="at-drop">${icon('download', 30)}<b>Glissez un fichier de parc ici</b><span>ou <u>choisissez-le</u> sur votre ordinateur (.json)</span><input type="file" accept=".json,application/json"></label>
-          <p class="at-err" role="alert"></p>
+        <h3>Qu’aimeriez-vous faire de votre parc ?</h3>
+        <div class="at-goals" role="radiogroup">${GOALS.map(([k, , , t, d, img]) => `<button role="radio" data-g="${k}"><span class="at-sea"><img src="/modules/${img}.webp" alt=""></span><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+        <h3>On part de quel parc ?</h3>
+        <div class="at-from">
+          ${cur.modules.length ? `<button class="at-park now" data-a="current"><span class="at-map at-sea">${plan(cur.modules)}</span><span><small>Le parc affiché</small><b>${esc(cur.name)}</b><em>${cur.modules.length} module${pl(cur.modules.length)}</em></span></button>` : ''}
+          <label class="at-drop"><span class="at-drop-ico">${icon('download', 26)}</span><b>Glissez un fichier de parc</b><span>ou <u>choisissez-le</u> (.json)</span><input type="file" accept=".json,application/json"></label>
         </div>
-        <div class="at-right"><h3>Vos parcs enregistrés</h3><div class="at-parks"><div class="empty">${account.loggedIn ? 'Chargement…' : 'Connectez-vous pour retrouver vos parcs.'}</div></div></div>
+        <p class="at-err" role="alert"></p>
+        <div class="at-saved" hidden><h3>Vos parcs enregistrés</h3><div class="at-parks"></div></div>
       </div>`;
     q('[data-a=close]').onclick = close;
+    const goals = dlg.querySelectorAll<HTMLElement>('[data-g]');
+    const mark = () =>
+      goals.forEach((g) => {
+        g.classList.toggle('on', g.dataset.g === tab);
+        g.setAttribute('aria-checked', String(g.dataset.g === tab));
+      });
+    goals.forEach((g) => (g.onclick = () => ((tab = g.dataset.g as Ask['kind']), mark())));
+    mark();
     dlg.querySelector<HTMLElement>('[data-a=current]')?.addEventListener('click', () => take(structuredClone(host.project()), host.parkId()));
+    if (cur.modules.length) photo(q('.now .at-map'), keyOf(cur.modules), cur.modules, angleOf(cur.modules));
     q<HTMLInputElement>('input[type=file]').onchange = (e) => void read((e.target as HTMLInputElement).files?.[0]);
-    if (!account.loggedIn) return;
-    const box = q('.at-parks');
-    account
-      .list()
-      .then((parks) => {
-        box.innerHTML = parks.length ? '' : '<div class="empty">Aucun parc enregistré pour l’instant.</div>';
-        for (const p of parks) {
-          const b = h(`<button class="recent saved"><span class="ico">${icon('folder', 18)}</span><span><b>${esc(p.name)}</b><small>${p.modules} module${pl(p.modules)} · ${new Date(p.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span></button>`) as HTMLButtonElement;
-          b.disabled = !p.modules;
-          b.onclick = async () => {
-            try {
-              // lecture directe : le parc affiché derrière la fenêtre ne change pas
-              const { park } = await account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${p.id}`);
-              take(park.project, park.id);
-            } catch (e) {
-              const err = dlg.querySelector('.at-err');
-              if (err) err.textContent = (e as Error).message;
-            }
-          };
-          box.appendChild(b);
-        }
-      })
-      .catch((e) => (box.innerHTML = `<div class="empty">${esc((e as Error).message)}</div>`));
+    if (account.loggedIn) void drawSaved(q('.at-saved'));
+  }
+
+  /** Parcs du compte, avec leur photo dès qu'ils sont lus (le parc affiché derrière la fenêtre ne change pas). */
+  async function drawSaved(box: HTMLElement) {
+    try {
+      const parks = (await account.list()).filter((p) => p.modules);
+      box.hidden = !parks.length;
+      const grid = box.querySelector<HTMLElement>('.at-parks')!;
+      const load = (id: number) => account.call<{ park: { id: number; project: Project } }>('GET', `/parks/${id}`).then((r) => r.park.project);
+      const cards = parks.map((p) => {
+        const b = h(`<button class="at-park"><span class="at-map at-sea"></span><span><b>${esc(p.name)}</b><em>${p.modules} module${pl(p.modules)}, ${new Date(p.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</em></span></button>`);
+        b.onclick = async () => {
+          try {
+            take(await load(p.id), p.id);
+          } catch (e) {
+            const err = dlg.querySelector('.at-err');
+            if (err) err.textContent = (e as Error).message;
+          }
+        };
+        return grid.appendChild(b);
+      });
+      for (const [i, p] of parks.slice(0, 12).entries()) {
+        if (!box.isConnected) return;
+        const mods = await load(p.id).then((x) => parseProject(JSON.stringify(x)).modules, () => []);
+        if (!mods.length || !box.isConnected) continue;
+        const map = cards[i].querySelector<HTMLElement>('.at-map')!;
+        map.innerHTML = plan(mods);
+        photo(map, keyOf(mods), mods, angleOf(mods));
+      }
+    } catch (e) {
+      const err = dlg.querySelector('.at-err');
+      if (err) err.textContent = (e as Error).message;
+    }
   }
 
   function take(project: Project, id: number | null) {
     source = { project, id };
-    tab = 'same';
+    angle = angleOf(project.modules);
     picks = {};
+    results = [];
     hideBar();
     drawBench();
-    run();
+    if (tab === 'same') run();
   }
 
   // ---------------------------------------------------------- 2. l'établi
@@ -135,18 +210,19 @@ export function initAtelier(host: AtelierHost) {
   function drawBench() {
     const { project } = source!;
     const ok = new Set(fitting(project).map((s) => s.id));
-    dlg.innerHTML = `${head('L’atelier', 'Chaque proposition se compare à votre parc de départ.', `<button class="btn" data-a="other">${icon('folder', 16)}Changer de parc</button>`)}
+    dlg.innerHTML = `${head('L’atelier', `Voyons ce que « ${esc(project.name)} » peut devenir.`, `<button class="btn" data-a="other">${icon('folder', 16)}Changer de parc</button>`)}
       <div class="dlg-body at-bench">
         <aside>
-          <div class="at-source"><span class="at-map">${plan(project.modules)}</span><b>${esc(project.name)}</b><div class="at-figs"></div></div>
-          <div class="seg at-tabs" role="tablist">${TABS.map(([k, ic, t]) => `<button role="tab" data-t="${k}">${icon(ic, 16)}<span>${t}</span></button>`).join('')}</div>
+          <div class="at-source"><span class="at-map at-sea">${plan(project.modules)}<i>Aujourd’hui</i></span><div class="at-figs"></div></div>
+          <div class="seg at-tabs" role="tablist">${GOALS.map(([k, ic, t]) => `<button role="tab" data-t="${k}">${icon(ic, 16)}<span>${t}</span></button>`).join('')}</div>
           <div class="at-ask"></div>
         </aside>
-        <section><div class="at-legend"><span><i class="kept"></i>En place</span><span><i class="moved"></i>Déplacé</span><span><i class="new"></i>Nouveau</span><span><i class="redo"></i>Ancre à reprendre</span></div><div class="at-list" aria-live="polite"></div></section>
+        <section><div class="at-legend"><span><i class="new"></i>Nouveau</span><span><i class="moved"></i>Déplacé</span><span><i class="was"></i>Avant</span><span><i class="redo"></i>Ancre à poser</span><div class="seg at-view"><button data-v="3d">3D</button><button data-v="plan">Plan</button></div></div><div class="at-list" aria-live="polite"></div></section>
       </div>`;
     q('[data-a=close]').onclick = close;
     q('[data-a=other]').onclick = () => {
       stop();
+      busy = false;
       source = null;
       results = [];
       drawPick();
@@ -158,11 +234,21 @@ export function initAtelier(host: AtelierHost) {
           stop();
           tab = b.dataset.t as Ask['kind'];
           results = [];
+          busy = false;
+          asked = null;
           drawAsk(ok);
           if (tab === 'same') run();
           else drawList();
         }),
     );
+    const views = dlg.querySelectorAll<HTMLElement>('.at-view button');
+    const see = () => {
+      views.forEach((v) => v.classList.toggle('on', (v.dataset.v === 'plan') === flat));
+      q('.at-bench').classList.toggle('flat', flat);
+    };
+    views.forEach((v) => (v.onclick = () => ((flat = v.dataset.v === 'plan'), see())));
+    see();
+    photo(q('.at-source .at-map'), keyOf(project.modules), project.modules, angle);
     drawAsk(ok);
     drawList();
   }
@@ -174,7 +260,7 @@ export function initAtelier(host: AtelierHost) {
     });
     const box = q('.at-ask');
     if (tab === 'same') {
-      box.innerHTML = `<p>Vos modules, agencés autrement. Aucun achat.</p><button class="btn primary" data-a="go">${icon('shuffle', 16)}<span>D’autres idées</span></button>`;
+      box.innerHTML = `<p>${GOALS[0][4]}</p><button class="btn primary" data-a="go">${icon('shuffle', 16)}<span>D’autres idées</span></button>`;
     } else if (tab === 'budget') {
       box.innerHTML = `<label class="field">Budget en plus (€ HT, produits à prévoir compris)<input type="number" min="3000" step="1000" inputmode="numeric" value="${budget}"></label>
         <div class="at-chips">${[15000, 30000, 60000, 100000].map((v) => `<button class="chip" data-v="${v}">${num(v / 1000)} k€</button>`).join('')}</div>
@@ -227,69 +313,126 @@ export function initAtelier(host: AtelierHost) {
 
   function run() {
     if (!source) return;
-    if (tab === 'budget' && budget < 3000) return void (q('.at-list').innerHTML = '<div class="empty">Indiquez au moins 3 000 € HT : c’est le prix des premiers modules.</div>');
+    if (tab === 'budget' && budget < 3000) return void (q('.at-list').innerHTML = '<div class="at-empty"><p>Indiquez au moins 3 000 € HT : c’est le prix des premiers modules.</p></div>');
     if (tab === 'modules' && !sum(picks)) return;
     stop();
     const ask: Ask = tab === 'same' ? { kind: 'same' } : tab === 'budget' ? { kind: 'budget', budget } : { kind: 'modules', modules: { ...picks } };
     results = [];
     busy = true;
+    asked = tab;
     drawList();
     // téléphone : les propositions sont sous les réglages
     if (innerWidth <= 900 && tab !== 'same') q('.at-list').scrollIntoView({ behavior: 'smooth' });
     track('atelier', { kind: ask.kind, ...(ask.kind === 'budget' ? { budget } : ask.kind === 'modules' ? { picks: sum(picks) } : {}) });
     stop = compute(source.project, ask, (r) => {
-      if (r) results.push(r);
-      else busy = false;
-      drawList();
+      if (r) {
+        results.push(r);
+        addCard(r);
+      } else {
+        busy = false;
+        finish();
+      }
     });
   }
 
   function drawList() {
     const box = dlg.querySelector<HTMLElement>('.at-list');
     if (!box) return;
-    if (results[0]) {
-      const { before: b, anchors } = results[0];
-      q('.at-figs').innerHTML = `<span><b>${b.capacity}</b>places</span><span><b>${b.modules}</b>modules</span><span><b>${anchors.before}</b>ancres</span><span><b>${b.score}</b>sur 100</span>`;
-    }
-    dlg.querySelectorAll<HTMLElement>('.at-legend').forEach((e) => (e.hidden = !results.length));
-    const top = box.scrollTop;
+    clearInterval(talk);
     box.innerHTML = '';
-    // repères : la proposition la plus légère, et celle qui accueille le plus de monde
-    const light = results.length > 1 && !busy ? results.reduce((a, r) => (r.anchors.rework < a.anchors.rework ? r : a)) : null;
-    const most = results.length > 1 && !busy ? results.reduce((a, r) => (r.after.capacity > a.after.capacity ? r : a)) : null;
-    results.forEach((r) => {
-      const all = changes(r, seasonRevenue, eur);
-      const col = (good: boolean, title: string, none: string) => {
-        const l = all.filter((c) => c.good === good);
-        return `<div class="${good ? 'win' : 'lose'}"><h4>${title}</h4>${l.length ? `<ul>${l.map((c) => `<li>${icon(good ? 'check' : 'minus', 14)}<span>${esc(c.text)}</span></li>`).join('')}</ul>` : `<p>${none}</p>`}</div>`;
-      };
-      const d = r.after.capacity - r.before.capacity;
-      const card = h(`<article class="at-card">
-        <div class="at-map">${plan(source!.project.modules, r)}</div>
-        <div class="at-main">
-          <header><h3>${esc(r.title)}</h3>${r === light ? '<i>Le moins de travaux</i>' : ''}${r === most && r.after.capacity > r.before.capacity ? '<i class="sun">Le plus de places</i>' : ''}</header>
-          <p>${esc(r.why)}</p>
-          <div class="at-keys">
-            <div><small>Capacité</small><b>${r.after.capacity} places</b><em class="${d < 0 ? 'down' : d ? 'up' : ''}">${d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'inchangée'}</em></div>
-            <div><small>Ancres à reprendre</small><b>${r.anchors.rework} sur ${Math.max(r.anchors.before, r.anchors.after)}</b><em>${anchorText(r)}</em></div>
-            <div><small>Achat estimé HT</small><b>${r.cost ? eur(r.cost) : 'Aucun'}</b><em>${r.cost ? 'produits à prévoir compris' : 'vos modules seulement'}</em></div>
-          </div>
-          <div class="at-diff">${col(true, 'Vous gagnez', 'Rien de plus que le parc actuel.')}${col(false, 'Vous perdez', 'Rien.')}</div>
-          ${sum(r.bought) ? `<div class="at-buy"><small>À acheter</small>${Object.entries(r.bought).map(([id, n]) => `<span>${n} × ${esc(spec(id).name)}</span>`).join('')}</div>` : ''}
-          <button class="btn primary" data-a="show">${icon('cube', 16)}<span>Voir en 3D</span></button>
+    box.scrollTop = 0;
+    q('.at-legend').hidden = !results.length;
+    if (busy) {
+      let i = 0;
+      const wait = box.appendChild(h(`<div class="at-wait">${BLOCKS}<span>${WAITS[0]}</span></div>`));
+      talk = window.setInterval(() => (wait.isConnected ? (wait.querySelector('span:last-child')!.textContent = WAITS[++i % WAITS.length]) : clearInterval(talk)), 2200);
+      return;
+    }
+    results.forEach(addCard);
+    finish();
+  }
+
+  /** Le nombre monte doucement jusqu'à sa valeur : l'œil va au gain. */
+  function countUp(el: HTMLElement, from: number, to: number) {
+    if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return void (el.textContent = String(to));
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / 900));
+      el.textContent = String(Math.round(from + (to - from) * (1 - (1 - k) ** 3)));
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function addCard(r: Rework) {
+    const box = dlg.querySelector<HTMLElement>('.at-list');
+    if (!box || !source) return;
+    if (r === results[0]) {
+      const { before: b, anchors } = r;
+      q('.at-figs').innerHTML = `<span><b>${b.capacity}</b>places</span><span><b>${b.modules}</b>modules</span><span><b>${anchors.before}</b>ancres</span><span><b>${b.score}</b>sur 100</span>`;
+      q('.at-legend').hidden = false;
+    }
+    const all = changes(r, seasonRevenue, eur);
+    const col = (good: boolean, title: string) => {
+      const l = all.filter((c) => c.good === good);
+      if (!l.length) return good ? '' : `<div class="none">${icon('heart', 16)}<span>Rien à perdre&nbsp;: tout ce que votre parc offre aujourd’hui reste là.</span></div>`;
+      return `<div class="${good ? 'win' : 'lose'}"><h4>${title}</h4><ul>${l.map((c) => `<li>${icon(TOPIC[c.topic], 15)}<span>${esc(c.text)}</span></li>`).join('')}</ul></div>`;
+    };
+    const d = r.after.capacity - r.before.capacity;
+    const { kept, rework } = r.anchors;
+    const card = h(`<article class="at-card">
+      <button class="at-map at-sea" data-a="show" aria-label="Voir « ${esc(r.title)} » en 3D">${plan(source.project.modules, r)}<span class="at-go">${icon('cube', 16)}Entrer dans ce parc</span></button>
+      <div class="at-title"><div><header><h3>${esc(r.title)}</h3></header><p>${esc(r.why)}</p></div><button class="btn primary" data-a="show">${icon('cube', 16)}<span>Voir en 3D</span></button></div>
+      <div class="at-main">
+        <div class="at-keys">
+          <div class="big"><b><span data-n>${r.before.capacity}</span>${d ? `<em class="${d < 0 ? 'down' : 'up'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</em>` : ''}</b><small>places${d ? '' : ', comme aujourd’hui'}</small></div>
+          <div class="big"><b>${r.cost ? eur(r.cost) : '0 €'}</b><small>${r.cost ? 'd’achats HT, estimés' : 'd’achats'}</small></div>
+          <div class="at-anchors"><span><b>${rework ? `${rework} ancre${pl(rework)} à reprendre` : 'Aucune ancre à reprendre'}</b></span><span class="at-gauge"><i style="flex:${kept}"></i><u style="flex:${rework}"></u></span><small>${anchorText(r)}</small></div>
         </div>
-      </article>`);
-      card.querySelector<HTMLElement>('[data-a=show]')!.onclick = () => show(r);
-      box.appendChild(card);
-    });
-    if (busy) box.appendChild(h(`<div class="at-wait"><span></span>${results.length ? 'Je cherche encore…' : 'Je compare les agencements possibles…'}</div>`));
-    else if (results.length) box.appendChild(h('<p class="note at-note">Une ancre est comptée à reprendre si le nouveau parc en demande une à plus de 1,5 m. Recettes calculées avec les hypothèses de votre calculateur de rentabilité. Nombre d’ancres et achats à confirmer avant commande.</p>'));
-    else
-      box.appendChild(
-        h(`<div class="empty at-empty">${tab === 'same' ? 'Aucun autre agencement valable avec exactement ces modules sur ce plan d’eau. Essayez avec un budget ou des modules en plus.' : dlg.dataset.asked === tab ? 'Rien ne rentre sans enfreindre une règle (place, profondeur, public). Changez le budget ou les modules.' : tab === 'budget' ? 'Indiquez un budget : je vous montre plusieurs façons de le dépenser.' : 'Choisissez des modules à gauche : je vous montre où ils peuvent prendre place.'}</div>`),
-      );
-    dlg.dataset.asked = busy || results.length ? tab : '';
-    box.scrollTop = top;
+        <div class="at-diff">${col(true, 'Vous gagnez')}${col(false, 'Vous perdez')}</div>
+      </div>
+      ${sum(r.bought) ? `<div class="at-buy"><em>À acheter</em>${Object.entries(r.bought).map(([id, n]) => `<span>${moduleArt(id)}<b>${esc(spec(id).name)}</b><small>× ${n}</small></span>`).join('')}</div>` : ''}
+    </article>`);
+    card.querySelectorAll<HTMLElement>('[data-a=show]').forEach((b) => (b.onclick = () => show(r)));
+    const wait = box.querySelector('.at-wait');
+    box.insertBefore(card, wait);
+    countUp(card.querySelector('[data-n]')!, r.before.capacity, r.after.capacity);
+    const was = source.project.modules.filter((m) => !r.modules.some((n) => n.type === m.type && r.state.get(n.uid) === 'kept' && Math.hypot(n.x - m.x, n.z - m.z) < 0.2));
+    // obstacles échangés : le tracé est le même, un pointillé n'apprendrait rien
+    photo(card.querySelector('.at-map')!, `${keyOf(r.modules)}|${angle}`, r.modules, angle, { state: r.state, was: rework ? was : [], anchors: r.anchors.redo });
+  }
+
+  /** Tout est calculé : on distingue les propositions remarquables. */
+  function finish() {
+    const box = dlg.querySelector<HTMLElement>('.at-list');
+    if (!box || busy) return;
+    clearInterval(talk);
+    box.querySelector('.at-wait')?.remove();
+    const cards = [...box.querySelectorAll<HTMLElement>('.at-card')];
+    if (results.length > 1) {
+      const top = (f: (r: Rework) => number) => results.reduce((a, r) => (f(r) > f(a) ? r : a));
+      const say = (r: Rework, text: string, cls = '') => cards[results.indexOf(r)]?.querySelector('header')!.insertAdjacentHTML('beforeend', `<i class="${cls}">${text}</i>`);
+      const best = top(merit);
+      cards[results.indexOf(best)]?.classList.add('best');
+      say(best, `${icon('heart', 14)}Le meilleur équilibre`, 'sun');
+      const light = top((r) => -r.anchors.rework);
+      say(light, 'Le moins de travaux');
+      const most = top((r) => r.after.capacity);
+      if (most.after.capacity > most.before.capacity) say(most, 'Le plus de places');
+    }
+    if (results.length) return void box.appendChild(h('<p class="note at-note">Une ancre est comptée à reprendre si le nouveau parc en demande une à plus de 1,5 m. Recettes calculées avec les hypothèses de votre calculateur de rentabilité. Achats produits à prévoir compris. Nombre d’ancres et achats à confirmer avant commande.</p>'));
+    const goal = GOALS.find(([k]) => k === tab)!;
+    box.appendChild(
+      h(`<div class="at-empty"><span class="at-sea"><img src="/modules/${goal[5]}.webp" alt=""></span><p>${
+        tab === 'same' && asked === tab
+          ? 'Aucun autre agencement valable avec exactement ces modules sur ce plan d’eau. Essayez avec un budget ou des modules en plus.'
+          : asked === tab
+            ? 'Rien ne rentre sans enfreindre une règle (place, profondeur, public). Changez le budget ou les modules.'
+            : tab === 'budget'
+              ? 'Combien aimeriez-vous investir ? Je vous montre plusieurs façons de le faire.'
+              : 'Choisissez vos modules à gauche : je leur cherche une place dans votre parc.'
+      }</p></div>`),
+    );
   }
 
   // ---------------------------------------------------------- 4. en 3D
@@ -330,6 +473,7 @@ export function initAtelier(host: AtelierHost) {
     if (!dlg.open) dlg.showModal();
   }
 
+  dlg.addEventListener('close', () => setTimeout(() => dlg.open || shooting || closeStudio(), 400));
   dlg.addEventListener('dragover', (e) => {
     e.preventDefault();
     dlg.classList.add('drag');

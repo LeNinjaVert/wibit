@@ -118,7 +118,10 @@ export function fitting(project: Project): ModuleSpec[] {
   return MODULES.filter((s) => !s.disabled && s.depth <= site.depth && !(site.kind === 'pool' && s.category === 'watch') && (s.role === 'watch' || (s.H <= lim.maxH && s.diff <= lim.maxDiff)));
 }
 
+/** De quoi parle un changement (sert à choisir son image). */
+export type Topic = 'places' | 'money' | 'modules' | 'score' | 'loops' | 'steps' | 'watch' | 'check' | 'stock';
 export interface Change {
+  topic: Topic;
   good: boolean;
   text: string;
 }
@@ -129,19 +132,19 @@ const list = (c: Counts) => Object.entries(c).map(([id, n]) => (n > 1 ? `${n} ×
 export function changes(r: Rework, season: (capacity: number) => number, eur: (n: number) => string): Change[] {
   const { before: a, after: b } = r;
   const out: Change[] = [];
-  const line = (d: number, text: (n: number, more: boolean) => string) => d && out.push({ good: d > 0, text: text(Math.abs(d), d > 0) });
-  line(b.capacity - a.capacity, (n, more) => `${n} place${pl(n)} ${more ? 'de plus' : 'de moins'} (${a.capacity} → ${b.capacity})`);
-  line(season(b.capacity) - season(a.capacity), (n, more) => `${eur(n)} de recettes ${more ? 'en plus' : 'en moins'} par saison`);
-  if (r.count.new) out.push({ good: true, text: `${r.count.new} module${pl(r.count.new)} à découvrir pour vos habitués` });
-  else if (r.count.moved) out.push({ good: true, text: `Un parcours renouvelé : ${r.count.moved} module${pl(r.count.moved)} change${r.count.moved > 1 ? 'nt' : ''} de place` });
-  line(b.score - a.score, (n, more) => `Note du parc : ${more ? '+' : '−'}${n} point${pl(n)} (${a.score} → ${b.score} sur 100)`);
-  line(b.loops - a.loops, (n, more) => `${n} boucle${pl(n)} ${more ? 'de plus' : 'de moins'} pour circuler`);
-  line(b.steps - a.steps, (n, more) => `${n} marche${pl(n)} de remontée ${more ? 'de plus' : 'de moins'}`);
+  const line = (topic: Topic, d: number, text: (n: number, more: boolean) => string) => d && out.push({ topic, good: d > 0, text: text(Math.abs(d), d > 0) });
+  line('places', b.capacity - a.capacity, (n, more) => `${n} place${pl(n)} ${more ? 'de plus' : 'de moins'} (${a.capacity} → ${b.capacity})`);
+  line('money', season(b.capacity) - season(a.capacity), (n, more) => `${eur(n)} de recettes ${more ? 'en plus' : 'en moins'} par saison`);
+  if (r.count.new) out.push({ topic: 'modules', good: true, text: `${r.count.new} module${pl(r.count.new)} à découvrir pour vos habitués` });
+  else if (r.count.moved) out.push({ topic: 'modules', good: true, text: `Un parcours renouvelé : ${r.count.moved} module${pl(r.count.moved)} change${r.count.moved > 1 ? 'nt' : ''} de place` });
+  line('score', b.score - a.score, (n, more) => `Note du parc : ${more ? '+' : '−'}${n} point${pl(n)} (${a.score} → ${b.score} sur 100)`);
+  line('loops', b.loops - a.loops, (n, more) => `${n} boucle${pl(n)} ${more ? 'de plus' : 'de moins'} pour circuler`);
+  line('steps', b.steps - a.steps, (n, more) => `${n} marche${pl(n)} de remontée ${more ? 'de plus' : 'de moins'}`);
   const [p, q] = [Math.round(a.watched * 100), Math.round(b.watched * 100)];
-  if (Math.abs(q - p) >= 2) out.push({ good: q > p, text: `Surveillance : ${p} % → ${q} % du parc visible depuis les postes` });
-  line(a.issues - b.issues, (n, more) => `${n} point${pl(n)} à revoir ${more ? 'de moins' : 'de plus'} au bilan`);
-  if (sum(r.missing)) out.push({ good: false, text: `Sans place ici : ${list(r.missing)}` });
-  if (sum(r.spare)) out.push({ good: false, text: `${sum(r.spare)} module${pl(sum(r.spare))} reste${sum(r.spare) > 1 ? 'nt' : ''} au stock : ${list(r.spare)}` });
+  if (Math.abs(q - p) >= 2) out.push({ topic: 'watch', good: q > p, text: `Surveillance : ${p} % → ${q} % du parc visible depuis les postes` });
+  line('check', a.issues - b.issues, (n, more) => `${n} point${pl(n)} à revoir ${more ? 'de moins' : 'de plus'} au bilan`);
+  if (sum(r.missing)) out.push({ topic: 'stock', good: false, text: `Sans place ici : ${list(r.missing)}` });
+  if (sum(r.spare)) out.push({ topic: 'stock', good: false, text: `${sum(r.spare)} module${pl(sum(r.spare))} reste${sum(r.spare) > 1 ? 'nt' : ''} au stock : ${list(r.spare)}` });
   return out;
 }
 
@@ -309,7 +312,7 @@ function plansFor(project: Project, ask: Ask): Plan[] {
 }
 
 /** Les tirages d'une même idée se valent plus ou moins : on préfère un parc sain, complet, puis peu à déplacer. */
-const merit = (r: Draft) =>
+export const merit = (r: Draft) =>
   (r.after.capacity - r.before.capacity) * 0.6 + (r.after.score - r.before.score) + (Math.min(4, r.after.loops) - Math.min(4, r.before.loops)) * 3 - r.after.issues * 6 - sum(r.spare) * 3 - sum(r.missing) * 12 - r.anchors.rework * 0.15;
 
 /**

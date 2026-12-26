@@ -1049,9 +1049,11 @@ export function extendPark(site: Site, existing: Placed[], params: GenParams, at
     b.seed(existing);
     let guard = 0;
     while (!b.exhausted() && guard++ < 60) {
+      // jamais depuis un poste de surveillance ni un module posé à part : l'ajout serait détaché du parc
+      const joined = [...b.adj.values()].some((v) => v.size);
       const ports = b.free.filter((f) => {
         const role = spec(b.mods.find((m) => m.uid === f.uid)!.type).role;
-        return role !== 'terminal' && b.clearance(f) > 3;
+        return role !== 'terminal' && role !== 'watch' && (!joined || b.adj.get(f.uid)!.size > 0) && b.clearance(f) > 3;
       });
       if (!ports.length) break;
       // priorité aux jonctions, puis aux extrémités d'obstacles
