@@ -17,8 +17,6 @@ interface Host {
   done: () => void;
   /** Case « accepte d'être contacté », si le formulaire en a une. */
   optin?: () => boolean;
-  /** Case « demande l'accès complet ». */
-  pro?: () => boolean;
 }
 
 let clientId: Promise<string | null> | null = null;
@@ -66,7 +64,7 @@ export async function googleBox(box: HTMLElement, host: Host) {
   const enter = async (credential: string, password?: string) => {
     say('');
     try {
-      await account.google(credential, { optin: host.optin?.() ?? false, pro: host.pro?.() ?? false, password });
+      await account.google(credential, { optin: host.optin?.() ?? false, password });
       host.done();
     } catch (e) {
       const { message, code } = e as Error & { code?: string };
