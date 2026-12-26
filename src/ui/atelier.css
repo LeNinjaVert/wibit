@@ -1,0 +1,642 @@
+/* L'atelier : repartir d'un parc existant, comparer ce qu'il peut devenir. */
+.dialog.atelier {
+  width: min(1240px, 96vw);
+  height: min(860px, 94vh);
+  overflow: hidden;
+}
+.atelier[open] {
+  display: flex;
+  flex-direction: column;
+}
+.at-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 64px 16px 24px;
+}
+.at-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.at-head p {
+  margin-top: 3px;
+}
+.at-map {
+  display: block;
+  border-radius: var(--r-card);
+  background: var(--art);
+}
+.at-map svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.at-map polygon {
+  stroke: var(--navy);
+  stroke-width: 0.18;
+  stroke-linejoin: round;
+}
+.at-map .kept,
+.at-legend .kept {
+  fill: #fff;
+  background: #fff;
+}
+.at-map .moved,
+.at-legend .moved {
+  fill: #5aa2f5;
+  background: #5aa2f5;
+}
+.at-map .new,
+.at-legend .new {
+  fill: var(--sun);
+  background: var(--sun);
+}
+.at-map .was {
+  fill: none;
+  stroke: #7fa3c0;
+  stroke-width: 0.14;
+  stroke-dasharray: 0.7 0.5;
+}
+.at-map .redo {
+  fill: var(--red);
+}
+
+/* 1. choisir le parc */
+.at-pick {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 28px;
+  overflow: auto;
+}
+.at-left,
+.at-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+.at-right h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--navy);
+}
+.at-current {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  text-align: left;
+  color: var(--navy);
+  transition: border-color 0.15s, background 0.15s;
+}
+.at-current:hover {
+  border-color: var(--blue);
+  background: var(--sky);
+}
+.at-current .at-map {
+  flex: none;
+  width: 150px;
+  height: 92px;
+  padding: 6px;
+}
+.at-current > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.at-current b {
+  font-size: 18px;
+}
+.at-current > .ico {
+  flex: none;
+  rotate: -90deg;
+}
+.at-current small,
+.at-current em {
+  font-size: 13px;
+  font-style: normal;
+  color: var(--slate);
+}
+.at-drop {
+  flex: 1;
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  border: 2px dashed #9cc3e0;
+  border-radius: var(--r-panel);
+  background: var(--sky);
+  color: var(--slate);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.at-drop .ico {
+  color: var(--blue);
+}
+.at-drop b {
+  font-size: 18px;
+  color: var(--navy);
+}
+.at-drop:hover,
+.at-drop:focus-within,
+.drag .at-drop {
+  border-color: var(--blue);
+  background: var(--sky-2);
+}
+.at-drop input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.at-err {
+  margin: 0;
+  font-weight: 700;
+  color: var(--red);
+}
+.at-err:empty {
+  display: none;
+}
+.at-parks {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 2. l'établi */
+.at-bench {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 22px;
+  padding: 18px 0 0 24px;
+}
+.at-bench aside {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding-bottom: 18px;
+}
+.at-source b {
+  font-size: 16px;
+  color: var(--navy);
+}
+.at-source .at-map {
+  height: 128px;
+  margin-bottom: 8px;
+  padding: 8px;
+}
+.at-figs {
+  display: flex;
+  justify-content: space-between;
+  min-height: 36px;
+  margin-top: 4px;
+}
+.at-figs span {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--slate);
+}
+.at-tabs {
+  flex: none;
+  display: flex;
+}
+.at-tabs button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 2px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.at-bench .at-tabs,
+.at-bench .at-tabs button {
+  border-radius: var(--r-card);
+}
+.at-ask {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.at-ask p {
+  margin: 0;
+  color: var(--slate);
+}
+.at-ask > .btn {
+  flex: none;
+  height: 42px;
+  justify-content: center;
+}
+.at-ask .search-wrap {
+  flex: none;
+  max-width: none;
+}
+.at-chips {
+  display: flex;
+  gap: 6px;
+}
+.at-chips .chip {
+  flex: 1;
+  justify-content: center;
+  text-align: center;
+}
+.at-mods {
+  flex: 1;
+  min-height: 90px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-right: -6px;
+  padding-right: 6px;
+}
+.at-mod {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: var(--r-card);
+}
+.at-mod:hover {
+  background: var(--soft);
+}
+.at-mod.on {
+  background: var(--sun-bg);
+}
+.at-mod > i {
+  flex: none;
+  width: 52px;
+  height: 38px;
+  background: center / contain no-repeat;
+}
+.at-mod > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.at-mod b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--navy);
+}
+.at-mod small {
+  font-size: 12px;
+  color: var(--slate);
+}
+.at-step {
+  display: flex;
+  align-items: center;
+}
+.at-step button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  color: var(--navy);
+}
+.at-step button:hover {
+  background: var(--sky-2);
+}
+.at-step output {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 800;
+}
+.at-total {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--slate);
+}
+.at-total b {
+  color: var(--navy);
+}
+
+/* 3. les propositions */
+.at-bench section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.at-legend {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 0 24px 10px 0;
+  font-size: 13px;
+  color: var(--slate);
+}
+.at-legend[hidden] {
+  display: none;
+}
+.at-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.at-legend i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--navy);
+  border-radius: 4px;
+}
+.at-legend .redo {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--red);
+}
+.at-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 24px 22px 0;
+}
+.at-card {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  animation: at-in 0.4s ease-out;
+}
+@keyframes at-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+.at-card > .at-map {
+  min-height: 180px;
+  padding: 10px;
+}
+.at-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+.at-main header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.at-main h3 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--navy);
+}
+.at-main header i {
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: var(--sky-2);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--navy);
+}
+.at-main header i.sun {
+  background: var(--sun);
+}
+.at-main > p {
+  margin: -6px 0 0;
+  color: var(--slate);
+}
+.at-keys {
+  display: grid;
+  grid-template-columns: 0.8fr 1.3fr 1fr;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: var(--r-card);
+  background: var(--soft);
+}
+.at-keys div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.at-keys small,
+.at-keys em {
+  font-size: 12.5px;
+  font-style: normal;
+  color: var(--slate);
+}
+.at-keys b {
+  font-size: 17px;
+  color: var(--navy);
+  font-variant-numeric: tabular-nums;
+}
+.at-keys .up {
+  font-weight: 800;
+  color: var(--green);
+}
+.at-keys .down {
+  font-weight: 800;
+  color: var(--red);
+}
+.at-diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.at-diff h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.at-diff ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-diff li {
+  display: flex;
+  gap: 7px;
+  padding: 2px 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.at-diff li .ico {
+  flex: none;
+  margin-top: 2px;
+}
+.at-diff p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--slate);
+}
+.at-diff .win :is(h4, .ico) {
+  color: var(--green);
+}
+.at-diff .lose :is(h4, .ico) {
+  color: var(--red);
+}
+.at-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.at-buy small {
+  margin-right: 4px;
+  font-weight: 700;
+  color: var(--slate);
+}
+.at-buy span {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: var(--sun-bg);
+  color: var(--navy);
+}
+.at-main > .btn {
+  align-self: flex-end;
+}
+.at-wait {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 26px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.at-wait span {
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--sky-2);
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: at-spin 0.9s linear infinite;
+}
+@keyframes at-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+.at-empty {
+  margin: auto;
+  max-width: 420px;
+  text-align: center;
+}
+.at-note {
+  flex: none;
+  margin: 0;
+}
+.at-bar {
+  animation-delay: 0.1s;
+}
+body:has(.at-bar:not([hidden])) .tour-offer {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .dialog.atelier {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .at-head {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px 56px 14px 16px;
+  }
+  .at-head > div {
+    flex-basis: 100%;
+  }
+  .at-pick,
+  .at-bench {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 16px;
+    overflow: auto;
+  }
+  .at-pick > *,
+  .at-bench > * {
+    flex: none;
+  }
+  .at-drop {
+    min-height: 130px;
+  }
+  .at-bench aside,
+  .at-list,
+  .at-legend {
+    padding-right: 0;
+    padding-bottom: 0;
+  }
+  .at-legend {
+    margin-bottom: 10px;
+  }
+  .at-mods {
+    flex: none;
+    height: 260px;
+  }
+  .at-step button {
+    width: 40px;
+    height: 40px;
+  }
+  .at-list {
+    overflow: visible;
+  }
+  .at-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .at-keys,
+  .at-diff {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .at-main > .btn {
+    align-self: stretch;
+    justify-content: center;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .at-card {
+    animation: none;
+  }
+}

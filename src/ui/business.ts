@@ -15,6 +15,9 @@ try {
   /* valeurs de départ */
 }
 
+/** Recettes d'une saison pour ce nombre de places, avec les hypothèses réglées dans le calculateur. */
+export const seasonRevenue = (capacity: number) => revenue({ ...DEFAULT_BUSINESS, ...saved, capacity }).revenue;
+
 export interface BusinessActions {
   /** Contacter CDLD (visiteurs et comptes ordinaires) : `message` reprend les hypothèses réglées. */
   quote: (message: string) => void;

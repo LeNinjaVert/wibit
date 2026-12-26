@@ -148,6 +148,8 @@ export const EVENT_LABELS: Record<string, string> = {
   play: 'Mode Play',
   season_extend: 'Agrandissement saison prochaine',
   season_recompose: 'Recomposition avec le stock',
+  atelier: 'Atelier : propositions demandées',
+  atelier_show: 'Atelier : proposition vue en 3D',
   quote_request: 'Demande d’échange avec un conseiller',
   message: 'Message écrit en modules',
   stage: 'Étape fixée',

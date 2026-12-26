@@ -32,7 +32,12 @@ export function downloadJSON(p: Project) {
 export function parseProject(text: string): Project {
   const p = JSON.parse(text);
   if (p?.version !== 1 || !Array.isArray(p.modules) || !p.site) throw new Error('Fichier de projet invalide.');
-  for (const m of p.modules) spec(m.type); // lève si module inconnu
+  const finite = (...v: unknown[]) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  if (!finite(p.site.length, p.site.width, p.site.depth)) throw new Error('Plan d’eau illisible.');
+  for (const m of p.modules) {
+    spec(m.type); // lève si module inconnu
+    if (!finite(m.x, m.z, m.rot)) throw new Error('Position de module illisible.');
+  }
   return p;
 }
 

@@ -40,6 +40,7 @@ import { planSvg } from './gallery/plan';
 import { hideFound, inviteToKeep, showFound } from './ui/found';
 import { parkScore, type ParkScore } from './core/score';
 import { isMax, previewing, priceText, setPreview } from './ui/access';
+import { initAtelier } from './ui/atelier';
 import { openBusiness } from './ui/business';
 import { openPublish } from './ui/publish';
 
@@ -409,6 +410,25 @@ const write = initWrite({
 });
 recentre();
 addEventListener('resize', recentre);
+/** Atelier : réaménager un parc existant (version complète). */
+const atelier = initAtelier({
+  project: () => store.project,
+  parkId: () => account.currentParkId,
+  uid: () => store.newUid(),
+  toast,
+  show: (project, id) => {
+    remixOf = null;
+    before = null;
+    hideFound();
+    closeFlyout();
+    write.close();
+    catalog.close();
+    account.currentParkId = id;
+    quoted = false;
+    store.setProject(project);
+    viewport.frameAll(true);
+  },
+});
 const word = initMessage(write.word, { site: () => store.project.site, audience: () => store.project.audience, modules: () => store.project.modules, write: putMessage });
 /** Ouvre l'onglet du mot sur l'eau, avec un texte déjà proposé. */
 function openWord(text: string) {
@@ -930,59 +950,60 @@ function openFlyout(name: string) {
       rl.appendChild(b);
     }
     el.appendChild(rl);
-    // 2. le parc affiché : variante aléatoire avec les mêmes modules, ou agrandissement avec un budget
-    if (store.project.modules.length) {
-      const cur = h(`<div class="tpl-current"><h3 class="next">Faire évoluer ce parc</h3>
-        ${isMax() ? `<button class="btn" data-a="same">${icon('shuffle', 15)} Autre disposition, mêmes modules</button>` : ''}
-        <div class="budget-row"><label>Budget en plus (€ HT)<input type="number" min="1000" step="1000" value="20000" inputmode="numeric"></label><button class="btn primary" data-a="extend">${icon('plus', 15)} Proposer</button></div>
-        <div class="note" data-a="msg"></div></div>`);
-      const msg = cur.querySelector<HTMLElement>('[data-a=msg]')!;
-      const say = (lines: string[]) => (msg.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''));
-      cur.querySelector<HTMLElement>('[data-a=same]')?.addEventListener('click', () => say(variantSameModules()));
-      cur.querySelector<HTMLElement>('[data-a=extend]')!.onclick = () => {
-        const v = Number(cur.querySelector<HTMLInputElement>('input')!.value);
-        say(v >= 500 ? extendWithBudget(v) : ['Indiquez un budget supplémentaire (en € HT).']);
-        if (!isMax() && v >= 500) {
-          const b = h(`<button class="btn">En parler à un conseiller</button>`);
-          b.onclick = requestQuote;
-          msg.appendChild(b);
-        }
-      };
-      el.appendChild(cur);
-    }
-    // 3. parcs du compte : les charger ici, ou ouvrir la page « Mes parcs »
-    const saved = h(`<div class="tpl-saved"><h3>Mes parcs</h3><a class="link open-page" href="/compte#parcs" target="_blank" rel="noopener">Tous mes parcs ↗</a><div class="saved-list"><div class="empty">${account.loggedIn ? 'Chargement…' : 'Vos parcs gardés vous attendent ici.'}</div></div></div>`);
-    const sl = saved.querySelector<HTMLElement>('.saved-list')!;
-    if (!account.loggedIn) {
-      const b = h(`<button class="btn">Ouvrir mon espace</button>`);
-      b.onclick = () => openAuthDialog(afterLogin);
-      sl.appendChild(b);
-    } else
-      void account
-        .list()
-        .then((all) => {
-          const parks = all.filter((p) => (p.stats?.kind === 'pool' ? 'pool' : 'lake') === mode).slice(0, 6);
-          sl.innerHTML = parks.length ? '' : '<div class="empty">Aucun parc enregistré pour l’instant.</div>';
-          for (const p of parks) {
-            const b = h(`<button class="recent saved ${p.id === account.currentParkId ? 'current' : ''}"><span class="ico">${icon('folder', 18)}</span><span><b>${esc(p.name)}</b><small>${p.modules} modules · ${new Date(p.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</small></span></button>`);
-            b.onclick = async () => {
-              try {
-                const park = await account.load(p.id);
-                account.currentParkId = park.id;
-                store.setProject(park.project);
-                viewport.frameAll();
-                toast(`« ${p.name} » chargé`);
-                flyout = null;
-                openFlyout('templates');
-              } catch (e) {
-                toast((e as Error).message);
-              }
-            };
-            sl.appendChild(b);
+    // la suite est dans l'atelier en version complète
+    if (!isMax()) {
+      // 2. le parc affiché : agrandissement avec un budget
+      if (store.project.modules.length) {
+        const cur = h(`<div class="tpl-current"><h3 class="next">Faire évoluer ce parc</h3>
+          <div class="budget-row"><label>Budget en plus (€ HT)<input type="number" min="1000" step="1000" value="20000" inputmode="numeric"></label><button class="btn primary" data-a="extend">${icon('plus', 15)} Proposer</button></div>
+          <div class="note" data-a="msg"></div></div>`);
+        const msg = cur.querySelector<HTMLElement>('[data-a=msg]')!;
+        const say = (lines: string[]) => (msg.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''));
+        cur.querySelector<HTMLElement>('[data-a=extend]')!.onclick = () => {
+          const v = Number(cur.querySelector<HTMLInputElement>('input')!.value);
+          say(v >= 500 ? extendWithBudget(v) : ['Indiquez un budget supplémentaire (en € HT).']);
+          if (v >= 500) {
+            const b = h(`<button class="btn">En parler à un conseiller</button>`);
+            b.onclick = requestQuote;
+            msg.appendChild(b);
           }
-        })
-        .catch((e) => (sl.innerHTML = `<div class="empty">${esc((e as Error).message)}</div>`));
-    el.appendChild(saved);
+        };
+        el.appendChild(cur);
+      }
+      // 3. parcs du compte : les charger ici, ou ouvrir la page « Mes parcs »
+      const saved = h(`<div class="tpl-saved"><h3>Mes parcs</h3><a class="link open-page" href="/compte#parcs" target="_blank" rel="noopener">Tous mes parcs ↗</a><div class="saved-list"><div class="empty">${account.loggedIn ? 'Chargement…' : 'Vos parcs gardés vous attendent ici.'}</div></div></div>`);
+      const sl = saved.querySelector<HTMLElement>('.saved-list')!;
+      if (!account.loggedIn) {
+        const b = h(`<button class="btn">Ouvrir mon espace</button>`);
+        b.onclick = () => openAuthDialog(afterLogin);
+        sl.appendChild(b);
+      } else
+        void account
+          .list()
+          .then((all) => {
+            const parks = all.filter((p) => (p.stats?.kind === 'pool' ? 'pool' : 'lake') === mode).slice(0, 6);
+            sl.innerHTML = parks.length ? '' : '<div class="empty">Aucun parc enregistré pour l’instant.</div>';
+            for (const p of parks) {
+              const b = h(`<button class="recent saved ${p.id === account.currentParkId ? 'current' : ''}"><span class="ico">${icon('folder', 18)}</span><span><b>${esc(p.name)}</b><small>${p.modules} modules · ${new Date(p.updated_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</small></span></button>`);
+              b.onclick = async () => {
+                try {
+                  const park = await account.load(p.id);
+                  account.currentParkId = park.id;
+                  store.setProject(park.project);
+                  viewport.frameAll();
+                  toast(`« ${p.name} » chargé`);
+                  flyout = null;
+                  openFlyout('templates');
+                } catch (e) {
+                  toast((e as Error).message);
+                }
+              };
+              sl.appendChild(b);
+            }
+          })
+          .catch((e) => (sl.innerHTML = `<div class="empty">${esc((e as Error).message)}</div>`));
+      el.appendChild(saved);
+    }
   }
   if (name === 'layers') {
     for (const [k, label] of LAYERS) {
@@ -1038,7 +1059,8 @@ function refreshRail() {
     ['hand', 'Main', 'Tournez autour du parc sans risquer de déplacer un module.', 'H', () => setTool(tool === 'hand' ? 'select' : 'hand'), tool === 'hand'],
     null,
     ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions, profondeur, public et aménagements.' : 'Dimensions, public accueilli, ou votre vrai lac sur la carte.', '', () => openFlyout('site'), flyout === 'site'],
-    ['layout', 'Modèles', 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
+    ['layout', 'Modèles', isMax() ? 'Parcs prêts à l’emploi et dernières générations.' : 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
+    ...(isMax() ? [['wrench', 'Atelier', 'Réaménager un parc existant : mêmes modules, budget en plus ou modules choisis.', '', () => (closeFlyout(), write.close(), atelier.open()), false] as Item] : []),
     null,
     ...(isMax() ? [...draw, null, ...safety, null] : []),
     ['layers', 'Affichage', 'Montrer ou cacher la grille, les connexions, les marches de remontée et les zones de sécurité.', '', () => openFlyout('layers'), flyout === 'layers'],
@@ -1596,6 +1618,7 @@ function refreshUI() {
   saveTimer = window.setTimeout(() => autosave(store.project), 600);
 }
 store.on(refreshUI);
+store.on(() => atelier.sync(store.project));
 
 viewport.onDropModule = (type, x, z) => addModule(type, { x, z });
 viewport.onLandClick = () => {
@@ -1946,6 +1969,7 @@ const HELP = (): HelpTopic[] => [
   { q: 'Corriger une erreur', a: 'Le bilan, en haut à droite, liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '#hud' },
   { q: 'Remonter quand on tombe à l’eau', a: `Les repères turquoise montrent les marches, qui sont sous l’eau. ${isMax() ? '« Nage », dans la barre de gauche,' : 'Affichage, puis « Distance à la nage jusqu’à une marche »,'} colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.`, show: '#hud' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
+  ...(isMax() ? [{ q: 'Réaménager un parc existant', a: '« Atelier », dans la barre de gauche : choisissez un parc de votre compte ou glissez son fichier. Vous voyez les agencements possibles avec les mêmes modules, avec un budget en plus ou avec des modules choisis, ce que chacun fait gagner ou perdre, et les ancres à reprendre.', show: '#toolrail' }] : []),
   { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
   { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. ${isMax() ? '« Détail du prix » donne chaque poste, et « Dossier du parc » imprime le tout avec une image et la liste des modules.' : 'Pour un prix ferme, montrez votre parc à un conseiller depuis cette même carte.'}`, show: '#hud' },
 ];
