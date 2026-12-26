@@ -93,6 +93,20 @@
   background: var(--navy-2);
   color: #fff;
 }
+.save-btn {
+  margin-left: 6px;
+  padding: 0 15px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  border-radius: var(--r-pill);
+  color: #fff;
+}
+.save-btn:hover {
+  border-color: #fff;
+}
+.save-btn[data-state='done'] {
+  border-color: transparent;
+  color: var(--on-navy);
+}
 .topbar .btn-play {
   height: 38px;
   margin-left: 6px;
@@ -1271,6 +1285,12 @@ body:has(.found:not([hidden])) .hint-chip:not(.mode) {
   }
   .top-btn {
     padding: 0 8px;
+  }
+  .save-btn {
+    width: 38px;
+    margin-left: 2px;
+    padding: 0;
+    justify-content: center;
   }
   .top-btn .ico + .ico,
   .top-btn[data-action='export-menu'] .ico:last-child {

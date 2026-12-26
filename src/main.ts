@@ -1052,7 +1052,8 @@ for (const [a, ic, name, key] of [
   $('#history').appendChild(h(`<button class="icon-btn" data-action="${a}" ${tipAttrs(name, '', key)}>${icon(ic, 19)}</button>`));
 const fileBtn = h(`<button class="top-btn" data-action="export-menu" aria-haspopup="menu" ${tipAttrs('Fichier', 'Nouveau parc, enregistrer, importer, exporter, partager.')}>${icon('folder', 17)}<span>Fichier</span>${icon('chevron', 13)}</button>`);
 const userBtn = h(`<button class="top-btn user-btn" data-action="account"></button>`);
-top.append(fileBtn, userBtn);
+const saveBtn = h(`<button class="top-btn save-btn" data-action="save"></button>`);
+top.append(fileBtn, userBtn, saveBtn);
 function refreshUserBtn() {
   userBtn.innerHTML = account.loggedIn ? `<span class="avatar">${esc((account.user!.name || account.user!.email).slice(0, 1).toUpperCase())}</span>` : `${icon('user', 17)}<span>Connexion</span>`;
   userBtn.setAttribute('aria-label', account.loggedIn ? `Mon compte (${account.user!.email})` : 'Se connecter ou créer un compte');
@@ -1182,7 +1183,7 @@ function askAccount(why: 'save' | 'export' | 'import' | 'nudge' | 'publish', the
     },
     {
       mode: 'register',
-      title: { export: 'Créez votre compte pour exporter', import: 'Créez votre compte pour importer', publish: 'Signez votre parc', save: 'Gardez votre parc', nudge: 'Gardez votre parc' }[why],
+      title: { export: 'Créez votre compte pour exporter', import: 'Créez votre compte pour importer', publish: 'Signez votre parc', save: 'Créez votre compte pour enregistrer', nudge: 'Gardez votre parc' }[why],
       reason:
         why === 'export'
           ? 'Créez votre compte gratuit pour exporter et partager votre projet. Votre parc y est sauvegardé au passage.'
@@ -1816,13 +1817,21 @@ function refreshGuide() {
   renderHint($('#hint'), busy ? null : hintFor({ tool, pool: site.kind === 'pool', modules: modules.length, selected: sel.length, alone, decor: viewport.decorEditing, errors }), hintDo);
   const cloud = account.loggedIn && account.currentParkId !== null && account.savedProject === JSON.stringify(store.project);
   const save = $('#save-state');
-  const label = !modules.length ? '' : cloud ? 'Enregistré dans votre compte' : account.loggedIn ? 'Enregistrer dans mon compte' : 'Enregistré sur cet appareil';
+  const label = !modules.length ? '' : cloud ? 'Enregistré dans votre compte' : account.loggedIn ? 'Modifications à enregistrer' : 'Brouillon sur cet appareil';
   if (save.dataset.label !== label) {
     save.dataset.label = label;
-    save.innerHTML = label ? `${icon(cloud || !account.loggedIn ? 'check' : 'cloud', 12)}<span>${label}</span>` : '';
+    save.innerHTML = label ? `${icon(cloud ? 'check' : account.loggedIn ? 'cloud' : 'pen', 12)}<span>${label}</span>` : '';
     save.classList.toggle('todo', account.loggedIn && !cloud);
     Object.assign(save.dataset, { tip: 'Enregistrer', tipText: account.loggedIn ? 'Garde la dernière version du parc dans votre compte.' : 'Avec un compte gratuit, retrouvez ce parc sur tous vos appareils.', tipKey: 'Ctrl+S' });
   }
+  // bouton de la barre du haut : « Enregistré » tant que rien n'a changé depuis
+  const state = cloud ? 'done' : 'todo';
+  if (saveBtn.dataset.state !== state) {
+    saveBtn.dataset.state = state;
+    saveBtn.innerHTML = `${icon(cloud ? 'check' : 'save', 16)}<span>${cloud ? 'Enregistré' : 'Enregistrer'}</span>`;
+    saveBtn.setAttribute('aria-label', cloud ? 'Parc enregistré dans votre compte' : 'Enregistrer le parc');
+  }
+  Object.assign(saveBtn.dataset, { tip: 'Enregistrer', tipText: account.loggedIn ? 'Garde la dernière version du parc dans votre compte.' : 'Avec un compte gratuit, retrouvez ce parc sur tous vos appareils.', tipKey: 'Ctrl+S' });
 }
 
 /** Bilan ouvert sur les points à corriger. */
