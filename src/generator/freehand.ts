@@ -1,7 +1,7 @@
 import { spec } from '../catalog/modules';
-import { angleOf, moduleOBB, obbCorners, rotate } from '../core/geometry';
+import { angleOf, moduleOBB, obbCorners, obbDistance, rotate, worldPorts } from '../core/geometry';
 import type { ModuleSpec, Placed, PortSpec, Site, Vec2 } from '../core/types';
-import { RULES } from '../rules/validate';
+import { RULES, validate } from '../rules/validate';
 import { COVERAGE_TARGET, coverage } from '../core/surveillance';
 import { Builder, type GenParams, type OpenPort } from './generator';
 import { hashSeed, makeRng } from './rng';
@@ -19,6 +19,8 @@ import { hashSeed, makeRng } from './rng';
  * 3. Construction : chaque segment droit est rempli de modules alignés bout à bout (connexions
  *    exactes), longueurs choisies pour tomber au bon endroit ; chaque virage est un vrai module
  *    de virage. Toutes les règles du générateur s'appliquent (enchaînements, hauteurs, zones…).
+ * 4. Départ : sur un plan d'eau vide, le tracé commence par un accès. S'il y a déjà un parc, il le complète :
+ *    il s'y raccorde quand le trait part (ou arrive) tout près, sinon il commence tel quel, sans accès imposé.
  */
 
 // ------------------------------------------------------------------ nettoyage
@@ -363,9 +365,79 @@ function transfer(b: Builder, st: BuildState, heading: Vec2, next: Vec2): boolea
   return false;
 }
 
+/** Où le tracé se raccorde au parc : une connexion libre, au besoin ouverte par une Junction à la place d'un module droit. */
+interface Dock {
+  port: OpenPort;
+  plan: StrokePlan;
+  existing: Placed[];
+  replaced?: Placed;
+}
+const DOCK_REACH = 6;
+
+/** Sens dans lequel le tracé quitte son point de départ. */
+const firstHeading = (plan: StrokePlan) => (plan.loop ? unit(plan.start, plan.loop.center) : plan.legs[0].heading);
+
+function findDock(site: Site, existing: Placed[], plan: StrokePlan, p: GenParams): Dock | null {
+  if (!existing.length) return null;
+  const h0 = firstHeading(plan);
+  // un trait à plusieurs segments pivote pour s'aligner sur le parc : pas de plus de 40°
+  const minDot = plan.kind === 'path' && plan.legs.length > 1 ? 0.77 : 0.3;
+  const b = new Builder(site, p, makeRng(1));
+  b.seed(existing);
+  const found: { d: number; port: OpenPort; swap?: Placed }[] = [];
+  for (const f of b.free) {
+    const s = spec(b.mods.find((m) => m.uid === f.uid)!.type);
+    if (s.role === 'terminal') continue;
+    found.push({ d: len(portPos(f), plan.start) + (s.role === 'watch' ? 1.5 : 0), port: f });
+  }
+  // module droit de 3 m du parcours : une Junction prend sa place et ouvre un départ de chaque côté
+  const junction = spec('junction');
+  if (!junction.disabled && junction.depth <= site.depth)
+    for (const m of existing) {
+      const s = spec(m.type);
+      if (!['obstacle', 'connector'].includes(s.role) || s.stepUp || Math.abs((straightLength(s) ?? 0) - junction.L) > 0.01) continue;
+      const swap = { ...m, type: 'junction' };
+      for (const w of worldPorts(swap, junction)) if (Math.abs(w.port.dz) > 0.9) found.push({ d: len(w, plan.start) + 1, port: { uid: m.uid, portId: w.port.id, x: w.x, z: w.z, dx: w.dx, dz: w.dz }, swap });
+    }
+  const errors = (mods: Placed[]) => validate({ version: 1, name: '', site, audience: p.audience, modules: mods }).filter((i) => i.level === 'error').length;
+  const before = errors(existing);
+  for (const c of found.filter((c) => c.d < DOCK_REACH && c.port.dx * h0.x + c.port.dz * h0.z > minDot).sort((x, y) => x.d - y.d)) {
+    const mods = c.swap ? existing.map((m) => (m.uid === c.swap!.uid ? c.swap! : m)) : existing;
+    if (c.swap && errors(mods) > before) continue;
+    return { port: c.port, plan: plan.loop ? plan : alignPlan(plan, c.port), existing: mods, replaced: c.swap };
+  }
+  return null;
+}
+
+/** Le tracé repart exactement de la connexion, dans son axe : il pivote et glisse d'un seul bloc. */
+function alignPlan(plan: StrokePlan, port: OpenPort): StrokePlan {
+  const turn = angleOf(port.dx, port.dz) - angleOf(plan.legs[0].heading.x, plan.legs[0].heading.z);
+  const at = portPos(port);
+  const move = (q: Vec2): Vec2 => {
+    const r = rotate(q.x - plan.start.x, q.z - plan.start.z, turn);
+    return { x: at.x + r.x, z: at.z + r.z };
+  };
+  return { ...plan, start: at, legs: plan.legs.map((l) => ({ ...l, heading: rotate(l.heading.x, l.heading.z, turn), end: move(l.end) })) };
+}
+
+/** Départ libre, sans accès : le premier module part du début du trait, un peu plus loin s'il touche presque le parc. */
+const LOOSE = '_libre';
+function looseStart(b: Builder, at: Vec2, dir: Vec2): OpenPort {
+  const rot = angleOf(dir.x, dir.z);
+  let d = 0;
+  for (; d < 8; d += 0.5) {
+    const box = { cx: at.x + dir.x * (d + 1.5), cz: at.z + dir.z * (d + 1.5), hx: 1.5, hz: 1.3, rot };
+    if (![...b.obbs.values()].some((o) => obbDistance(box, o) < RULES.minGap)) break;
+  }
+  const port = { uid: LOOSE, portId: LOOSE, x: at.x + dir.x * d, z: at.z + dir.z * d, dx: dir.x, dz: dir.z };
+  b.adj.set(LOOSE, new Set());
+  b.free = [...b.free.filter((f) => f.uid !== LOOSE), port];
+  return port;
+}
+
 function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | null): { progress: number } {
   const h0 = plan.legs[0].heading;
-  let cur = existingStart;
+  let cur = existingStart ?? (b.lockCount ? looseStart(b, plan.start, h0) : null);
   if (!cur) {
     // accès posé au début du tracé, orienté dans l'axe du premier segment
     const prefs = b.p.audience === 'kids' ? ['step6', 'step', 'base-sus', 'base'] : ['step6', 'startgate-sus', 'step', 'base-sus', 'base'];
@@ -383,7 +455,7 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
     }
   }
   if (!cur) return { progress: 0 };
-  const st: BuildState = { cur, prev: spec(b.mods.find((m) => m.uid === cur!.uid)!.type), run: 0, expert: 0 };
+  const st: BuildState = { cur, prev: spec(b.mods.find((m) => m.uid === cur!.uid)?.type ?? 'base'), run: 0, expert: 0 };
   let progress = 0;
   let transfers = 0;
   let lastTransfer = -Infinity;
@@ -452,10 +524,10 @@ function attemptPath(b: Builder, plan: StrokePlan, existingStart: OpenPort | nul
 }
 
 /** Boucle InfinityLoop aux dimensions du tracé refermé. */
-function attemptLoop(b: Builder, plan: StrokePlan): { progress: number } {
+function attemptLoop(b: Builder, plan: StrokePlan, dock: OpenPort | null): { progress: number } {
   const L = plan.loop!;
   // côté d'accès : celui où l'utilisateur a commencé à dessiner
-  const d = { x: L.center.x - plan.start.x, z: L.center.z - plan.start.z };
+  const d = dock ? { x: dock.dx, z: dock.dz } : { x: L.center.x - plan.start.x, z: L.center.z - plan.start.z };
   const alongU = Math.abs(dot(d, L.u)) > Math.abs(dot(d, L.v));
   const stem = alongU ? (dot(d, L.u) > 0 ? L.u : { x: -L.u.x, z: -L.u.z }) : dot(d, L.v) > 0 ? L.v : { x: -L.v.x, z: -L.v.z };
   const spanStem = alongU ? L.lu : L.lv;
@@ -478,6 +550,12 @@ function attemptLoop(b: Builder, plan: StrokePlan): { progress: number } {
     const shift = (a - bb) / 2;
     const q = { x: tCenter.x - stem.x * 1.5 + side.x * shift, z: tCenter.z - stem.z * 1.5 + side.z * shift };
     const mark = b.mods.length;
+    // un parc existe déjà : la boucle s'y raccorde, ou flotte à côté, sans accès imposé
+    if (b.lockCount) {
+      b.tryRing(dock ?? looseStart(b, q, stem), { a, b: bb, m, corner: corner.id });
+      if (b.mods.length > mark) return { progress: 1 };
+      continue;
+    }
     for (const type of ['step6', 'step', 'base-sus', 'base']) {
       if (!b.canUse(type)) continue;
       const s = spec(type);
@@ -514,45 +592,40 @@ export interface StrokeResult {
   coverage: number;
   /** Le tracé prolonge un parc existant. */
   extended: boolean;
+  /** Module du parc devenu une Junction pour ouvrir le départ. */
+  replaced?: Placed;
   /** Lecture du tracé : ligne droite, segments, boucle. */
   shape: 'droit' | 'segments' | 'boucle';
 }
 
 export function followStroke(site: Site, existing: Placed[], stroke: Vec2[], p: GenParams, attempts = 6): StrokeResult | null {
-  const plan = planStroke(stroke);
-  if (!plan) return null;
+  const drawn = planStroke(stroke);
+  if (!drawn) return null;
+  // raccord au parc par le début du trait, sinon par sa fin (on dessine aussi vers le parc)
+  let dock = findDock(site, existing, drawn, p);
+  if (!dock && drawn.kind === 'path') {
+    const back = planStroke([...stroke].reverse());
+    if (back?.kind === 'path') dock = findDock(site, existing, back, p);
+  }
+  // rien ne tient depuis ce raccord : on construit le morceau à côté
+  return (dock && construct(site, existing, dock.plan, dock, p, attempts)) || construct(site, existing, drawn, null, p, attempts);
+}
+
+function construct(site: Site, existing: Placed[], plan: StrokePlan, dock: Dock | null, p: GenParams, attempts: number): StrokeResult | null {
   const base = hashSeed(p.seed);
-  let best: { b: Builder; progress: number; score: number; extended: boolean } | null = null;
+  let best: { b: Builder; progress: number; score: number } | null = null;
   for (let k = 0; k < attempts; k++) {
     const b = new Builder(site, p, makeRng(base + k * 104729));
-    b.seed(existing);
-    let extended = false;
-    let res: { progress: number };
-    if (plan.kind === 'loop') res = attemptLoop(b, plan);
-    else {
-      // départ sur une connexion libre proche et orientée dans le sens du tracé : on prolonge le parc
-      const h0 = plan.legs[0].heading;
-      const near = b.free
-        .filter((f) => spec(b.mods.find((m) => m.uid === f.uid)!.type).role !== 'terminal' && f.dx * h0.x + f.dz * h0.z > 0.3)
-        .map((f) => ({ f, d: len(portPos(f), plan.start) }))
-        .filter((c) => c.d < 4)
-        .sort((x, y) => x.d - y.d)[0];
-      if (near) {
-        extended = true;
-        // le tracé repart exactement de la connexion, dans son axe
-        const fh = { x: near.f.dx, z: near.f.dz };
-        if (plan.legs.length === 1 || dot(fh, h0) > 0.92) plan.legs[0].heading = fh;
-      }
-      res = attemptPath(b, plan, near?.f ?? null);
-    }
+    b.seed(dock?.existing ?? existing);
+    const res = plan.kind === 'loop' ? attemptLoop(b, plan, dock?.port ?? null) : attemptPath(b, plan, dock?.port ?? null);
+    b.free = b.free.filter((f) => f.uid !== LOOSE);
+    if (b.mods.length - existing.length < (dock ? 1 : 2)) continue;
     watchForNew(b, existing.length);
-    const added = b.mods.length - existing.length;
-    if (added < 2) continue;
     const variety = new Set(b.mods.slice(existing.length).map((m) => m.type)).size;
     const score = (1 - res.progress) * 100 - variety * 0.8;
-    if (!best || score < best.score) best = { b, progress: res.progress, score, extended };
+    if (!best || score < best.score) best = { b, progress: res.progress, score };
   }
   if (!best) return null;
   const shape = plan.kind === 'loop' ? 'boucle' : plan.legs.length === 1 ? 'droit' : 'segments';
-  return { modules: best.b.mods.slice(existing.length), length: plan.length, coverage: best.progress, extended: best.extended, shape };
+  return { modules: best.b.mods.slice(existing.length), length: plan.length, coverage: best.progress, extended: !!dock, replaced: dock?.replaced, shape };
 }

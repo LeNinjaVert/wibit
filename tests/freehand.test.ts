@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { spec } from '../src/catalog/modules';
 import { buildGraph, components, loopCount } from '../src/core/graph';
-import { DEFAULT_PARAMS } from '../src/generator/generator';
+import { DEFAULT_PARAMS, generatePark } from '../src/generator/generator';
 import { followStroke, planStroke } from '../src/generator/freehand';
+import { insideSite, siteOutline } from '../src/core/region';
 import { validate } from '../src/rules/validate';
 import type { Placed, Project, Site, Vec2 } from '../src/core/types';
 
@@ -150,5 +151,67 @@ describe('stylo : épingles et demi-tours', () => {
       const g = buildGraph(r.modules);
       for (const comp of components(r.modules, g)) expect(comp.length).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('stylo : compléter un parc', () => {
+  const straight = (x: number, z: number, dx: number, dz: number, n = 18): Vec2[] => Array.from({ length: n + 1 }, (_, i) => ({ x: x + dx * i, z: z + dz * i }));
+  const isStep = (t: string) => ['step', 'step6', 'startgate-sus', 'base', 'base-sus'].includes(t);
+
+  it('un trait qui part du parc s’y raccorde, sans Step ni nouvelle erreur', () => {
+    let tried = 0,
+      joined = 0;
+    for (let k = 0; k < 14; k++) {
+      const park = generatePark(site, { ...DEFAULT_PARAMS, seed: `stylo ${k}` }).modules;
+      const before = errors(park).length;
+      // depuis chaque module droit de 3 m, vers l'extérieur du parc
+      const c = park.reduce((a, m) => ({ x: a.x + m.x / park.length, z: a.z + m.z / park.length }), { x: 0, z: 0 });
+      for (const m of park.filter((q) => spec(q.type).L === 3 && spec(q.type).ports.length === 2 && ['obstacle', 'connector'].includes(spec(q.type).role))) {
+        const n = { x: Math.sin(m.rot), z: Math.cos(m.rot) };
+        const s = n.x * (m.x - c.x) + n.z * (m.z - c.z) < 0 ? -1 : 1;
+        const pts = straight(m.x, m.z, n.x * s, n.z * s, 14);
+        // eau libre devant ?
+        if (!pts.slice(6).every((q) => insideSite(q, siteOutline(site), 6) && park.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > spec(o.type).L / 2 + 3.5))) continue;
+        tried++;
+        const r = followStroke(site, park, pts, params(`p${k}`))!;
+        expect(r).not.toBeNull();
+        if (!r.extended) continue;
+        joined++;
+        const all = [...park.map((q) => (q.uid === r.replaced?.uid ? r.replaced : q)), ...r.modules];
+        expect(isStep(r.modules[0].type)).toBe(false);
+        expect(buildGraph(all).adj.get(r.modules[0].uid)!.size).toBeGreaterThan(0);
+        expect(errors(all).length).toBeLessThanOrEqual(before);
+      }
+    }
+    expect(tried).toBeGreaterThan(5);
+    expect(joined / tried).toBeGreaterThan(0.8);
+  });
+
+  it('un trait dessiné vers le parc s’y raccorde par sa fin', () => {
+    const park = followStroke(site, [], straight(-20, 0, 1, 0, 30), params('base'))!.modules.map((m, i) => ({ ...m, uid: `m${i}` }));
+    const m = park.find((q) => spec(q.type).L === 3 && spec(q.type).ports.length === 2 && spec(q.type).role === 'obstacle')!;
+    const r = followStroke(site, park, straight(m.x, m.z + 22, 0, -1, 20), params('vers'))!;
+    expect(r.extended).toBe(true);
+    expect(isStep(r.modules[0].type)).toBe(false);
+  });
+
+  it('à l’écart du parc : le morceau commence au début du trait, sans Step', () => {
+    const park = generatePark({ ...site, length: 70 }, { ...DEFAULT_PARAMS, seed: 'loin', capacity: 50 }).modules;
+    const r = followStroke(site, park, straight(50, 40, 0, -1, 30), params('ecart'))!;
+    expect(r.extended).toBe(false);
+    expect(isStep(r.modules[0].type)).toBe(false);
+    expect(r.modules[0].z).toBeGreaterThan(35);
+    expect(r.coverage).toBeGreaterThan(0.9);
+  });
+
+  it('boucle ajoutée à un parc : pas de Step non plus', () => {
+    const park = [{ uid: 'm1', type: 'step', x: -60, z: 40, rot: 0 }];
+    const r = followStroke(site, park, closed(), params('boucle2'))!;
+    expect(r.shape).toBe('boucle');
+    expect(r.modules.some((m) => isStep(m.type))).toBe(false);
+  });
+
+  it('plan d’eau vide : le parcours commence bien par un accès', () => {
+    expect(isStep(followStroke(site, [], wobblyLine(), params('vide'))!.modules[0].type)).toBe(true);
   });
 });

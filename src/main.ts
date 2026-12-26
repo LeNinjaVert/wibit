@@ -1615,12 +1615,18 @@ viewport.onStroke = (pts) => {
     return;
   }
   const added = res.modules.map((m) => ({ ...m, uid: store.newUid() }));
-  store.update((p) => p.modules.push(...added));
+  const had = store.project.modules.length > 0;
+  const swap = res.replaced;
+  const old = swap && store.project.modules.find((m) => m.uid === swap.uid)?.type;
+  store.update((p) => {
+    if (swap) p.modules = p.modules.map((m) => (m.uid === swap.uid ? { ...m, type: swap.type } : m));
+    p.modules.push(...added);
+  });
   store.select(added.map((m) => m.uid));
   track('pen', { modules: added.length, length: Math.round(res.length) });
   const pct = Math.round(res.coverage * 100);
   const shape = { droit: 'ligne droite', segments: 'segments droits et virages', boucle: 'boucle' }[res.shape];
-  toast(`${added.length} modules en ${shape}${res.extended ? ', parc prolongé' : ''}${pct < 90 ? ` (${pct} % du tracé)` : ''} — Ctrl+Z pour annuler`);
+  toast(`${added.length} modules en ${shape}${res.extended ? `, reliés au parc${old ? ` (${spec(old).name} devient une Junction)` : ''}` : had ? ', à côté du parc : rapprochez-les pour les relier' : ''}${pct < 90 ? ` (${pct} % du tracé)` : ''} — Ctrl+Z pour annuler`);
 };
 const tip = $('#tooltip');
 viewport.onHover = (m, x, y) => {

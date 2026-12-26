@@ -29,7 +29,7 @@ export interface HintInput {
 export function hintFor(i: HintInput): Hint | null {
   const exit = { label: 'Terminer', do: 'exit' as const };
   if (i.tool === 'shore') return null; // le remodelage a sa propre barre
-  if (i.tool === 'pen') return { id: 'pen', mode: true, text: 'Tracez votre parcours sur l’eau, puis relâchez : les modules se posent le long du trait.', action: exit };
+  if (i.tool === 'pen') return { id: 'pen', mode: true, text: i.modules ? 'Partez d’un module pour prolonger le parc, ou tracez à côté.' : 'Tracez votre parcours sur l’eau, puis relâchez : les modules se posent le long du trait.', action: exit };
   if (i.tool === 'flag') return { id: 'flag', mode: true, text: `Cliquez là où le parc doit commencer, ${i.pool ? 'au bord du bassin ou dans l’eau' : 'sur la berge ou en pleine eau'}.`, action: { ...exit, label: 'Annuler' } };
   if (i.tool === 'hand') return { id: 'hand', mode: true, text: 'Glissez pour tourner autour du parc. Clic droit pour décaler la vue, molette pour zoomer.', action: exit };
   if (i.decor) return { id: 'decor', text: 'Cliquez un aménagement pour le déplacer. R le fait pivoter, Suppr le retire.' };
