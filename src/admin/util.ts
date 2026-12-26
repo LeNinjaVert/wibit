@@ -150,6 +150,7 @@ export const EVENT_LABELS: Record<string, string> = {
   season_recompose: 'Recomposition avec le stock',
   atelier: 'Atelier : propositions demandées',
   atelier_show: 'Atelier : proposition vue en 3D',
+  atelier_sheet: 'Atelier : fiche imprimée',
   quote_request: 'Demande d’échange avec un conseiller',
   message: 'Message écrit en modules',
   stage: 'Étape fixée',

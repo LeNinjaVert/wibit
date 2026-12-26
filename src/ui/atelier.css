@@ -19,17 +19,19 @@
   flex: 1;
   min-width: 0;
 }
+.at-back {
+  flex: none;
+}
+.at-back .ico {
+  rotate: 90deg;
+}
 .at-head p {
   margin-top: 3px;
 }
-/* l'eau : claire, avec quelques reflets, sous les photos des parcs */
-.at-sea {
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='120' fill='none' stroke='%23fff' stroke-opacity='.34' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M14 22q9-6 18 0t18 0M104 48q8-5 16 0t16 0M38 84q9-6 18 0t18 0M128 104q7-5 14 0t14 0'/%3E%3C/svg%3E"),
-    linear-gradient(165deg, #9adcf2, #45aede);
-}
+/* fond uni sous les photos ; le plan technique a son papier et son quadrillage */
 .at-map {
   position: relative;
+  background: linear-gradient(170deg, #86c5e2, #5aa7cf);
   display: block;
   overflow: hidden;
   border-radius: var(--r-card);
@@ -62,64 +64,80 @@
 .flat .at-map img ~ svg:not(.ico) {
   visibility: visible;
 }
-.at-head.big {
-  min-height: 116px;
-  padding-right: 240px;
+/* plan technique */
+.at-map .at-plan {
+  background: #fbfdfe;
 }
-.at-head.big h2 {
-  font-size: 28px;
-}
-.at-head.big p {
-  font-size: 16px;
-}
-.at-head .park-art {
-  position: absolute;
-  right: 74px;
-  top: 4px;
-  width: 146px;
-}
-.park-art svg {
-  display: block;
-  width: 100%;
-}
-.park-art :is(.parc, .bouee) {
-  animation: auth-float 7s ease-in-out infinite;
-}
-.park-art .bouee {
-  animation-duration: 5.4s;
-  animation-delay: -2s;
-}
-.at-map polygon {
-  stroke: var(--navy);
-  stroke-width: 0.18;
-  stroke-linejoin: round;
-}
-.at-map .kept,
-.at-legend .kept {
-  fill: #fff;
-  background: #fff;
-}
-.at-map .moved,
-.at-legend .moved {
-  fill: #5aa2f5;
-  background: #5aa2f5;
-}
-.at-map .new,
-.at-legend .new {
-  fill: var(--sun);
-  background: var(--sun);
-}
-.at-map .was {
+.at-plan pattern path {
   fill: none;
-  stroke: #fff;
-  stroke-width: 0.14;
-  stroke-dasharray: 0.7 0.5;
+  stroke: #cbd9e5;
+  stroke-width: 0.09;
 }
-.at-map .redo {
+.at-plan polygon {
+  stroke-width: 1.3px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.at-plan .kept {
+  fill: #e9eff5;
+  stroke: #4b6580;
+}
+.at-plan .moved {
+  fill: #cfe2ff;
+  stroke: #005ee9;
+}
+.at-plan .new {
+  fill: #ffe88a;
+  stroke: #a07800;
+}
+.at-plan .was {
+  fill: none;
+  stroke: #8fa6ba;
+  stroke-dasharray: 4 3;
+}
+.at-plan .stay {
+  fill: #7d93a8;
+}
+.at-plan .redo {
   fill: var(--red);
 }
+.at-plan .tag circle {
+  fill: var(--navy);
+}
+.at-plan .tag text {
+  font-size: 3.6px;
+  font-weight: 800;
+  text-anchor: middle;
+  fill: #fff;
+}
+.at-plan .cote path {
+  fill: none;
+  stroke: #5f6f85;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.at-plan .cote text {
+  font-weight: 700;
+  text-anchor: middle;
+  fill: #364151;
+}
+.at-legend .moved {
+  background: #5aa2f5;
+}
+.at-legend .new {
+  background: var(--sun);
+}
+.at-ico {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  color: var(--navy);
+}
+.at-ico .hot {
+  fill: var(--sun);
+}
 
-/* 1. une envie, puis un parc */
+/* 1. un projet, puis un parc */
 .at-pick {
   flex: 1;
   min-height: 0;
@@ -141,48 +159,38 @@
 }
 .at-goals button {
   display: flex;
-  flex-direction: column;
-  padding: 0 0 14px;
-  overflow: hidden;
-  border: 2px solid var(--line);
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
   border-radius: var(--r-panel);
   text-align: left;
-  transition: border-color 0.2s, box-shadow 0.2s, translate 0.25s;
+  transition: border-color 0.15s, background 0.15s;
 }
 .at-goals button:hover {
-  translate: 0 -3px;
-  box-shadow: 0 10px 24px rgba(0, 56, 101, 0.14);
+  border-color: #8fb0c9;
+  background: var(--soft);
 }
-.at-goals .on {
-  border-color: var(--sun);
-  background: var(--sun-bg);
-  box-shadow: 0 0 0 1px var(--sun);
+.at-goals .on,
+.at-goals .on:hover {
+  border-color: var(--navy);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--navy);
+}
+.at-goals button:not(.on) .hot {
+  fill: transparent;
 }
 .at-goals span {
-  display: block;
-  height: 118px;
-  margin-bottom: 12px;
-}
-.at-goals img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 13px;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 5px rgba(0, 60, 110, 0.28));
-  transition: scale 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
-}
-.at-goals button:is(:hover, .on) img {
-  scale: 1.09;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .at-goals b {
-  padding: 0 16px;
-  font-size: 18px;
+  font-size: 17px;
   color: var(--navy);
 }
 .at-goals small {
-  padding: 2px 16px 0;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.35;
   color: var(--slate);
 }
@@ -193,7 +201,7 @@
   gap: 14px;
 }
 .at-from {
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 }
 .at-park {
   padding: 0;
@@ -206,14 +214,12 @@
   transition: border-color 0.2s, box-shadow 0.2s, translate 0.25s;
 }
 .at-park:hover {
-  translate: 0 -3px;
-  border-color: var(--blue);
-  box-shadow: 0 10px 24px rgba(0, 56, 101, 0.14);
+  border-color: var(--navy);
+  box-shadow: 0 6px 18px rgba(0, 56, 101, 0.12);
 }
 .at-park .at-map {
   width: 100%;
   height: 140px;
-  padding: 8px;
   border-radius: 0;
 }
 .at-park > span:last-child {
@@ -265,16 +271,9 @@
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
-.at-drop-ico {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
+.at-drop > .ico {
   margin-bottom: 6px;
-  border-radius: 50%;
-  background: #fff;
-  color: var(--blue);
-  transition: translate 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+  color: var(--navy);
 }
 .at-drop b {
   font-size: 17px;
@@ -285,10 +284,6 @@
 .drag .at-drop {
   border-color: var(--blue);
   background: var(--sky-2);
-}
-.at-drop:hover .at-drop-ico,
-.drag .at-drop-ico {
-  translate: 0 4px;
 }
 .at-drop input {
   position: absolute;
@@ -323,7 +318,6 @@
 .at-source .at-map {
   height: 172px;
   margin-bottom: 10px;
-  padding: 8px;
 }
 .at-source .at-map > i {
   position: absolute;
@@ -353,25 +347,6 @@
   font-size: 12.5px;
   line-height: 1.2;
   color: var(--slate);
-}
-.at-tabs {
-  flex: none;
-  display: flex;
-}
-.at-tabs button {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 7px 2px;
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.15;
-}
-.at-bench .at-tabs,
-.at-bench .at-tabs button {
-  border-radius: var(--r-card);
 }
 .at-ask {
   flex: 1;
@@ -512,8 +487,151 @@
   border: 1px solid var(--navy);
   border-radius: 4px;
 }
+.at-legend .stay {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: #7d93a8;
+}
+.at-bench:not(.flat) .on-plan {
+  display: none;
+}
 .at-view {
   margin-left: auto;
+}
+/* réglages des professionnels : tri, limite d'ancres, vues */
+.at-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 0 24px 10px 0;
+}
+.at-tools[hidden],
+.at-card[hidden],
+.at-table :is(td, th)[hidden] {
+  display: none;
+}
+.at-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--slate);
+}
+.at-tools select {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  color: var(--navy);
+}
+.at-out {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--slate);
+}
+.at-table,
+.at-bench.table :is(.at-list, .at-legend) {
+  display: none;
+}
+.at-bench.table .at-table {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  padding: 0 24px 20px 0;
+  overflow: auto;
+}
+.at-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.at-table th,
+.at-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: right;
+}
+.at-table thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  vertical-align: bottom;
+  color: var(--navy);
+}
+.at-table th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 150px;
+  background: #fff;
+  text-align: left;
+  font-weight: 500;
+  color: var(--slate);
+}
+.at-table thead button {
+  text-align: right;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--navy);
+}
+.at-table .top {
+  background: #e4f5ea;
+  font-weight: 800;
+  color: #137a3a;
+}
+/* visiteurs : le parc affiché, une envie, et l'ampleur des travaux en deux mots */
+.at-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.at-now .at-map {
+  height: 340px;
+  border-radius: var(--r-panel);
+}
+.at-source .at-plan .cote {
+  display: none;
+}
+.at-easy .at-figs {
+  justify-content: flex-start;
+  gap: 36px;
+}
+.at-title .btn:not(.primary) {
+  margin-right: -10px;
+}
+.at-now p,
+.at-none {
+  margin: 0;
+  color: var(--slate);
+}
+.at-now b {
+  color: var(--navy);
+}
+.at-goals button:disabled {
+  opacity: 0.55;
+}
+.at-easy.at-pick .at-goals .hot {
+  fill: var(--sun);
+}
+.at-keys b.range {
+  font-size: 21px;
+}
+.at-keys .at-works {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--navy);
 }
 .at-view button {
   padding: 4px 14px;
@@ -571,11 +689,9 @@
   padding: 0;
   cursor: pointer;
 }
-.at-card > .at-map svg:not(.ico) {
+.at-card > .at-map .at-plan {
   position: absolute;
-  inset: 12px;
-  width: calc(100% - 24px);
-  height: calc(100% - 24px);
+  inset: 0;
 }
 .at-card > .at-map img {
   transition: scale 0.5s ease-out;
@@ -802,6 +918,18 @@
   border-radius: var(--r-card);
   font-size: 13px;
 }
+.at-buy u {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--navy);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  color: #fff;
+}
 .at-buy i {
   width: 38px;
   height: 28px;
@@ -828,11 +956,20 @@
 .at-wait:first-child {
   flex: 1;
 }
-.at-wait .blocks {
-  scale: 1.7;
+.at-wait u {
+  width: 220px;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, transparent 30%, var(--navy) 50%, transparent 70%) 0 0 / 250% 100% var(--line-soft);
+  animation: at-scan 1.6s linear infinite;
 }
-.at-wait .blocks i:nth-child(2) {
-  background: #5aa2f5;
+@keyframes at-scan {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -66% 0;
+  }
 }
 .at-empty {
   margin: auto;
@@ -841,20 +978,6 @@
   font-size: 17px;
   line-height: 1.4;
   color: var(--navy);
-}
-.at-empty .at-sea {
-  display: grid;
-  place-items: center;
-  width: 250px;
-  height: 170px;
-  margin: 0 auto 18px;
-  border-radius: var(--r-dialog);
-}
-.at-empty img {
-  max-width: 80%;
-  max-height: 84%;
-  filter: drop-shadow(0 8px 5px rgba(0, 60, 110, 0.28));
-  animation: float 5.5s ease-in-out infinite;
 }
 .at-note {
   flex: none;
@@ -880,32 +1003,9 @@ body:has(.at-bar:not([hidden])) .tour-offer {
     gap: 10px;
     padding: 14px 56px 14px 16px;
   }
-  .at-head > div {
-    flex-basis: 100%;
-  }
-  .at-head.big {
-    min-height: 0;
-    padding-right: 56px;
-  }
-  .at-head .park-art {
-    display: none;
-  }
   .at-goals,
   .at-from {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .at-goals button {
-    display: grid;
-    grid-template-columns: 104px minmax(0, 1fr);
-    padding: 0;
-  }
-  .at-goals span {
-    grid-row: 1 / 3;
-    height: 84px;
-    margin: 0;
-  }
-  .at-goals b {
-    align-self: end;
   }
   .at-pick,
   .at-bench {
@@ -924,6 +1024,15 @@ body:has(.at-bar:not([hidden])) .tour-offer {
   }
   .at-drop {
     min-height: 130px;
+  }
+  .at-now .at-map {
+    height: 200px;
+  }
+  .at-title .btn:not(.primary) {
+    margin: 0;
+  }
+  .at-tools {
+    padding-right: 0;
   }
   .at-bench aside,
   .at-list,
@@ -964,7 +1073,7 @@ body:has(.at-bar:not([hidden])) .tour-offer {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .atelier :is(.at-card, .at-map img, .at-gauge, .park-art *, .at-empty img) {
+  .atelier :is(.at-card, .at-map img, .at-gauge) {
     animation: none;
   }
 }

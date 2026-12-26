@@ -29,6 +29,8 @@ export interface AnchorWork {
   rework: number;
   /** Où poser les ancres déplacées et ajoutées. */
   redo: Vec2[];
+  /** Ancres du nouveau parc qui restent où elles sont. */
+  stay: Vec2[];
 }
 
 /** Ce qui compte pour comparer deux parcs. */
@@ -53,6 +55,8 @@ export interface Rework {
   /** Sort de chaque module du nouveau parc, par identifiant. */
   state: Map<string, State>;
   count: Record<State, number>;
+  /** Modules nouveaux posés à part, sans connexion au parc. */
+  apart: number;
   /** Modules achetés, et modules du parc de départ qui restent au stock. */
   bought: Counts;
   spare: Counts;
@@ -108,7 +112,7 @@ export function anchorWork(before: Pick<Anchor, 'x' | 'z'>[], after: Pick<Anchor
   const moved = Math.min(before.length, after.length) - kept;
   const added = Math.max(0, after.length - before.length);
   const removed = Math.max(0, before.length - after.length);
-  return { before: before.length, after: after.length, kept, moved, added, removed, rework: moved + added + removed, redo: after.filter((_, j) => !B.has(j)).map(({ x, z }) => ({ x, z })) };
+  return { before: before.length, after: after.length, kept, moved, added, removed, rework: moved + added + removed, redo: after.filter((_, j) => !B.has(j)).map(({ x, z }) => ({ x, z })), stay: after.filter((_, j) => B.has(j)).map(({ x, z }) => ({ x, z })) };
 }
 
 /** Modules que l'on peut intégrer à ce parc : assez de fond, adaptés à son public. */
@@ -172,7 +176,9 @@ export function compare(from: Project, to: Placed[], base: { figures: Figures; a
   for (const s of state.values()) count[s]++;
   const bought = minus(has, had);
   const project = { ...from, modules: to };
+  const { adj } = buildGraph(to);
   return {
+    apart: to.filter((m) => state.get(m.uid) === 'new' && !adj.get(m.uid)?.size).length,
     modules: to,
     state,
     count,
@@ -238,7 +244,7 @@ export function swapPlaces(mods: Placed[], seed: string): Placed[] | null {
 
 interface Plan {
   title: string | ((r: Draft) => string);
-  why: string;
+  why: string | ((r: Draft) => string);
   /** Plusieurs tirages, dont on garde le meilleur. */
   tries: number;
   make: (seed: string) => Placed[] | null;
@@ -272,9 +278,21 @@ function plansFor(project: Project, ask: Ask): Plan[] {
     return r.modules.length ? finish(r.modules, stock, seed) : null;
   };
   const extend = (more: Partial<GenParams>) => (seed: string) => {
-    const r = extendPark(site, modules, params(seed, more), 6);
-    return r && [...modules, ...r.modules];
+    // parc bien bouclé : marches et fins de parcours occupent les connexions. Certains tirages en décrochent une ou
+    // deux et les reposent ailleurs, pour que les achats prolongent vraiment le parc au lieu de flotter à côté.
+    const rng = makeRng(hashSeed(seed));
+    const { adj } = buildGraph(modules);
+    const ends = modules.filter((m) => adj.get(m.uid)?.size === 1 && ['terminal', 'access'].includes(spec(m.type).role));
+    const off = new Set<string>();
+    for (let n = Number(seed.split('-').pop()) % 3; n > 0 && off.size < ends.length; n--) off.add(rng.pick(ends.filter((m) => !off.has(m.uid))).uid);
+    const kept = modules.filter((m) => !off.has(m.uid));
+    const r = extendPark(site, kept, params(seed, { ...more, ...(off.size ? { stock: countTypes(modules.filter((m) => off.has(m.uid))) } : {}) }), 5);
+    if (!r) return null;
+    const mods = off.size ? finish([...kept, ...r.modules], own, seed) : [...kept, ...r.modules];
+    return sum(minus(own, countTypes(mods))) ? null : mods;
   };
+  const stays = (r: Draft) => (r.count.moved ? `${r.count.moved} module${pl(r.count.moved)} de bout ${r.count.moved > 1 ? 'changent' : 'change'} de place pour ouvrir le passage, le reste ne bouge pas.` : 'Aucun module en place ne bouge.');
+  const joins = (r: Draft) => (!r.apart ? 'Les nouveaux modules prolongent le parc.' : r.apart === r.count.new ? 'Les nouveaux modules sont posés à côté du parc, à rejoindre à la nage.' : `Les nouveaux modules prolongent le parc, sauf ${r.apart} posé${pl(r.apart)} à côté, à rejoindre à la nage.`);
 
   if (ask.kind === 'same')
     return [
@@ -286,8 +304,8 @@ function plansFor(project: Project, ask: Ask): Plan[] {
     ];
   if (ask.kind === 'budget')
     return [
-      { title: 'On garde tout, on agrandit', why: 'Aucun module en place ne bouge : les nouveaux modules se raccordent aux connexions libres.', tries: 3, make: extend({}) },
-      { title: 'On garde tout, plus sportif', why: 'Aucun module en place ne bouge : les achats vont aux modules les plus relevés pour votre public.', tries: 3, make: extend({ intensity: 5, bigSlide: true }) },
+      { title: (r) => (r.count.moved ? 'On ouvre, on agrandit' : 'On garde tout, on agrandit'), why: (r) => `${stays(r)} ${joins(r)}`, tries: 6, make: extend({}) },
+      { title: (r) => (r.count.moved ? 'On ouvre, plus sportif' : 'On garde tout, plus sportif'), why: (r) => `Les achats vont aux modules les plus relevés pour votre public. ${stays(r)} ${joins(r)}`, tries: 6, make: extend({ intensity: 5, bigSlide: true }) },
       { title: 'Retouche et agrandissement', why: 'Les extrémités sont redessinées pour mieux accueillir les nouveaux modules.', tries: 4, make: partial(0.75) },
       { title: 'Nouveau parc complet', why: 'Vos modules et les nouveaux, sur un plan entièrement repris.', tries: 3, make: whole(true) },
     ];
@@ -313,7 +331,7 @@ function plansFor(project: Project, ask: Ask): Plan[] {
 
 /** Les tirages d'une même idée se valent plus ou moins : on préfère un parc sain, complet, puis peu à déplacer. */
 export const merit = (r: Draft) =>
-  (r.after.capacity - r.before.capacity) * 0.6 + (r.after.score - r.before.score) + (Math.min(4, r.after.loops) - Math.min(4, r.before.loops)) * 3 - r.after.issues * 6 - sum(r.spare) * 3 - sum(r.missing) * 12 - r.anchors.rework * 0.15;
+  (r.after.capacity - r.before.capacity) * 0.6 + (r.after.score - r.before.score) + (Math.min(4, r.after.loops) - Math.min(4, r.before.loops)) * 3 - r.after.issues * 6 - sum(r.spare) * 3 - sum(r.missing) * 12 - r.anchors.rework * 0.15 - r.apart * 5;
 
 /**
  * Propositions pour une demande, l'une après l'autre : l'appelant peut rafraîchir l'écran entre deux calculs.
@@ -343,6 +361,6 @@ export function* reworks(project: Project, ask: Ask, seed: string, patience = 35
     }
     if (!best) continue;
     seen.add(best.modules.map((m) => `${m.type}${m.x.toFixed(1)}${m.z.toFixed(1)}`).sort().join());
-    yield { title: typeof plan.title === 'string' ? plan.title : plan.title(best), why: plan.why, ...best };
+    yield { title: typeof plan.title === 'string' ? plan.title : plan.title(best), why: typeof plan.why === 'string' ? plan.why : plan.why(best), ...best };
   }
 }

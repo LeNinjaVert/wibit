@@ -49,13 +49,21 @@ describe('atelier', () => {
       expect(r.cost).toBeGreaterThan(0);
       expect(r.cost).toBeLessThanOrEqual(40040);
       if (r.title.startsWith('On garde tout')) expect(r.count.kept).toBe(project.modules.length);
+      if (r.title.startsWith('On ouvre')) {
+        // on n'a décroché que des bouts, tous reposés
+        expect(sum(r.spare)).toBe(0);
+        expect(r.count.moved).toBeGreaterThan(0);
+        expect(r.count.kept).toBeGreaterThanOrEqual(project.modules.length - 2);
+      }
+      const { adj } = buildGraph(r.modules);
+      expect(r.apart).toBe(r.modules.filter((m) => r.state.get(m.uid) === 'new' && !adj.get(m.uid)!.size).length);
     }
   }, 30000);
 
   it('un agrandissement part du parc, jamais d’un îlot de surveillance', () => {
     const lone = new Set(project.modules.filter((m) => !buildGraph(project.modules).adj.get(m.uid)!.size).map((m) => `${m.type}${m.x}${m.z}`));
     expect(lone.size).toBeGreaterThan(0);
-    for (const r of all({ kind: 'budget', budget: 30000 }).filter((x) => x.title.startsWith('On garde tout'))) {
+    for (const r of all({ kind: 'budget', budget: 30000 }).filter((x) => x.title.startsWith('On '))) {
       const { adj } = buildGraph(r.modules);
       for (const m of r.modules) if (lone.has(`${m.type}${m.x}${m.z}`)) expect(adj.get(m.uid)!.size).toBe(0);
     }

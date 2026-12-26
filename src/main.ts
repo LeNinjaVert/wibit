@@ -410,12 +410,13 @@ const write = initWrite({
 });
 recentre();
 addEventListener('resize', recentre);
-/** Atelier : réaménager un parc existant (version complète). */
+/** Atelier : faire évoluer un parc existant. */
 const atelier = initAtelier({
   project: () => store.project,
   parkId: () => account.currentParkId,
   uid: () => store.newUid(),
   toast,
+  quote: () => openQuote(),
   show: (project, id) => {
     remixOf = null;
     before = null;
@@ -950,27 +951,9 @@ function openFlyout(name: string) {
       rl.appendChild(b);
     }
     el.appendChild(rl);
-    // la suite est dans l'atelier en version complète
+    // les professionnels retrouvent les parcs du compte dans l'atelier
     if (!isMax()) {
-      // 2. le parc affiché : agrandissement avec un budget
-      if (store.project.modules.length) {
-        const cur = h(`<div class="tpl-current"><h3 class="next">Faire évoluer ce parc</h3>
-          <div class="budget-row"><label>Budget en plus (€ HT)<input type="number" min="1000" step="1000" value="20000" inputmode="numeric"></label><button class="btn primary" data-a="extend">${icon('plus', 15)} Proposer</button></div>
-          <div class="note" data-a="msg"></div></div>`);
-        const msg = cur.querySelector<HTMLElement>('[data-a=msg]')!;
-        const say = (lines: string[]) => (msg.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''));
-        cur.querySelector<HTMLElement>('[data-a=extend]')!.onclick = () => {
-          const v = Number(cur.querySelector<HTMLInputElement>('input')!.value);
-          say(v >= 500 ? extendWithBudget(v) : ['Indiquez un budget supplémentaire (en € HT).']);
-          if (v >= 500) {
-            const b = h(`<button class="btn">En parler à un conseiller</button>`);
-            b.onclick = requestQuote;
-            msg.appendChild(b);
-          }
-        };
-        el.appendChild(cur);
-      }
-      // 3. parcs du compte : les charger ici, ou ouvrir la page « Mes parcs »
+      // parcs du compte : les charger ici, ou ouvrir la page « Mes parcs »
       const saved = h(`<div class="tpl-saved"><h3>Mes parcs</h3><a class="link open-page" href="/compte#parcs" target="_blank" rel="noopener">Tous mes parcs ↗</a><div class="saved-list"><div class="empty">${account.loggedIn ? 'Chargement…' : 'Vos parcs gardés vous attendent ici.'}</div></div></div>`);
       const sl = saved.querySelector<HTMLElement>('.saved-list')!;
       if (!account.loggedIn) {
@@ -1061,7 +1044,7 @@ function refreshRail() {
     null,
     ['waves', pool ? 'Bassin' : 'Plan d’eau', pool ? 'Dimensions, profondeur, public et aménagements.' : 'Dimensions, public accueilli, ou votre vrai lac sur la carte.', '', () => openFlyout('site'), flyout === 'site'],
     ['layout', 'Modèles', isMax() ? 'Parcs prêts à l’emploi et dernières générations.' : 'Parcs prêts à l’emploi, dernières générations et parcs enregistrés.', '', () => openFlyout('templates'), flyout === 'templates'],
-    ...(isMax() ? [['wrench', 'Atelier', 'Réaménager un parc existant : mêmes modules, budget en plus ou modules choisis.', '', () => (closeFlyout(), write.close(), atelier.open()), false] as Item] : []),
+    ['wrench', 'Atelier', isMax() ? 'Réaménager un parc existant : mêmes modules, budget en plus ou modules choisis.' : 'Renouveler ou agrandir votre parc, et voir ce que ça donne.', '', () => (closeFlyout(), write.close(), atelier.open()), false],
     ...(isMax() ? [null, ...draw] : []),
     'push',
     ...(isMax() ? [...safety, null] : []),
@@ -1971,7 +1954,7 @@ const HELP = (): HelpTopic[] => [
   { q: 'Corriger une erreur', a: 'Le bilan, en haut à droite, liste les points à corriger. Cliquez un point pour voir le module concerné, ou laissez faire « Corriger automatiquement ».', show: '#hud' },
   { q: 'Remonter quand on tombe à l’eau', a: `Les repères turquoise montrent les marches, qui sont sous l’eau. ${isMax() ? '« Nage », dans la barre de gauche,' : 'Affichage, puis « Distance à la nage jusqu’à une marche »,'} colorie l’eau : vert à côté d’une marche, orange au loin, rouge là où l’on ne peut pas remonter. « Placer les marches », à l’étape 3, corrige sur place.`, show: '#hud' },
   { q: 'Tourner autour du parc', a: 'Clic molette et glisser pour tourner, clic droit pour décaler, molette pour zoomer. Sans molette : prenez l’outil Main.', show: '#viewbar' },
-  ...(isMax() ? [{ q: 'Réaménager un parc existant', a: '« Atelier », dans la barre de gauche : choisissez un parc de votre compte ou glissez son fichier. Vous voyez les agencements possibles avec les mêmes modules, avec un budget en plus ou avec des modules choisis, ce que chacun fait gagner ou perdre, et les ancres à reprendre.', show: '#toolrail' }] : []),
+  { q: isMax() ? 'Réaménager un parc existant' : 'Faire évoluer mon parc', a: isMax() ? '« Atelier », dans la barre de gauche : choisissez un parc de votre compte ou glissez son fichier. Vous voyez les agencements possibles avec les mêmes modules, avec un budget en plus ou avec des modules choisis, ce que chacun fait gagner ou perdre, et les ancres à reprendre. Triez, limitez les ancres à reprendre, comparez en tableau, et imprimez une fiche.' : '« Atelier », dans la barre de gauche : renouvelez votre parc avec les mêmes modules, agrandissez-le avec un budget, ou ajoutez les modules qui vous font envie. Votre parc actuel reste intact tant que vous ne gardez pas une proposition.', show: '#toolrail' },
   { q: 'Enregistrer et retrouver mon parc', a: 'Le parc est gardé sur cet appareil au fur et à mesure. Avec un compte gratuit, il se retrouve partout, dans Fichier puis « Mes parcs ».', show: '[data-action=export-menu]' },
   { q: 'Obtenir un prix', a: `${isMax() ? 'Le prix HT estimé' : 'La fourchette de prix'} s’affiche en haut à droite et suit vos modifications. ${isMax() ? '« Détail du prix » donne chaque poste, et « Dossier du parc » imprime le tout avec une image et la liste des modules.' : 'Pour un prix ferme, montrez votre parc à un conseiller depuis cette même carte.'}`, show: '#hud' },
 ];
